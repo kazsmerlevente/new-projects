@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rust to Riches</title>
+<link rel="icon" href="assets/brand/rust-to-riches-icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a game's boot sequence — studio ident, then a moody showroom title screen.
+   IDEA: the dealership at night: neon-lit lot, the logo above it like a sign.
+   PICTURE: the Rust to Riches sign over a glowing lot floor with parked silhouettes.
+   COLOUR and TYPE: deep navy night, rust-to-gold sign; Anton for display, Barlow for UI.
+   LAYOUT: full-screen stages, centred sign, menu column beneath. */
+:root{color-scheme:dark;--bg:#080B20;--bg2:#121838;--ink:#F4F1EA;--mut:#A7AECB;--rust:#B4471C;--gold:#E9B54A;--blue:#718DC1}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow:hidden}
+.stage{position:fixed;inset:0;display:grid;place-items:center;transition:opacity .9s ease}
+.hide{opacity:0;pointer-events:none}
+/* Studio ident */
+#ident{background:radial-gradient(60% 50% at 50% 50%,#121838 0,#080B20 70%);z-index:3;cursor:pointer}
+.tg{width:min(560px,78vw);height:auto;overflow:visible}
+.tg [pathLength]{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.1s cubic-bezier(.6,0,.2,1) forwards}
+.tg g g [pathLength]:nth-child(2){animation-delay:.1s}.tg g g [pathLength]:nth-child(3){animation-delay:.18s}
+.tg g g [pathLength]:nth-child(n+4){animation-delay:.26s}
+.tg .pw{opacity:0;animation:power .9s 1.1s ease-out forwards;transform-box:fill-box;transform-origin:center}
+.tg .on{opacity:0;animation:fade .5s 1.5s forwards}
+.tg .gm{opacity:0;animation:fade .7s 1.9s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes fade{to{opacity:1}}
+@keyframes power{0%{opacity:0;filter:none;transform:scale(.8)}40%{opacity:1;filter:drop-shadow(0 0 22px #9fb6ff) drop-shadow(0 0 6px #fff);transform:scale(1.06)}100%{opacity:1;filter:drop-shadow(0 0 8px #718DC1aa);transform:scale(1)}}
+.bar{position:absolute;bottom:13vh;left:50%;width:min(260px,60vw);height:3px;translate:-50% 0;background:#ffffff14;border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--blue);animation:load 3s .2s ease-in-out forwards}
+@keyframes load{to{width:100%}}
+.skip{position:absolute;bottom:calc(13vh - 34px);left:0;right:0;text-align:center;font-size:13px;color:var(--mut)}
+/* Title screen */
+#title{background:linear-gradient(#080B20 0 52%,#0E1330 52%);overflow:hidden}
+.sky{position:absolute;inset:0 0 48% 0;background:radial-gradient(70% 90% at 50% 110%,#2a1f3d 0,#121838 45%,#080B20 80%)}
+.city{position:absolute;left:0;right:0;bottom:48%;height:120px;opacity:.9}
+.floor{position:absolute;left:-10%;right:-10%;top:52%;bottom:0;background:
+ repeating-linear-gradient(90deg,transparent 0 118px,#E9B54A33 118px 122px),linear-gradient(#1a2048,#0B0F26);transform:perspective(420px) rotateX(58deg);transform-origin:top}
+.glow{position:absolute;left:50%;top:30%;width:min(1100px,120vw);height:420px;translate:-50% -50%;background:radial-gradient(closest-side,#E9B54A30,transparent);filter:blur(10px)}
+.cars{position:absolute;left:0;right:0;top:74%;display:flex;justify-content:center;gap:clamp(18px,6vw,90px);opacity:.85}
+.cars svg{width:clamp(70px,13vw,170px);height:auto}
+.wrap{position:relative;z-index:1;display:grid;justify-items:center;gap:clamp(22px,4vh,40px);padding:20px;width:100%;margin-top:-6vh}
+.logo{width:min(760px,92vw);height:auto;filter:drop-shadow(0 10px 30px #000a);animation:rise 1s ease-out both}
+@keyframes rise{from{opacity:0;transform:translateY(16px) scale(.98)}}
+nav{display:grid;gap:10px;width:min(320px,86vw);animation:rise 1s .25s ease-out both}
+nav button{font:600 18px/1 Barlow,sans-serif;color:var(--ink);background:#0C1022d9;border:1px solid #ffffff22;border-radius:10px;min-height:50px;cursor:pointer;transition:background .2s,border-color .2s,transform .2s}
+nav button:hover:not(:disabled),nav button:focus-visible{background:#1a2148;border-color:var(--gold);transform:translateY(-1px);outline:none}
+nav button.main{background:linear-gradient(90deg,#B4471C,#E9B54A);color:#120A04;border:0}
+nav button.main:hover,nav button.main:focus-visible{filter:brightness(1.1)}
+nav button:disabled{color:#ffffff66;background:#0C1022;cursor:not-allowed}
+.note{min-height:24px;color:var(--mut);font-size:14px;text-align:center}
+footer{position:absolute;bottom:14px;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-size:13px;color:var(--mut);z-index:1}
+footer img{height:30px;width:auto;opacity:.85}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-delay:0s!important;transition:none!important}}
+@media (max-height:560px),(max-width:480px){.cars{display:none}}@media (max-height:560px){.wrap{margin-top:0}}
+</style>
+</head>
+<body>
+<section class="stage" id="ident" aria-label="Trendon Gaming">
+<svg class="tg" xmlns="http://www.w3.org/2000/svg" viewBox="169 528 928 296" role="img" aria-label="Trendon Gaming"><g fill="none" stroke-width="22.5" stroke-linecap="round" stroke-linejoin="round"><g stroke="#FFFFFF"><path pathLength="1" d="M 192 546 L 192 645 A 47 47 0 0 0 239 692"/>
+<path pathLength="1" d="M 192 588.5 L 242 588.5"/>
+<path pathLength="1" d="M 289.5 692 L 289.5 639 A 50 50 0 0 1 339.5 589 L 345.5 589"/>
+<path pathLength="1" d="M 382 640 L 486 640"/>
+<path pathLength="1" d="M 486 640 A 52 52 0 1 0 468.8 678.6"/>
+<path pathLength="1" d="M 533.5 692 L 533.5 636 A 46.5 46.5 0 0 1 626.5 636 L 626.5 692"/>
+<circle pathLength="1" cx="726" cy="640" r="52"/>
+<path pathLength="1" d="M 778 540 L 778 640"/></g><path d="M 868.5 583.6 A 7 7 0 0 0 859.34 576.94 A 65.25 65.25 0 1 0 900.78 577.32 A 7 7 0 0 0 891.5 583.94 L 891.5 593.02 A 7 7 0 0 0 895.83 599.48 A 42.75 42.75 0 1 1 864.03 599.15 A 7 7 0 0 0 868.5 592.62 Z" fill="#718DC1" stroke="none" class="pw"/><path class="on" d="M 981 692 L 981 636 A 46.5 46.5 0 0 1 1074 636 L 1074 692" stroke="#718DC1"/><g class="gm" transform="translate(664.8 508) scale(0.4)" stroke="#718DC1" stroke-width="30"><circle cx="52" cy="640" r="52"/><path d="M 104 590 L 104 714 A 46 46 0 0 1 58 760 L 34 760"/><circle cx="251" cy="640" r="52"/><path pathLength="1" d="M 303 590 L 303 692"/><path pathLength="1" d="M 398 692 L 398 627 A 37 37 0 0 1 472 627 L 472 692 M 472 627 A 37 37 0 0 1 546 627 L 546 692"/><path d="M 641 600 L 641 692"/><circle cx="641" cy="551" r="14" fill="#718DC1" stroke="none"/><path pathLength="1" d="M 736 692 L 736 636 A 46.5 46.5 0 0 1 829 636 L 829 692"/><circle cx="976" cy="640" r="52"/><path d="M 1028 590 L 1028 714 A 46 46 0 0 1 982 760 L 958 760"/></g></g></svg>
+
+<div class="bar"><i></i></div>
+<div class="skip">Koppints vagy nyomj meg egy gombot a kihagyáshoz</div>
+</section>
+
+<section class="stage hide" id="title" aria-label="Főmenü">
+<div class="sky"></div>
+<svg class="city" viewBox="0 0 1200 120" preserveAspectRatio="none" aria-hidden="true"><path fill="#0B0F26" d="M0 120V70h60V40h50v50h40V20h70v60h50V55h80v35h40V30h60v70h50V60h90V10h70v70h60V45h80v55h50V35h60v65h70V50h60v40h70v30z"/><g fill="#E9B54A55"><rect x="160" y="34" width="8" height="6"/><rect x="180" y="50" width="8" height="6"/><rect x="560" y="22" width="8" height="6"/><rect x="580" y="40" width="8" height="6"/><rect x="560" y="58" width="8" height="6"/><rect x="890" y="56" width="8" height="6"/></g></svg>
+<div class="glow"></div>
+<div class="floor"></div>
+<div class="cars" aria-hidden="true"></div>
+<div class="wrap">
+<img class="logo" src="assets/brand/rust-to-riches-logo.svg" alt="Rust to Riches">
+<nav>
+<button class="main" id="newGame">Új játék</button>
+<button id="cont" disabled>Folytatás</button>
+<button id="opts">Beállítások</button>
+</nav>
+<div class="note" id="note" role="status"></div>
+</div>
+<footer><img src="assets/brand/trendon-gaming.svg" alt="Trendon Gaming"><span>Fejlesztői előzetes · v0.1</span></footer>
+</section>
+
+<script>
+{
+const ident=document.getElementById('ident'),title=document.getElementById('title'),note=document.getElementById('note');
+// Low-poly car silhouettes parked on the lot
+const car=(c)=>`<svg viewBox="0 0 170 60"><path d="M4 46 L12 26 L46 21 L66 6 L118 6 L142 24 L164 28 L168 46 Z" fill="${c}"/><path d="M70 10 L114 10 L132 23 L58 23 Z" fill="#080B20" opacity=".7"/><circle cx="40" cy="48" r="11" fill="#05070f"/><circle cx="134" cy="48" r="11" fill="#05070f"/><path d="M150 30 L164 31" stroke="#FFE9A3" stroke-width="3"/></svg>`;
+document.querySelector('.cars').innerHTML=['#2c3566','#6b2c18','#3a4a78','#8a6a2a'].map(car).join('');
+let shown=false;
+const showTitle=()=>{if(shown)return;shown=true;ident.classList.add('hide');title.classList.remove('hide');setTimeout(()=>document.getElementById('newGame').focus({preventScroll:true}),400)};
+setTimeout(showTitle,3600);
+ident.addEventListener('click',showTitle);
+addEventListener('keydown',showTitle,{once:true});
+try{if(localStorage.getItem('r2r-save'))document.getElementById('cont').disabled=false}catch(e){}
+document.getElementById('newGame').addEventListener('click',()=>{note.textContent='Az új játék indítása a következő fejlesztési lépésben készül el.'});
+document.getElementById('opts').addEventListener('click',()=>{note.textContent='A beállítások hamarosan érkeznek.'});
+}
+</script>
+</body>
+</html>
