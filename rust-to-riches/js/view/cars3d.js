@@ -946,10 +946,13 @@ function initStudio() {
   setTimeout(() => { studioReady = true; }, 4000);
   const bg = document.createElement('canvas'); bg.width = 2; bg.height = 256; const gx = bg.getContext('2d'); const gr = gx.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#e4e7ec'); gr.addColorStop(0.62, '#c3c8d1'); gr.addColorStop(1, '#8d93a0'); gx.fillStyle = gr; gx.fillRect(0, 0, 2, 256);
   sc.background = new THREE.CanvasTexture(bg); sc.background.colorSpace = THREE.SRGBColorSpace;
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 64), new THREE.MeshStandardMaterial({ color: '#a4a9b3', roughness: 0.4, metalness: 0 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; sc.add(floor);
-  const key = new THREE.DirectionalLight('#ffffff', 1.6); key.position.set(3, 8, 5); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); key.shadow.radius = 5; sc.add(key);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 64), new THREE.MeshStandardMaterial({ color: '#c4c8d0', roughness: 0.55, metalness: 0 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; sc.add(floor);
+  const key = new THREE.DirectionalLight('#ffffff', 2.0); key.position.set(2, 10, 3); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; // from almost overhead: the shadow sits under the car like in a photo studio Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); key.shadow.radius = 5; sc.add(key);
   const cam = new THREE.PerspectiveCamera(28, 640 / 400, 0.1, 60); cam.position.set(6.2, 1.9, 6.0); cam.lookAt(0, 0.6, 0);
-  studio = { r, sc, cam };
+  // a soft, wide studio shadow under the car (the car's own contact shadow stays on top of it)
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.7, depthWrite: false, alphaMap: shadowTex() }));
+  blob.position.y = 0.006; blob.renderOrder = -2; sc.add(blob);
+  studio = { r, sc, cam, blob };
 }
 const cache = new Map(), queue = [];
 export const photoKey = c => `${c.id}|${c.comps.karossz}|${c.comps.gumi}|${c.detailed ? 1 : 0}|${c.faults.filter(f => f.known && !f.fixed).map(f => f.id).join()}`;
@@ -973,6 +976,7 @@ export function pumpPhotos(budgetMs = 10) {
     // step back for long or tall vehicles (vans, big SUVs) so the whole car fits the frame
     const sz = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()), f = Math.max(1, sz.y / 1.75, Math.max(sz.x, sz.z) / 5.0);
     studio.cam.position.set(6.2 * f, 1.9 * f, 6.0 * f); studio.cam.lookAt(0, 0.6 * Math.min(f, 1.5), 0);
+    studio.blob.scale.set(m.userData.dims.L + 0.9, 1, m.userData.dims.W + 0.8);
     studio.sc.add(m);
     studio.r.render(studio.sc, studio.cam);
     cache.set(key, studio.r.domElement.toDataURL('image/jpeg', 0.88));
