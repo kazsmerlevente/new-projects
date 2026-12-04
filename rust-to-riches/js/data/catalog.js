@@ -79,7 +79,6 @@ export const MODELS = [
   { id: 'toyoda-avensa', make: 'toyoda', name: 'Avensa', seg: 'középkategória', body: 'wagon', price: 33000, from: 1997, to: 2018, pop: 5 },
   { id: 'toyoda-chq', make: 'toyoda', name: 'C-HQ', seg: 'kis SUV', body: 'suv', price: 34000, from: 2016, to: 2026, pop: 4, fuel: 'hibrid' },
   { id: 'toyoda-priuso', make: 'toyoda', name: 'Priuso', seg: 'hibrid', body: 'hatch', price: 36000, from: 1997, to: 2026, pop: 2, fuel: 'hibrid' },
-  { id: 'toyoda-hilo', make: 'toyoda', name: 'Hilo', seg: 'pickup', body: 'pickup', price: 45000, from: 1997, to: 2026, pop: 2, fuel: 'dízel' },
   { id: 'renaud-clion',    make: 'renaud',  name: 'Clion',    seg: 'kisautó',     body: 'hatch', price: 21500, from: 1995, to: 2026, pop: 8 },
   { id: 'renaud-megano',   make: 'renaud',  name: 'Megano',   seg: 'kompakt',     body: 'hatch', price: 29000, from: 1996, to: 2024, pop: 7 },
   { id: 'renaud-twingon', make: 'renaud', name: 'Twingon', seg: 'városi kisautó', body: 'hatch', price: 16000, from: 1996, to: 2024, pop: 5 },

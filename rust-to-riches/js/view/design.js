@@ -517,13 +517,12 @@ export const GRILLE = {
   opg4: { rel: 1, o: [[0, 0.03], [0.98, 0.02, 1], [0.85, -0.1, 1], [0, -0.11]], h: 0.026, slat: '#3a3e44', frame: 'chrome', fw: 1.8, bars: [[[0, -0.012], [0.3, -0.016], [0.65, -0.006], [1.02, 0.02]]], bw: 4.2, cv: 0 },
   opg5: { rel: 1, o: [[0, 0.02], [1, 0.012, 1], [0.86, -0.1, 1], [0, -0.11]], hex: 0.026, slat: '#2c3036', frame: 'dark', fw: 1.6, bars: [[[0, -0.008], [0.35, -0.012], [0.7, -0.004], [1.04, 0.012]]], bw: 3 },
   // Toyoda: oval opening (1990s), a thin chrome bar (2000-2008), a slim band between the lamps over a big lower mouth (2008-2018),
-  // no upper grille but a large trapezoid lower grille (2018-), the black X of the Aygon II, the big chrome grille of the Hilo
+  // no upper grille but a large trapezoid lower grille (2018-), the black X of the Aygon II
   tyg1: { rel: 1, cv: 1, o: [[0, 0.04], [0.55, 0.035], [0.75, 0.0], [0.55, -0.04], [0, -0.045]], h: 0.018, slat: '#3a3e44', frame: 'chrome', fw: 2 },
   tyg2: { rel: 1, o: [[0, 0.03], [0.85, 0.025, 1], [0.75, -0.04, 1], [0, -0.045]], h: 0.018, slat: '#3a3e44', frame: 'chrome', fw: 2.2, bars: [[[0, -0.005], [0.8, -0.005]]], bw: 2.6 },
   tyg3: { rel: 1, o: [[0, 0.02], [1, 0.012, 1], [1, -0.012, 1], [0, -0.012]], fill: '#1d1f22', frame: 'chrome', fw: 1.8, low: { rel: 1, o: [[0, -0.1], [0.75, -0.1, 1], [0.95, -0.24, 1], [0, -0.25]], hex: 0.03, slat: '#2c3036', frame: 'dark' } },
   tyg4: { rel: 1, o: [[0, -0.07], [0.8, -0.07, 1], [1, -0.24, 1], [0, -0.25]], hex: 0.03, slat: '#2c3036', frame: 'dark', fw: 1.8, badge: 0.01 },
   tygX: { rel: 1, o: [[0, 0.015], [0.5, 0.012, 1], [0.5, -0.02, 1], [0, -0.02]], fill: '#0d0e10', frame: null, bars: [[[1.0, -0.01], [0.0, -0.13], [1.15, -0.3]]], barCol: '#0d0e10', bw: 9 },
-  tygH: { rel: 1, o: [[0, 0.06], [1, 0.06, 1], [1, -0.13, 1], [0, -0.13]], h: 0.035, hw: 3, slat: '#a9b0b8', frame: 'chrome', fw: 3.2 },
   // Suzuka: small slatted grille (to 2005), horizontal chrome bars (2005-2017), a dark mesh (2017-)
   szg1: { rel: 1, cv: 1, o: [[0, 0.035], [0.7, 0.03], [0.8, -0.01], [0.7, -0.04], [0, -0.045]], h: 0.02, slat: '#3a3e44', frame: 'chrome', fw: 1.8 },
   szg2: { rel: 1, o: [[0, 0.04], [0.9, 0.035, 1], [0.8, -0.06, 1], [0, -0.065]], fill: '#111214', frame: 'chrome', fw: 2, bars: [[[0, 0.012], [0.88, 0.012]], [[0, -0.02], [0.84, -0.02]]], bw: 2.6 },

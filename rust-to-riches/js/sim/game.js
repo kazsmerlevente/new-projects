@@ -117,8 +117,9 @@ export function load() {
   } catch (e) { return null; }
 }
 
-// Models taken out of the game: their listings go, cars already owned or ordered become the nearest model of the same make.
-const REMOVED = { 'fiato-dukato': y => (y <= 2018 ? 'fiato-punta' : 'fiato-tippo') };
+// Commercial vehicles taken out of the market (only passenger cars are traded there; vans and pickups get their own dealers later).
+// Their listings go; cars already owned or ordered become the nearest passenger model of the same make.
+const REMOVED = { 'fiato-dukato': y => (y <= 2018 ? 'fiato-punta' : 'fiato-tippo'), 'toyoda-hilo': y => (y < 2000 ? 'toyoda-corollo' : 'toyoda-rav5') };
 function dropRemovedModels(s) {
   s.listings = s.listings.filter(l => !REMOVED[l.car.model]);
   for (const c of s.cars) if (REMOVED[c.model]) c.model = REMOVED[c.model](c.year);

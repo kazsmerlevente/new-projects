@@ -266,7 +266,7 @@ function newFilter() {
 }
 const COND_STEPS = [['rossz', 0], ['gyenge', 40], ['átlagos', 55], ['jó', 70], ['kiváló', 85]]; // seller-stated condition, lower limits
 const BODY_KEY = b => (b === 'fast' ? 'hatch' : b);
-const BODIES = [['hatch', 'ferdehátú'], ['sedan', 'szedán'], ['wagon', 'kombi'], ['suv', 'SUV'], ['mpv', 'egyterű'], ['coupe', 'kupé'], ['pickup', 'pickup']];
+const BODIES = [['hatch', 'ferdehátú'], ['sedan', 'szedán'], ['wagon', 'kombi'], ['suv', 'SUV'], ['mpv', 'egyterű'], ['coupe', 'kupé']];
 const SORTS = [['posted', 'Feladás ideje', 'desc'], ['ask', 'Ár', 'asc'], ['year', 'Évjárat', 'desc'], ['km', 'Kilométer', 'asc'], ['cond', 'Állapot (hirdetés szerint)', 'desc'], ['dist', 'Távolság', 'asc'], ['name', 'Név (ABC)', 'asc'], ['value', 'Ár a piaci értékhez képest', 'asc']];
 const SEGS = [['small', 'kisautó', /kisautó|kis SUV|roadster/], ['compact', 'kompakt', /kompakt/], ['mid', 'közép / felső / nagy', /közép|felső|nagy/], ['lux', 'luxus', /luxus/], ['prem', 'prémium', /prémium/], ['sport', 'sportos', /sport|roadster/]]; // the catalog's many segments in a few groups
 const num = v => (v === '' || v == null ? null : +v);
