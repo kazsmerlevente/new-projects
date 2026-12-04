@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/RoomEnvironment.js';
 import { MODEL, COLORS } from '../data/catalog.js';
 import { genOf, bodyOf } from '../data/gens.js';
-import { FRONT, REAR, designOf } from './design.js';
+import { FRONT, REAR, GRILLE, BADGE, designOf } from './design.js';
 import { studioHDR } from './assets.js';
 
 const hexOf = name => (COLORS.find(c => c.name === name) || COLORS[0]).hex;
@@ -349,6 +349,17 @@ function drawAtlas(S, car, size, rnd) {
   const poly = (map, pts) => (ctx, s) => { ctx.beginPath(); pts.forEach(([a, b], i) => { const [x, y] = map(a, b); i ? ctx.lineTo(x * s, y * s) : ctx.moveTo(x * s, y * s); }); ctx.closePath(); ctx.fill(); };
   const rect = (map, a0, b0, a1, b1) => poly(map, [[a0, b0], [a1, b0], [a1, b1], [a0, b1]]);
   const ell = (map, a, b, ra, rb) => (ctx, s) => { const [x, y] = map(a, b), [x2, y2] = map(a + ra, b + rb); ctx.beginPath(); ctx.ellipse(x * s, y * s, Math.abs(x2 - x) * s, Math.abs(y2 - y) * s, 0, 0, 7); ctx.fill(); };
+  // rounds an outline through its points (Catmull-Rom); a point written [a, b, 1] stays a sharp corner
+  const smooth = (pts, closed) => {
+    const N = pts.length, out = [], P = i => pts[closed ? (i + N) % N : Math.max(0, Math.min(N - 1, i))];
+    const m = i => P(i)[2] ? [0, 0] : [(P(i + 1)[0] - P(i - 1)[0]) / 2, (P(i + 1)[1] - P(i - 1)[1]) / 2];
+    for (let i = 0; i < (closed ? N : N - 1); i++) {
+      const a = P(i), b = P(i + 1), ma = m(i), mb = m(i + 1);
+      for (let k = 0; k < 8; k++) { const t = k / 8, t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = -2 * t3 + 3 * t2, h3 = t3 - t2; out.push([h0 * a[0] + h1 * ma[0] + h2 * b[0] + h3 * mb[0], h0 * a[1] + h1 * ma[1] + h2 * b[1] + h3 * mb[1]]); }
+    }
+    if (!closed) out.push(P(N - 1));
+    return out;
+  };
   const line = (map, pts, col, w) => { g.strokeStyle = col; g.lineWidth = w * sc; g.beginPath(); pts.forEach(([a, b], i) => { const [x, y] = map(a, b); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); };
 
   // base paint
@@ -402,7 +413,7 @@ function drawAtlas(S, car, size, rnd) {
     return gr;
   };
   const redFill = (sh, map, a, b, c, d) => { if (sh.tone === 'smoke') return redLamp(...map(a, b), ...map(c, d)); const gr = g.createLinearGradient(...map(a, b), ...map(c, d)); gr.addColorStop(0, '#8e0d15'); gr.addColorStop(0.5, '#d0161f'); gr.addColorStop(1, '#9a0f17'); return gr; };
-  const edgeV = sh => { const vs = sh.o.filter(p => p[0] > 0.97).map(p => p[1]); return [Math.min(...vs), Math.max(...vs)]; };
+  const edgeV = sh => { const um = Math.max(...sh.o.map(p => p[0])), vs = sh.o.filter(p => p[0] > Math.min(0.97, um - 0.12)).map(p => p[1]); return [Math.min(...vs), Math.max(...vs)]; }; // the lamp's outer edge
   if (FL && FL.wrap) { // headlight running back onto the fender
     const [v0, v1] = edgeV(FL), w = FL.wrap;
     both(poly(SX, [[xf + 0.05, hl + v1 + 0.01], [xf - w, hl + v1 - 0.005], [xf - w * 0.55, hl + v0 + 0.02], [xf + 0.05, hl + v0]]), lensFill(FL, SX, xf - w, hl + v1, xf, hl + v0), 0.05, 0.5, 1);
@@ -470,12 +481,15 @@ function drawAtlas(S, car, size, rnd) {
     return [poly(FR, [[zi, t - 0.045], [zo, t - 0.085], [zo, t + 0.06], [zi, t + 0.055]])];
   };
   if (FL) for (const sgn of [-1, 1]) {
-    const zi = sgn * (hw - FL.w), zo = sgn * (hw + 0.02), Z = u => zi + (zo - zi) * u, pts = FL.o.map(([u, v]) => [Z(u), hl + v]);
+    const zi = sgn * (hw - FL.w), zo = sgn * (hw + 0.02), Z = u => zi + (zo - zi) * u, at = o => { const q = o.map(([u, v, c]) => [Z(u), hl + v, c]); return FL.cv ? smooth(q, true) : q; }, pts = at(FL.o);
     both(poly(FR, pts), lensFill(FL, FR, zi, hl + 0.06, zo, hl - 0.05), 0.05, 0.5, 1);
+    for (const o of FL.o2 || []) { const q = at(o); both(poly(FR, q), lensFill(FL, FR, zi, hl + 0.06, zo, hl - 0.05), 0.05, 0.5, 1); line(FR, [...q, q[0]], FL.lens === 'dark' ? '#5d636c' : '#232529', 1.4); }
     for (const [u, v, rx, ry] of FL.refl || []) { both(ell(FR, Z(u), hl + v, rx, ry), '#7d8690', 0.05, 0.9, 1); both(ell(FR, Z(u), hl + v, rx * 0.78, ry * 0.78), '#cfd5dc', 0.05, 0.9, 1); both(ell(FR, Z(u), hl + v, rx * 0.4, ry * 0.4), '#9aa3ad', 0.05, 0.9, 1); both(ell(FR, Z(u), hl + v, rx * 0.18, ry * 0.18), '#ffffff', 0.02, 0.3, 1); }
+    for (const [u0, v0, u1, v1] of FL.amber || []) both(rect(FR, Z(u0), hl + v0, Z(u1), hl + v1), '#e58a1f', 0.08, 0.2, 1); // amber indicator in the lamp
     line(FR, [...pts, pts[0]], FL.lens === 'dark' ? '#5d636c' : '#232529', FL.lens === 'dark' ? 1.4 : 2.4);
     for (const [u, v, r] of FL.proj || []) { const zc = Z(u); both(ell(FR, zc, hl + v, r, r * 0.9), '#0c0e11', 0.05, 0.3, 1); both(ell(FR, zc, hl + v, r * 0.55, r * 0.5), '#c9d3df', 0.03, 0.9, 1); both(ell(FR, zc - sgn * 0.004, hl + v + 0.005, r * 0.18, r * 0.16), '#ffffff', 0.02, 0.2, 1); }
-    for (const d of FL.drl || []) ledGlow(FR, d.map(([u, v]) => [Z(u), hl + v]), '#f6faff', 'rgba(210,230,255,0.32)', 2.6);
+    for (const d of FL.drl || []) { const q = d.map(([u, v, c]) => [Z(u), hl + v, c]); ledGlow(FR, FL.cv ? smooth(q, false) : q, '#f6faff', 'rgba(210,230,255,0.32)', 2.6); }
+    for (const [u, v, r, ry] of FL.rings || []) { const q = []; for (let i = 0; i <= 32; i++) q.push([Z(u) + r * Math.cos(i / 16 * Math.PI), hl + v + (ry || r) * Math.sin(i / 16 * Math.PI)]); ledGlow(FR, q, '#f6faff', 'rgba(210,230,255,0.3)', 2); } // halo rings
     if (era > 0) both(rect(FR, Z(0.9), hl + edgeV(FL)[0] + 0.008, Z(0.99), hl + edgeV(FL)[0] + 0.03), FL.lens === 'dark' ? '#3a3125' : '#d8a050', 0.08, 0.2, 1); // indicator
   }
   else if (modern) for (const sgn of [-1, 1]) {
@@ -502,11 +516,34 @@ function drawAtlas(S, car, size, rnd) {
     else { both(ell(FR, zc, hl, 0.045, 0.04), '#2c3038', 0.1, 0.4); both(ell(FR, zc, hl, 0.022, 0.02), '#f8fbff', 0.05, 0.8); }
   }
   // grille by make
+  // a grille described in design.js (GRILLE): the right half of its outline, mirrored, with slats, bars and a badge height
+  function drawGrille(G) {
+    const sx = G.rel ? gIn : 1, Y = y => hl + y, half = G.o.map(([z, y, c]) => [z * sx, Y(y), c]);
+    const shapes = G.two ? [half, half.map(([z, y, c]) => [-z, y, c])] : [[...half, ...half.slice().reverse().map(([z, y, c]) => [-z, y, c])]];
+    const frameCol = { chrome, black: "#0d0e10", gloss: "#16181b", body: base, dark: "#2b2f35" }[G.frame] || G.frame;
+    for (let sh of shapes) {
+      if (G.cv) sh = smooth(sh, true);
+      both(poly(FR, sh), G.fill || '#15171a', G.fill ? 0.12 : 0.6, G.fill ? 0.3 : 0.1);
+      g.save(); g.beginPath(); sh.forEach(([a, b], i) => { const [x, y] = FR(a, b); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.clip();
+      const zs = sh.map(p => p[0]), ys = sh.map(p => p[1]), z0 = Math.min(...zs), z1 = Math.max(...zs), y0 = Math.min(...ys), y1 = Math.max(...ys), sc2 = G.slat || '#8a9097';
+      if (G.h) for (let y = y0 + G.h / 2; y < y1; y += G.h) line(FR, [[z0, y], [z1, y]], sc2, G.hw || 1.6);
+      if (G.v) for (let z = Math.ceil(z0 / G.v) * G.v; z < z1; z += G.v) line(FR, [[z, y0], [z, y1]], sc2, G.vw || 1.6);
+      if (G.hex) for (let y = y0, r = 0; y < y1; y += G.hex * 0.87, r++) for (let z = z0 + (r % 2) * G.hex / 2; z < z1; z += G.hex) both(ell(FR, z, y, G.hex * 0.3, G.hex * 0.26), sc2, 0.4, 0.6);
+      g.restore();
+      if (frameCol) line(FR, [...sh, sh[0]], frameCol, G.fw || 2.6);
+    }
+    for (const b of G.bars || []) { const q = b.map(([z, y, c]) => [z * sx, Y(y), c]); for (const m of [1, -1]) line(FR, (G.cv ? smooth(q, false) : q).map(([z, y]) => [m * z, y]), G.barCol ? ({ chrome, body: base }[G.barCol] || G.barCol) : chrome, G.bw || 3); }
+    for (const b of G.led || []) { const q = b.map(([z, y]) => [z * sx, Y(y)]); for (const m of [1, -1]) ledGlow(FR, q.map(([z, y]) => [m * z, y]), '#f6faff', 'rgba(210,230,255,0.3)', 2); }
+    if (G.low) drawGrille(G.low);
+    return G.badge === 'none' ? -2 : G.badge === 'word' ? -1 : Y(G.badge != null ? G.badge : 0.005);
+  }
   const gy0 = hl - 0.11, gy1 = Math.min(hl + 0.06, S.nose + 0.08), gwid = hw - 0.5;
   const mesh = (fn, col = '#15171a') => { both(fn, col, 0.6, 0.1); };
   const gIn = FL ? hw - FL.w : gwid; // grille reaches the inner ends of the lamps
   let skBadge = null; // Skodia: height of the round badge above the grille (-1: the make is written out instead)
-  switch (D ? (D.gr === 'vw3' ? 'old' : D.gr) : era === 0 && st.grille !== 'kidney' && st.grille !== 'star' ? 'old' : st.grille) {
+  const GD = D && GRILLE[D.gr];
+  if (GD) skBadge = drawGrille(GD);
+  switch (GD ? '' : D ? (D.gr === 'vw3' ? 'old' : D.gr) : era === 0 && st.grille !== 'kidney' && st.grille !== 'star' ? 'old' : st.grille) {
     // Volkner: black slatted grille (1997-2003), a big V-shaped shield (2003-2008), then a horizontal band joining the lamps
     case 'vw4': mesh(rect(FR, -gIn, hl - 0.055, gIn, hl + 0.06)); for (let i = 0; i < 4; i++) line(FR, [[-gIn, hl - 0.035 + i * 0.03], [gIn, hl - 0.035 + i * 0.03]], '#3d4248', 2); break;
     case 'vw5': mesh(rect(FR, -gIn, hl - 0.015, gIn, hl + 0.05)); mesh(poly(FR, [[-0.4, hl - 0.045], [0.4, hl - 0.045], [0.31, ybF + 0.12], [-0.31, ybF + 0.12]]), '#141518');
@@ -560,7 +597,32 @@ function drawAtlas(S, car, size, rnd) {
   }
   if (modern && S.gs.bar) ledGlow(FR, [[-(hw - 0.48), hl + 0.03 * (S.gs.lamp === 'slim' ? 0.55 : 1)], [hw - 0.48, hl + 0.03 * (S.gs.lamp === 'slim' ? 0.55 : 1)]], '#f6faff', 'rgba(210,230,255,0.3)', 1.8); // light bar across the grille
   const word = (map, y, h, col) => { g.fillStyle = col; g.font = `bold ${h * mpx}px Arial`; g.textAlign = 'center'; const [x, yy] = map(0, y); if (g.letterSpacing !== undefined) g.letterSpacing = `${h * mpx * 0.45}px`; g.fillText(MAKE_WORD[model.make] || model.make.toUpperCase(), x, yy); if (g.letterSpacing !== undefined) g.letterSpacing = '0px'; };
-  if (skBadge === -1) word(FR, hl + 0.045, 0.028, '#d5d9de');
+  // make badges (design.js BADGE): simple shapes in the spirit of the real ones
+  function badge(map, y, k) {
+    const B = BADGE[model.make], w = B.w * k, h = (B.h || B.w) * k, met = B.col || chrome;
+    switch (B.k) {
+      case 'oval': both(ell(map, 0, y, w, h), met, 0.1, 1); both(ell(map, 0, y, w * 0.85, h * 0.78), B.bg || '#1b3f8f', 0.15, 0.3); line(map, [[-w * 0.45, y - h * 0.1], [0, y + h * 0.25], [w * 0.45, y - h * 0.1]], met, 1.4); break;
+      case 'circle': both(ell(map, 0, y, w, w), met, 0.1, 1); both(ell(map, 0, y, w * 0.8, w * 0.8), B.bg || '#14171b', 0.2, 0.3); if (B.inner) line(map, B.inner.map(([a, b]) => [a * w, y + b * w]), B.ic || met, 1.6); break;
+      case 'quarters': both(ell(map, 0, y, w, w), '#1a1c20', 0.2, 0.3); for (let q = 0; q < 4; q++) both((ctx, s) => { const [x0, y0] = map(0, y), [x1] = map(w * 0.72, y); ctx.beginPath(); ctx.moveTo(x0 * s, y0 * s); ctx.arc(x0 * s, y0 * s, Math.abs(x1 - x0) * s, q * Math.PI / 2, (q + 1) * Math.PI / 2); ctx.closePath(); ctx.fill(); }, q % 2 ? '#e8ecf0' : '#2d6fc0', 0.15, 0.2); line(map, [[-w, y], [w, y]], met, 0.6); break;
+      case 'rings': for (let i = 0; i < 4; i++) { const zc = (i - 1.5) * w * 0.72; const q = []; for (let a = 0; a <= 24; a++) q.push([zc + w * 0.48 * Math.cos(a / 12 * Math.PI), y + w * 0.48 * Math.sin(a / 12 * Math.PI)]); line(map, q, met, 2); } break;
+      case 'diamond': { const q = [[0, y + h], [w, y], [0, y - h], [-w, y], [0, y + h]]; line(map, q, met, 3.2); line(map, [[0, y + h * 0.55], [w * 0.55, y], [0, y - h * 0.55], [-w * 0.55, y], [0, y + h * 0.55]], met, 1.6); break; }
+      case 'chev': for (const d of [0.25, -0.35]) line(map, [[-w, y + h * (d - 0.35)], [0, y + h * (d + 0.25)], [w, y + h * (d - 0.35)]], met, 3); break;
+      case 'shield': { const q = [[-w, y + h], [w, y + h], [w, y - h * 0.2], [0, y - h], [-w, y - h * 0.2]]; both(poly(map, q), B.bg || met, 0.15, 0.5); line(map, [...q, q[0]], met, 1.6); break; }
+      case 'star': { both(ell(map, 0, y, w, w), met, 0.1, 1); both(ell(map, 0, y, w * 0.86, w * 0.86), '#1d1f22', 0.3, 0.5); for (const a of [90, 210, 330]) line(map, [[0, y], [Math.cos(a * Math.PI / 180) * w * 0.84, y + Math.sin(a * Math.PI / 180) * w * 0.84]], met, 2.2); break; }
+      case 'ellipses': both(ell(map, 0, y, w, h), met, 0.1, 1); both(ell(map, 0, y, w * 0.86, h * 0.8), '#202328', 0.2, 0.4); line(map, (() => { const q = []; for (let a = 0; a <= 24; a++) q.push([w * 0.6 * Math.cos(a / 12 * Math.PI), y + h * 0.18 + h * 0.4 * Math.sin(a / 12 * Math.PI)]); return q; })(), met, 1.6); line(map, [[0, y + h * 0.55], [0, y - h * 0.7]], met, 2); break;
+      case 'bolt': both(ell(map, 0, y, w, w), met, 0.1, 1); both(ell(map, 0, y, w * 0.82, w * 0.82), '#191b1f', 0.2, 0.3); line(map, [[-w * 0.95, y + w * 0.08], [w * 0.15, y + w * 0.08], [-w * 0.15, y - w * 0.08], [w * 0.95, y - w * 0.08]], met, 2.2); break;
+      case 'h': both(rect(map, -w, y - h, w, y + h), met, 0.1, 1); both(rect(map, -w * 0.82, y - h * 0.8, w * 0.82, y + h * 0.8), '#17191c', 0.2, 0.3); line(map, [[-w * 0.45, y - h * 0.6], [-w * 0.45, y + h * 0.6]], met, 2.2); line(map, [[w * 0.45, y - h * 0.6], [w * 0.45, y + h * 0.6]], met, 2.2); line(map, [[-w * 0.45, y], [w * 0.45, y]], met, 2.2); break;
+      case 'wing': both(ell(map, 0, y, w, h), met, 0.1, 1); both(ell(map, 0, y, w * 0.86, h * 0.82), '#191b1f', 0.2, 0.3); line(map, [[-w * 0.7, y - h * 0.3], [0, y + h * 0.45], [w * 0.7, y - h * 0.3]], met, 2); break;
+      case 'lion': { const q = [[-w * 0.6, y - h], [-w * 0.8, y + h * 0.3], [-w * 0.2, y + h], [w * 0.5, y + h * 0.6], [w * 0.7, y - h * 0.2], [w * 0.2, y - h]]; both(poly(map, q), met, 0.1, 1); line(map, [[-w * 0.3, y + h * 0.4], [w * 0.3, y + h * 0.1]], '#2a2d31', 1.4); break; }
+      case 'cross': both(ell(map, 0, y, w, w), met, 0.1, 1); both(ell(map, 0, y, w * 0.82, w * 0.82), B.bg || '#e9ecef', 0.2, 0.3); both(rect(map, -w * 0.6, y - w * 0.12, 0, y + w * 0.12), '#b01820', 0.2, 0); both(rect(map, -w * 0.36, y - w * 0.5, -w * 0.12, y + w * 0.5), '#b01820', 0.2, 0); both(ell(map, w * 0.32, y, w * 0.3, w * 0.4), '#2c6a3a', 0.2, 0); break;
+      case 'word': word(map, y, h, met); break;
+      case 'poly': if (B.disc) { both(ell(map, 0, y, w, h), B.disc, 0.15, 0.4); } if (B.ring) { const q = []; for (let i = 0; i <= 32; i++) q.push([w * Math.cos(i / 16 * Math.PI), y + h * Math.sin(i / 16 * Math.PI)]); line(map, q, met, B.lw || 2.2); } for (const l of B.pts) line(map, l.map(([a, b]) => [a * w, y + b * h]), met, B.lw || 2.2); break;
+      default: both(ell(map, 0, y, w, h), met, 0.1, 1); both(ell(map, 0, y, w * 0.8, h * 0.78), B.bg || '#2a3a6a', 0.2, 0.3);
+    }
+  }
+  if (skBadge === -1) word(FR, hl + (GD && GD.wordY != null ? GD.wordY : 0.045), 0.028, '#d5d9de');
+  else if (skBadge === -2) { /* no badge */ }
+  else if (skBadge != null && BADGE[model.make]) badge(FR, skBadge, (GD && GD.bs) || 1);
   else if (skBadge != null) { // round badge: chrome ring, black disc, green winged arrow
     both(ell(FR, 0, skBadge, 0.034, 0.034), chrome, 0.1, 1); both(ell(FR, 0, skBadge, 0.027, 0.027), '#121a14', 0.2, 0.3);
     line(FR, [[-0.016, skBadge + 0.006], [0.004, skBadge - 0.002], [0.017, skBadge + 0.004]], '#7dbb4a', 2);
@@ -575,19 +637,20 @@ function drawAtlas(S, car, size, rnd) {
     g.fillStyle = '#111'; g.font = `bold ${Hp * 0.72}px "DIN Alternate", "Arial Narrow", Arial, sans-serif`; g.textBaseline = 'middle'; g.fillText(plateText(car.id), L + Wp * 0.54, T + Hp * 0.55);
     g.strokeStyle = '#222'; g.lineWidth = 1.5 * sc; g.strokeRect(L, T, Wp, Hp);
   };
-  plate(FR, 0, modern ? ybF + 0.265 : era === 1 ? ybF + 0.2 : yb + 0.2);
+  plate(FR, (GD && GD.plateZ) || 0, modern ? ybF + 0.265 : era === 1 ? ybF + 0.2 : yb + 0.2);
 
   // ---- rear ----
   if (blackBumper) both(rect(RE, -hw - 0.1, yb - 0.1, hw + 0.1, S.belt - 0.32), plastic, 0.7, 0);
   const ybR = era > 0 ? S.bottom(S.xr + 0.04) : yb;
   both(rect(RE, -hw * 0.6, ybR + 0.02, hw * 0.6, ybR + 0.1), plastic, 0.7, 0); // diffuser
   if (RL) for (const sgn of [-1, 1]) {
-    const zi = sgn * (hw - RL.w), zo = sgn * (hw + 0.02), Z = u => zi + (zo - zi) * u, pts = RL.o.map(([u, v]) => [Z(u), tlY + v]);
+    const zi = sgn * (hw - RL.w), zo = sgn * (hw + 0.02), Z = u => zi + (zo - zi) * u, at = o => { const q = o.map(([u, v, c]) => [Z(u), tlY + v, c]); return RL.cv ? smooth(q, true) : q; }, pts = at(RL.o);
     both(poly(RE, pts), redFill(RL, RE, zi, tlY + 0.05, zo, tlY - 0.06), 0.05, 0, 1);
+    for (const o of RL.o2 || []) { const q = at(o); both(poly(RE, q), redFill(RL, RE, zi, tlY + 0.05, zo, tlY - 0.06), 0.05, 0, 1); line(RE, [...q, q[0]], '#3a0a0d', 1.2); }
     for (const [u0, v0, u1, v1] of RL.amber || []) both(rect(RE, Z(u0), tlY + v0, Z(u1), tlY + v1), '#e58a1f', 0.08, 0, 1);
     for (const [u0, v0, u1, v1] of RL.white || []) both(rect(RE, Z(u0), tlY + v0, Z(u1), tlY + v1), '#e3e6ea', 0.08, 0.2, 1);
     for (const [u, v, r] of RL.rings || []) { both(ell(RE, Z(u), tlY + v, r, r), '#ff3a44', 0.08, 0, 1); both(ell(RE, Z(u), tlY + v, r * 0.68, r * 0.68), RL.tone === 'smoke' ? '#4a060a' : '#a0101a', 0.08, 0, 1); }
-    for (const l of RL.led || []) ledGlow(RE, l.map(([u, v]) => [Z(u), tlY + v]), '#ff3542', 'rgba(255,40,55,0.38)', 2.2);
+    for (const l of RL.led || []) { const q = l.map(([u, v, c]) => [Z(u), tlY + v, c]); ledGlow(RE, RL.cv ? smooth(q, false) : q, '#ff3542', 'rgba(255,40,55,0.38)', 2.2); }
     line(RE, [...pts, pts[0]], '#3a0a0d', 1.2);
     if (RL.split) line(RE, [[Z(RL.split), tlY - 0.1], [Z(RL.split), tlY + 0.1]], gap, 1.6); // tailgate cut through the lamp
     both(rect(RE, sgn * (hw - 0.3), ybR + 0.14, sgn * (hw - 0.12), ybR + 0.16), '#7a0c10', 0.2, 0);
@@ -612,11 +675,16 @@ function drawAtlas(S, car, size, rnd) {
     both(rect(RE, zi + sgn * 0.04, tlY - 0.02, zi + sgn * 0.11, tlY + 0.03), '#eceff2', 0.1, 0.2); // reverse light
     both(rect(RE, sgn * (hw - 0.3), yb + 0.14, sgn * (hw - 0.12), yb + 0.17), '#7a0c10', 0.2, 0); // reflectors
   }
-  if (S.deck && era === 2) both(rect(RE, -hw + 0.46, tlY + 0.02, hw - 0.46, tlY + 0.035), '#8a0e16', 0.1, 0);
+  if (RL && RL.bar != null) { // light bar right across the tailgate, joining the lamps
+    const zb = hw - RL.w + 0.01, v = RL.bar;
+    both(rect(RE, -zb, tlY + v - 0.014, zb, tlY + v + 0.014), RL.tone === 'smoke' ? '#2a0508' : '#6a0a10', 0.05, 0, 1);
+    ledGlow(RE, [[-zb, tlY + v], [zb, tlY + v]], '#ff3542', 'rgba(255,40,55,0.38)', 2);
+  }
+  else if (S.deck && era === 2 && !RL) both(rect(RE, -hw + 0.46, tlY + 0.02, hw - 0.46, tlY + 0.035), '#8a0e16', 0.1, 0);
   const plY = S.deck ? yb + 0.32 : S.beltAt(xr) - 0.3;
   plate(RE, 0, plY);
   line(RE, [[-hw + 0.05, S.deck ? S.deck - 0.2 : tlY - 0.12], [hw - 0.05, S.deck ? S.deck - 0.2 : tlY - 0.12]], gap, 1.6); // tailgate / boot lid
-  if (D && D.letters) word(RE, plY + 0.135, 0.05, '#3a3e44'); else both(ell(RE, 0, plY + 0.13, 0.05, 0.035), chrome, 0.1, 1);
+  if (D && D.letters) word(RE, plY + 0.135, 0.05, '#3a3e44'); else if (BADGE[model.make]) badge(RE, plY + 0.13, 1.2); else both(ell(RE, 0, plY + 0.13, 0.05, 0.035), chrome, 0.1, 1);
   g.fillStyle = chrome; g.font = `bold ${0.045 * mpx}px Arial`; g.textAlign = 'center'; { const [x, y] = RE(hw - 0.45, plY + 0.1); g.fillText(model.name, x, y); }
 
   // ---- top: hood gaps ----
