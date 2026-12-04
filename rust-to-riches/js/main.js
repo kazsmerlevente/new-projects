@@ -315,7 +315,7 @@ function viewMarket() {
   const so = SORTS.find(x => x[0] === f.sort) || SORTS[0];
   const adv = `<div class="adv">
     <div class="two"><label>Márka<select data-f="make">${opt(makes, f.make, 'Összes márka')}</select></label>
-    <label>Típus<select data-f="model" ${f.make ? '' : 'disabled'}>${opt(models, f.model, f.make ? 'Összes típus' : 'Előbb válassz márkát')}</select></label></div>
+    <label>Típus<select data-f="model" ${f.make ? '' : 'disabled'}>${opt(models, f.model, f.make ? 'Összes típus' : 'Válassz márkát')}</select></label></div>
     <b>Karosszéria</b>${chips('body', BODIES)}
     <b>Kategória</b>${chips('seg', SEGS)}
     <b>Üzemanyag</b>${chips('fuel', fuels)}
@@ -324,7 +324,7 @@ function viewMarket() {
     ${range('Ár', 'pMin', 'pMax', '€', 100, ['min', 'max'])}
     ${range('Kilométer', 'kmMin', 'kmMax', 'km', 1000, ['min', 'max'])}
     <div class="rng"><span>Állapot</span><select data-f="cMin" aria-label="Állapot legalább">${opt(COND_STEPS.map(([t, v]) => [v, t]), f.cMin, 'bármilyen')}</select><i>–</i><select data-f="cMax" aria-label="Állapot legfeljebb">${opt(COND_STEPS.map(([t, v]) => [v, t]), f.cMax, 'bármilyen')}</select><em></em></div>
-    <div class="rng one"><span>Távolság</span><input type="number" data-f="dMax" value="${esc(f.dMax)}" placeholder="bármekkora" step="5" min="0" inputmode="numeric" aria-label="Legnagyobb távolság"><em>km-en belül (légvonalban)</em></div>
+    <div class="rng one"><span>Távolság</span><input type="number" data-f="dMax" value="${esc(f.dMax)}" placeholder="max" step="5" min="0" inputmode="numeric" aria-label="Legnagyobb távolság"><em>km-en belül (légvonalban)</em></div>
     <div class="two"><label>Feladva<select data-f="age">${opt([[1, 'az elmúlt 1 napban'], [3, 'az elmúlt 3 napban'], [7, 'az elmúlt héten']], f.age, 'bármikor')}</select></label>
     <label>Eladó<select data-f="seller">${opt([['private', 'magánszemély'], ['dealer', 'kereskedő']], f.seller, 'bárki')}</select></label></div>
     <div class="row"><label class="ck"><input type="checkbox" data-f="urgent" ${f.urgent ? 'checked' : ''}> Csak sürgős</label><label class="ck"><input type="checkbox" data-f="unseen" ${f.unseen ? 'checked' : ''}> Amit még nem néztem meg</label></div>
