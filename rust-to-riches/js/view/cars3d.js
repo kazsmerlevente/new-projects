@@ -138,6 +138,8 @@ const STYLE = {
   jeepo: { grille: 'bars', hl: 'round', wheel: 5 }, landrovar: { grille: 'bars', hl: 'slim', wheel: 'multi' }, lexor: { grille: 'cascade', hl: 'sharp', wheel: 'multi' },
   porscha: { grille: 'none', hl: 'round', wheel: 'multi' }, mgx: { grille: 'wide', hl: 'swept', wheel: 10 }, byda: { grille: 'none', hl: 'slim', wheel: 'aero' },
 };
+// the make as written on the car where a design spells it out instead of a badge
+const MAKE_WORD = { skodia: 'SKODIA' };
 const FAST = new Set(['skodia-superbo', 'teslo-t3', 'opal-insigno', 'audex-ax6', 'toyoda-priuso', 'audex-etronagt', 'teslo-ts', 'byda-sealo']);
 
 // Monotone cubic interpolation (no overshoot) through sorted points.
@@ -209,7 +211,11 @@ export function carShape(car, year) {
     xCs = xar + (G.cp != null ? G.cp : era === 0 ? 0.25 : 0.1); // where the side glass ends (m ahead of the rear axle)
   } else { // wagon, suv
     xr1 = xr + (G.tail || 0.3);
-    P.push([(xw1 + xr1) / 2, H], [xr1, H - 0.03], [xr + Math.min(0.12, (G.tail || 0.3) - 0.05), H - 0.1 - (G.tail ? (G.tail - 0.3) * 0.6 : 0)], [xr + 0.04, belt], [xr, belt - 0.3]);
+    // the roof is one clean arc that falls a little toward the back; the tailgate runs straight down to the lamps
+    const df = 0.02, dr = (suv ? 0.035 : 0.05) + 0.025 * rd, q = Math.sqrt(dr / df), xp = (xr1 + q * xw1) / (1 + q), kq = df / ((xw1 - xp) * (xw1 - xp));
+    for (const u of [0.15, 0.3, 0.45, 0.6, 0.75, 0.88]) { const x = lerp(xw1, xr1, u); P.push([x, H - kq * (x - xp) * (x - xp)]); }
+    const gx = xr + Math.min(0.1, (G.tail || 0.3) - 0.08), gy = belt + 0.05;
+    P.push([xr1, H - dr], [lerp(xr1, gx, 0.5), lerp(H - dr, gy, 0.5)], [gx, gy], [xr + 0.03, belt - 0.05], [xr, belt - 0.3]);
     xCs = xr + (suv ? 0.42 : 0.33);
   }
   P.sort((a, b) => a[0] - b[0]);
@@ -499,6 +505,7 @@ function drawAtlas(S, car, size, rnd) {
   const gy0 = hl - 0.11, gy1 = Math.min(hl + 0.06, S.nose + 0.08), gwid = hw - 0.5;
   const mesh = (fn, col = '#15171a') => { both(fn, col, 0.6, 0.1); };
   const gIn = FL ? hw - FL.w : gwid; // grille reaches the inner ends of the lamps
+  let skBadge = null; // Skodia: height of the round badge above the grille (-1: the make is written out instead)
   switch (D ? (D.gr === 'vw3' ? 'old' : D.gr) : era === 0 && st.grille !== 'kidney' && st.grille !== 'star' ? 'old' : st.grille) {
     // Volkner: black slatted grille (1997-2003), a big V-shaped shield (2003-2008), then a horizontal band joining the lamps
     case 'vw4': mesh(rect(FR, -gIn, hl - 0.055, gIn, hl + 0.06)); for (let i = 0; i < 4; i++) line(FR, [[-gIn, hl - 0.035 + i * 0.03], [gIn, hl - 0.035 + i * 0.03]], '#3d4248', 2); break;
@@ -510,6 +517,30 @@ function drawAtlas(S, car, size, rnd) {
       if (S.t !== 'hatch') for (const dy of [-0.012, 0.036]) line(FR, [[-gIn, hl + dy], [gIn, hl + dy]], chrome, 1.8); break;
     case 'vw8': mesh(rect(FR, -gIn, hl - 0.02, gIn, hl + 0.03)); break;
     case 'vwid': both(rect(FR, -gIn, hl - 0.025, gIn, hl + 0.03), '#0d0e10', 0.08, 0.2, 1); break;
+    // Skodia: chrome-framed grille with vertical slats under the badge; wider and sharper with every design period
+    case 'sk1': case 'sk2': case 'sk3': {
+      const a = { sk1: 0.27, sk2: 0.3, sk3: Math.min(gIn + 0.01, 0.37) }[D.gr], b = a - (D.gr === 'sk3' ? 0.06 : 0.05), yT = hl + (D.gr === 'sk3' ? 0.045 : 0.055), yB = hl - (D.gr === 'sk1' ? 0.075 : D.gr === 'sk2' ? 0.1 : 0.085);
+      const pk = D.gr === 'sk2' ? 0.025 : 0.014, gp = [[-b, yB], [b, yB], [a, yT], [0.07, yT + pk * 0.6], [0, yT + pk], [-0.07, yT + pk * 0.6], [-a, yT]];
+      mesh(poly(FR, gp));
+      const n = Math.round(a / 0.034), dbl = D.gr === 'sk3';
+      for (let i = -n + 1; i < n; i++) for (const d of dbl ? [-0.006, 0.006] : [0]) line(FR, [[i * 0.034 * b / a + d, yB + 0.008], [i * 0.034 + d, yT - 0.004]], '#a7adb4', dbl ? 1.3 : 2);
+      line(FR, [...gp, gp[0]], chrome, D.gr === 'sk1' ? 3.2 : 2.6); skBadge = yT + pk + 0.03; break;
+    }
+    case 'sk4': case 'skev': {
+      const a = gIn + 0.012, yT = hl + 0.03, gp = [[-a, yT], [a, yT], [a + 0.012, hl - 0.025], [a - 0.08, hl - 0.105], [-(a - 0.08), hl - 0.105], [-(a + 0.012), hl - 0.025]];
+      mesh(poly(FR, gp), D.gr === 'skev' ? '#0f1113' : '#15171a');
+      for (let z = -a + 0.035; z < a - 0.02; z += 0.032) {
+        const y0 = hl - 0.095 + Math.max(0, Math.abs(z) - (a - 0.09)) * 0.9;
+        if (D.gr === 'skev') ledGlow(FR, [[z, y0], [z, yT - 0.006]], '#dfe8f5', 'rgba(200,220,255,0.18)', 1.1);
+        else for (const d of [-0.006, 0.006]) line(FR, [[z + d, y0], [z + d, yT - 0.006]], '#80868e', 1.2);
+      }
+      line(FR, [...gp, gp[0]], chrome, 2.2); skBadge = yT + 0.035; break;
+    }
+    case 'sk5': { // 2024: a dark, glossy face between the slim lamps and the make written above it
+      const a = gIn + 0.01, gp = [[-a, hl + 0.025], [a, hl + 0.025], [a - 0.03, hl - 0.07], [-(a - 0.03), hl - 0.07]];
+      both(poly(FR, gp), '#0e0f11', 0.08, 0.2, 1); for (let z = -a + 0.05; z < a - 0.04; z += 0.05) line(FR, [[z, hl - 0.062], [z, hl + 0.018]], '#262a2f', 1.2);
+      skBadge = -1; break;
+    }
     case 'old': mesh(rect(FR, -gwid, hl - 0.06, gwid, hl + 0.06)); for (let i = 0; i < 4; i++) line(FR, [[-gwid, hl - 0.045 + i * 0.03], [gwid, hl - 0.045 + i * 0.03]], '#55595f', 2); break;
     case 'bars': mesh(rect(FR, -gwid, hl - 0.04, gwid, hl + 0.05)); line(FR, [[-gwid, hl + 0.005], [gwid, hl + 0.005]], chrome, 3); break;
     case 'butterfly': mesh(poly(FR, [[-0.32, gy0], [0.32, gy0], [0.36, hl + 0.05], [0, hl + 0.08], [-0.36, hl + 0.05]])); for (let i = -7; i <= 7; i++) line(FR, [[i * 0.042, gy0 + 0.01], [i * 0.045, hl + 0.05]], '#8a9097', 2); line(FR, [[-0.32, gy0], [0.32, gy0], [0.36, hl + 0.05], [0, hl + 0.08], [-0.36, hl + 0.05], [-0.32, gy0]], chrome, 3); break;
@@ -528,7 +559,13 @@ function drawAtlas(S, car, size, rnd) {
     case 'none': mesh(rect(FR, -0.5, yb + 0.06, 0.5, yb + 0.12)); break;
   }
   if (modern && S.gs.bar) ledGlow(FR, [[-(hw - 0.48), hl + 0.03 * (S.gs.lamp === 'slim' ? 0.55 : 1)], [hw - 0.48, hl + 0.03 * (S.gs.lamp === 'slim' ? 0.55 : 1)]], '#f6faff', 'rgba(210,230,255,0.3)', 1.8); // light bar across the grille
-  if (st.grille !== 'none') { both(ell(FR, 0, hl + 0.005, 0.055, 0.04), chrome, 0.1, 1); both(ell(FR, 0, hl + 0.005, 0.04, 0.028), '#2a3a6a', 0.2, 0.3); }
+  const word = (map, y, h, col) => { g.fillStyle = col; g.font = `bold ${h * mpx}px Arial`; g.textAlign = 'center'; const [x, yy] = map(0, y); if (g.letterSpacing !== undefined) g.letterSpacing = `${h * mpx * 0.45}px`; g.fillText(MAKE_WORD[model.make] || model.make.toUpperCase(), x, yy); if (g.letterSpacing !== undefined) g.letterSpacing = '0px'; };
+  if (skBadge === -1) word(FR, hl + 0.045, 0.028, '#d5d9de');
+  else if (skBadge != null) { // round badge: chrome ring, black disc, green winged arrow
+    both(ell(FR, 0, skBadge, 0.034, 0.034), chrome, 0.1, 1); both(ell(FR, 0, skBadge, 0.027, 0.027), '#121a14', 0.2, 0.3);
+    line(FR, [[-0.016, skBadge + 0.006], [0.004, skBadge - 0.002], [0.017, skBadge + 0.004]], '#7dbb4a', 2);
+  }
+  else if (st.grille !== 'none') { both(ell(FR, 0, hl + 0.005, 0.055, 0.04), chrome, 0.1, 1); both(ell(FR, 0, hl + 0.005, 0.04, 0.028), '#2a3a6a', 0.2, 0.3); }
   // plates
   const plate = (map, z, y) => {
     both(rect(map, z - 0.26, y - 0.055, z + 0.26, y + 0.055), '#f4f4ef', 0.5, 0);
@@ -579,7 +616,7 @@ function drawAtlas(S, car, size, rnd) {
   const plY = S.deck ? yb + 0.32 : S.beltAt(xr) - 0.3;
   plate(RE, 0, plY);
   line(RE, [[-hw + 0.05, S.deck ? S.deck - 0.2 : tlY - 0.12], [hw - 0.05, S.deck ? S.deck - 0.2 : tlY - 0.12]], gap, 1.6); // tailgate / boot lid
-  both(ell(RE, 0, plY + 0.13, 0.05, 0.035), chrome, 0.1, 1);
+  if (D && D.letters) word(RE, plY + 0.135, 0.05, '#3a3e44'); else both(ell(RE, 0, plY + 0.13, 0.05, 0.035), chrome, 0.1, 1);
   g.fillStyle = chrome; g.font = `bold ${0.045 * mpx}px Arial`; g.textAlign = 'center'; { const [x, y] = RE(hw - 0.45, plY + 0.1); g.fillText(model.name, x, y); }
 
   // ---- top: hood gaps ----
@@ -602,7 +639,7 @@ function drawAtlas(S, car, size, rnd) {
     dimSpec(poly(SX, pts), 0.93);
   };
   const xFront = S.xw0 - 0.07;
-  if (S.t === 'wagon' || S.suv) { sideWin(S.xar + 0.04, xFront); sideWin(S.xCs, S.xar - 0.04, 0.05); both(rect(SX, S.xar - 0.045, S.belt, S.xar + 0.045, S.H), '#121316', 0.4, 0); }
+  if (S.t === 'wagon' || S.suv) { sideWin(S.xar + 0.04, xFront); sideWin(S.xCs, S.xar - 0.04, era ? 0.14 : 0.05); both(rect(SX, S.xar - 0.045, S.belt, S.xar + 0.045, S.H), '#121316', 0.4, 0); }
   else sideWin(S.xCs, xFront, S.t === 'hatch' ? (S.gs.cps || 0.22) : S.deck ? 0.3 : 0.1);
   if (S.doors > 3) both(rect(SX, S.xB - 0.045, S.belt, S.xB + 0.045, S.H), era === 0 ? darkPaint : '#121316', 0.4, 0);
   else if (S.xB > S.xCs + 0.2) { // 3 doors: a slim pillar between the long door's window and the fixed rear side window
@@ -615,9 +652,9 @@ function drawAtlas(S, car, size, rnd) {
   const [wa, wb2] = TP(S.xw1, 0), [wc] = TP(S.xw0, 0); both(poly(TP, top.concat(bot.reverse())), glassCol(wa, wb2, wc, wb2), 0.06, 0, 0.15); dimSpec(poly(TP, top.concat(bot.reverse())), 0.75);
   const rx0 = S.deck ? S.xr + (S.fast ? (S.gs.tail || 0.3) + 0.01 : [1.0, 0.95, 0.9][era] + 0.04) : S.xr + 0.04, rx1 = S.xr1 + 0.03;
   const rt = [], rb = [];
-  for (let x = rx0; x <= rx1; x += 0.02) { const w2 = section(S, x).wr - (S.t === 'hatch' ? 0.02 : 0.07); rt.push([x, w2]); rb.push([x, -w2]); }
+  for (let x = rx0; x <= rx1; x += 0.02) { const w2 = section(S, x).wr - (!S.deck ? 0.02 : 0.07); rt.push([x, w2]); rb.push([x, -w2]); }
   if (rt.length > 1) { both(poly(TP, rt.concat(rb.reverse())), '#10141a', 0.06, 0, 0.15); dimSpec(poly(TP, rt.concat(rb.reverse())), 0.75); }
-  if (!S.deck) { const hx = S.t === 'hatch', wr0 = section(S, S.xr + 0.1).wr - (hx ? 0 : 0.08), y0 = S.beltAt(S.xr) + (hx && era ? 0.015 : 0.06), f0 = hx ? 1.05 : 0.96, f1 = hx ? 1.05 : 0.88; const rq = poly(RE, [[-wr0 * f0, y0], [wr0 * f0, y0], [wr0 * f1, S.H - 0.08], [-wr0 * f1, S.H - 0.08]]); both(rq, '#10141a', 0.06, 0, 0.15); dimSpec(rq, 0.75); }
+  if (!S.deck) { const hx = !S.deck, wr0 = section(S, S.xr + 0.1).wr - (hx ? 0 : 0.08), y0 = S.beltAt(S.xr) + (S.t === 'hatch' && era ? 0.015 : era ? 0.03 : 0.06), f0 = hx ? 1.05 : 0.96, f1 = hx ? 1.05 : 0.88; const rq = poly(RE, [[-wr0 * f0, y0], [wr0 * f0, y0], [wr0 * f1, S.H - 0.08], [-wr0 * f1, S.H - 0.08]]); both(rq, '#10141a', 0.06, 0, 0.15); dimSpec(rq, 0.75); }
 
   // ---- wear ----
   const allRust = car.faults.some(f => f.id === 'rozsda' && !f.fixed);
