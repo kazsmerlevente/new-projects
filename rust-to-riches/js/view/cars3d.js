@@ -194,7 +194,7 @@ export function carShape(car, year) {
   } else if (t === 'hatch') {
     xr1 = xr + (G.tail || 0.32); // how far forward the roof ends: larger = more sloping tailgate
     // roof peaks over the front seats and falls gently to the spoiler; the tailgate below it is fairly upright
-    P.push([xw1 + (xr1 - xw1) * 0.3, H], [xr1 + 0.5, H - (era ? 0.05 : 0.035) - 0.012 * rd], [xr1 + 0.06 * rd, H - (era ? 0.1 : 0.08) - 0.01 * rd], [xr + 0.1, belt + 0.1], [xr + 0.04, belt - 0.05], [xr, belt - 0.3]);
+    P.push([xw1 + (xr1 - xw1) * 0.3, H], [xr1 + 0.5, H - (era ? 0.05 : 0.035) - 0.025 * rd], [xr1 + 0.06 * rd, H - (era ? 0.1 : 0.08) - 0.01 * rd], [xr + 0.1, belt + 0.1], [xr + 0.04, belt - 0.05], [xr, belt - 0.3]);
     xCs = xar + (G.cp != null ? G.cp : era === 0 ? 0.25 : 0.1); // where the side glass ends (m ahead of the rear axle)
   } else { // wagon, suv
     xr1 = xr + (G.tail || 0.3);
@@ -578,10 +578,11 @@ function drawAtlas(S, car, size, rnd) {
   const glassCol = (x0, y0, x1, y1) => { const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, '#2b3442'); gr.addColorStop(0.5, '#0e1218'); gr.addColorStop(1, '#151b24'); return gr; };
   const tanR = Math.tan(S.rake), seal = era === 0 || k < 0.5 || !(model.make === 'bavarra' || model.make === 'mercedor' || model.make === 'audex' || model.make === 'skodia') ? '#121316' : chrome;
   const dimSpec = (fn, a) => { sg.globalCompositeOperation = 'destination-out'; sg.fillStyle = `rgba(0,0,0,${a})`; fn(sg, 0.25); sg.globalCompositeOperation = 'source-over'; }; // weaker reflections on glass
+  const gB = era ? 0.018 : 0.03, gT = era ? 0.028 : 0.04; // side glass: margin above the waist and below the roof edge
   const sideWin = (xa, xb, slantB = 0) => { // window between xa (rear) and xb (front limit), following the roof and the A-pillar
     const pts = [];
-    for (let x = xa; x <= xb + 1e-6; x += 0.02) { const sec = section(S, x), yb2 = S.beltAt(x) + 0.03; let yt = Math.min(sec.ey - 0.04, S.beltAt(x) + (S.xw0 - 0.07 - x) * tanR); if (x < xa + slantB) yt = Math.min(yt, yb2 + (sec.ey - 0.04 - yb2) * (x - xa) / slantB); pts.push([x, Math.max(yb2, yt)]); }
-    for (let x = xb; x >= xa - 1e-6; x -= 0.02) pts.push([x, S.beltAt(x) + 0.03]);
+    for (let x = xa; x <= xb + 1e-6; x += 0.02) { const sec = section(S, x), yb2 = S.beltAt(x) + gB; let yt = Math.min(sec.ey - gT, S.beltAt(x) + (S.xw0 - 0.07 - x) * tanR); if (x < xa + slantB) yt = Math.min(yt, yb2 + (sec.ey - gT - yb2) * (x - xa) / slantB); pts.push([x, Math.max(yb2, yt)]); }
+    for (let x = xb; x >= xa - 1e-6; x -= 0.02) pts.push([x, S.beltAt(x) + gB]);
     const [gx0, gy0] = SX(xa, S.belt), [gx1, gy1] = SX(xb, S.H); both(poly(SX, pts), glassCol(gx0, gy1, gx1, gy0), 0.14, 0, 0.1);
     dimSpec(poly(SX, pts), 0.93);
   };
@@ -592,7 +593,7 @@ function drawAtlas(S, car, size, rnd) {
   else if (S.xB > S.xCs + 0.2) { // 3 doors: a slim pillar between the long door's window and the fixed rear side window
     const yb3 = S.beltAt(S.xB) + 0.03; both(poly(SX, [[S.xB - 0.03, yb3], [S.xB + 0.03, yb3], [S.xB + 0.03 - (S.gs.cps || 0.22) * 0.25, S.H], [S.xB - 0.03 - (S.gs.cps || 0.22) * 0.25, S.H]]), era === 0 ? darkPaint : '#121316', 0.4, 0);
   }
-  line(SX, [[S.xCs, S.beltAt(S.xCs) + 0.03], [xFront, S.beltAt(xFront) + 0.03]], seal, 3);
+  line(SX, [[S.xCs, S.beltAt(S.xCs) + gB], [xFront, S.beltAt(xFront) + gB]], seal, 3);
   // windscreen and rear glass seen from above
   const top = [], bot = [];
   for (let x = S.xw1 - 0.02; x <= S.xw0 - 0.01; x += 0.02) { const w2 = section(S, x).wr - 0.065; top.push([x, w2]); bot.push([x, -w2]); }
