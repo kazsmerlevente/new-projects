@@ -76,8 +76,8 @@ export function generateCar(rnd, nowYear, opts = {}) {
   for (const k in COMPONENTS) comps[k] = Math.round(clamp(baseCond + gauss(rnd) * 10, 10, 100));
   const car = {
     id: newId('c'), model: model.id, year, km, color: wpick(rnd, COLORS).name,
-    fuel: model.ev ? 'elektromos' : (model.seg.includes('kisautó') ? (rnd() < 0.8 ? 'benzin' : 'dízel') : (rnd() < 0.5 ? 'benzin' : 'dízel')),
-    gearbox: model.ev ? 'automata' : (rnd() < (model.seg.includes('prémium') ? 0.7 : 0.25) ? 'automata' : 'manuális'),
+    fuel: model.ev ? 'elektromos' : model.fuel ? model.fuel : (model.seg.includes('kisautó') ? (rnd() < 0.8 ? 'benzin' : 'dízel') : (rnd() < 0.5 ? 'benzin' : 'dízel')),
+    gearbox: model.ev || model.fuel === 'hibrid' ? 'automata' : (rnd() < (model.seg.includes('prémium') ? 0.7 : 0.25) ? 'automata' : 'manuális'),
     comps, faults: [], history: [],
   };
   // Faults: more likely on old and tired cars.

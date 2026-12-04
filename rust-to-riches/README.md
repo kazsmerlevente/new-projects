@@ -24,7 +24,7 @@ Netlify: Base directory és Publish directory = `rust-to-riches`, Build command 
   - `service.js`: saját szerviz: felszerelés (emelők, diagnosztika, gumizó, fényezőkabin), szerelők felvétele szakma szerint, javítás órára, külső megrendelések bevétele
   - `franchise.js`: márkakereskedés: szerződés az importőrrel, belépési és havi partnerdíj, kedvezményes új autók, jutalék az eladások után, éves célszám
   - `biz.js`: vállalkozás: iroda, kereskedési engedély, e-mail, toborzás, alkalmazottak munkája, bank és hitelek (a `game.js` hookjain keresztül kapcsolódik)
-- `js/data/catalog.js`: kitalált márkák és modellek (valós autókra emlékeztetnek, de nem másolatok), hibák listája
+- `js/data/catalog.js`: 30 kitalált márka és 140 modell (valós autókra emlékeztetnek, de nem másolatok; a lista a `tools/marka-valaszto.html` pipálós oldalon készült), hibák listája
 - `js/view/view.js`: a nézet: utazás közben a 2D térkép, megérkezéskor a helyszín 3D-ben (napszak, éjszakai világítás)
 - `js/view/map2d.js`: felülnézeti térkép OpenStreetMap-adatokból: utak osztály szerint, hidak, villamos- és vasútvonalak, víz, parkok, erdők, területhasználat, 365 ezer épület, kerülethatárok, utca- és városrésznevek; csempékre bontva, nagyításkor töltődik
 - `js/view/local3d.js`: a helyszínek valós léptékben, PBR-anyagokkal, emberek nélkül: bérház az utcán (lakás az emeleten, lent az autóink mások autói között), garázssor, telephely irodakonténerrel vagy irodaépülettel, magánszemély eladó (kertes ház vagy belvárosi bérház), kereskedő eladó (bemutatóterem, eladó autók sorai), szerviz
@@ -80,3 +80,4 @@ Térképadatok újragenerálása: `python3 tools/map/build_map.py Budapest.osm.p
 - Egész Magyarország térképe: országhatár, megyék, minden település, folyók, tavak, erdők, vasút és az országos úthálózat; ráközelítve a városok utcái és épületei is. Az eladók egy része vidéken hirdet (a vidéki autó kicsit olcsóbb), az utazás az országos úthálózaton számol autóval, vonattal/busszal vagy taxival.
 
 Országos adatok újragenerálása: `python3 tools/map/build_country.py hungary.osm.pbf assets/map/hu` (az OSM-kivonat forrása: BBBike / Geofabrik, © OpenStreetMap-közreműködők, ODbL).
+- A márka- és modellválaszték bővült: 30 márka, 140 modell (köztük egyterűek, furgon, pickup, kupék, hibridek és elektromos autók), valós méretekkel és 2026-os listaárakkal.

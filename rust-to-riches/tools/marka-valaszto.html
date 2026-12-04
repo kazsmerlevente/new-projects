@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Márkák és modellek</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working order sheet between two people building a game; brisk, clear, no fluff
+   IDEA: the typed model list of a used-car classifieds paper, where you tick what goes on the lot
+   PICTURE: the list itself: brand blocks in newspaper columns, big tick boxes, a live tally bar
+   COLOUR and TYPE: white paper, black ink, classifieds red for ticks and counts; Barlow Condensed heads, Barlow text
+   LAYOUT: modest title, sticky tally + actions, brand blocks flowing in columns, notes and copy at the end */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141414);--ink:light-dark(#141414,#f1f0ee);--mut:light-dark(#62605c,#a7a49f);--line:light-dark(#dcdad6,#34322f);--card:light-dark(#f6f5f3,#1d1c1b);--red:light-dark(#d01f1a,#ff5a4f);--redbg:light-dark(#fde9e7,#3a1715)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.n{font-family:"Barlow Condensed",Barlow,sans-serif}
+.band{padding:clamp(22px,3.5vw,48px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(34px,5vw,50px);line-height:1.05;margin:0 0 8px;text-wrap:balance}
+.lead{max-width:68ch;color:var(--mut);margin:0}
+.lead b{color:var(--ink)}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);border-block:2px solid var(--ink);padding:10px max(4vw,16px)}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.tally{display:flex;gap:18px;align-items:baseline;margin-right:auto}
+.tally .n{font-size:34px;line-height:1;color:var(--red)}
+.tally span{font-size:13px;color:var(--mut)}
+input[type=search],textarea,.note{font:16px Barlow,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:6px;padding:9px 11px}
+input[type=search]{width:min(260px,100%);min-height:44px}
+button{font:600 15px Barlow,sans-serif;min-height:44px;padding:0 14px;border-radius:6px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button.main{background:var(--red);border-color:var(--red);color:#fff}
+button:focus-visible,input:focus-visible,textarea:focus-visible,label:focus-within{outline:3px solid var(--red);outline-offset:2px}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mut);margin-top:16px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px;border-radius:99px;white-space:nowrap}
+.t1{background:var(--ink);color:var(--bg)}.t2{background:var(--redbg);color:var(--red)}
+.grid{columns:340px;column-gap:22px}
+.brand{break-inside:avoid;margin:0 0 22px;border-top:3px solid var(--ink);padding-top:8px}
+.brand.off{opacity:.55}
+.bh{display:flex;align-items:center;gap:10px}
+.bh h2{font-size:28px;line-height:1.05;margin:0}
+.bh .real{font-size:14px;color:var(--mut)}
+.meta{font-size:13px;color:var(--mut);margin:2px 0 6px 40px}
+.cnt{margin-left:auto;font:700 18px "Barlow Condensed",sans-serif;color:var(--red);white-space:nowrap}
+.box{appearance:none;flex:none;width:28px;height:28px;margin:0;border:2px solid var(--ink);border-radius:4px;background:var(--bg);display:grid;place-content:center;cursor:pointer}
+.box::after{content:"";width:14px;height:8px;border:3.5px solid #fff;border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-2px);opacity:0}
+.box:checked{background:var(--red);border-color:var(--red)}.box:checked::after{opacity:1}
+.box:indeterminate{background:var(--redbg);border-color:var(--red)}
+ul{list-style:none;margin:0;padding:0}
+li label{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:4px 12px;align-items:start;padding:7px 4px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:4px}
+li label:hover{background:var(--card)}
+li .box{width:24px;height:24px;margin-top:2px}li .box::after{width:11px;height:6px;border-width:3px}
+.mn{font-weight:600}.mr{color:var(--mut);font-size:14px}
+.yr{font-size:13px;color:var(--mut);text-align:right;white-space:nowrap}
+.seg{font-size:13px;color:var(--mut)}
+.note{width:100%;margin-top:8px;font-size:15px;padding:7px 10px;min-height:40px}
+.empty{padding:30px 0;color:var(--mut)}
+textarea{width:100%;min-height:110px;resize:vertical}
+.out{background:var(--card);border-radius:8px;padding:14px 16px;white-space:pre-wrap;font-size:14px;max-height:340px;overflow:auto;margin-top:14px}
+.ok{color:var(--red);font-weight:600;margin-left:8px}
+.small{font-size:13px;color:var(--mut)}
+@media(max-width:600px){.tally .n{font-size:28px}.bar{position:static}.acts button{flex:1 1 auto}}
+@media(prefers-reduced-motion:no-preference){.box{transition:background .12s}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Melyik márkák és modellek legyenek a játékban?</h1>
+<p class="lead">Pipáld ki, amit szeretnél. A nevek a játék kitalált nevei, mellettük szürkével a valós minta. A <b>már benne</b> jelűek most is a játékban vannak, az <b>ajánlott</b> jelűek a magyar használtautó-piacon gyakoriak. A végén a <b>Lista másolása</b> gombbal vágólapra teheted a választásodat, és beillesztheted nekem a chatbe.</p>
+<div class="legend"><span><span class="tag t1">már benne</span> most is a játékban</span><span><span class="tag t2">ajánlott</span> gyakori Magyarországon</span><span>jelöletlen: ritkább, opcionális</span></div>
+</div></header>
+
+<div class="bar"><div class="wrap">
+<div class="tally"><div><div class="n" id="nb">0</div><span>márka</span></div><div><div class="n" id="nm">0</div><span>modell</span></div></div>
+<input type="search" id="q" placeholder="Keresés: márka, modell, minta…" aria-label="Keresés">
+<div class="acts">
+<button id="rec" type="button">Ajánlottak kijelölése</button>
+<button id="cur" type="button">Csak ami már benne van</button>
+<button id="none" type="button">Mind törlése</button>
+<button id="copy" class="main" type="button">Lista másolása</button>
+</div>
+</div></div>
+
+<main class="band"><div class="wrap">
+<div class="grid" id="grid"></div>
+<p class="empty" id="empty" hidden>Nincs találat erre a keresésre.</p>
+</div></main>
+
+<section class="band" style="border-top:2px solid var(--ink)"><div class="wrap">
+<h2 style="font-size:30px;margin:0 0 6px">Ami kimaradt</h2>
+<p class="small" style="margin:0 0 10px">Hiányzó márka vagy modell, névötlet, bármi más. Ez is bekerül a másolt listába.</p>
+<textarea id="extra" placeholder="Például: kellene még egy Škoda 105-re emlékeztető régi autó"></textarea>
+<div style="margin-top:12px"><button id="copy2" class="main" type="button">Lista másolása</button><span class="ok" id="okmsg" aria-live="polite"></span></div>
+<div class="out" id="out" hidden></div>
+<p class="small">A pipák ebben a böngészőben megmaradnak, ha később visszatérsz.</p>
+</div></section>
+
+<script>
+{
+// [game name, real model it is based on, segment, years, flag: 1 = in the game now, 2 = recommended, 0 = optional]
+const B = [
+ ['Volkner','Volkswagen','német','nagyon gyakori',[['Pollo','Polo','kisautó','1994–',1],['Golfo','Golf','kompakt','1974–',1],['Passant','Passat','középkategória','1973–',1],['Tiguro','Tiguan','SUV','2007–',1],['Upo','up!','városi kisautó','2011–2023',2],['T-Rocco','T-Roc','kis SUV','2017–',2],['Touro','Touran','egyterű','2003–',2],['Caddo','Caddy','kisáruszállító','1995–',2],['Transpo','Transporter','kisbusz','1990–',2],['Lupino','Lupo','városi kisautó','1998–2005',0],['Jetto','Bora / Jetta','kompakt szedán','1998–2018',0],['Sharano','Sharan','egyterű','1995–2022',0],['Tuareg','Touareg','nagy SUV','2002–',0],['ID.Tres','ID.3','elektromos','2019–',0]]],
+ ['Skodia','Škoda','cseh','nagyon gyakori',[['Fabio','Fabia','kisautó','1999–',1],['Octavio','Octavia','kompakt','1996–',1],['Superbo','Superb','középkategória','2001–',1],['Felicio','Felicia','kisautó','1994–2001',2],['Rapido','Rapid','kompakt','2012–2019',2],['Yetto','Yeti','kis SUV','2009–2017',2],['Karoko','Karoq','SUV','2017–',2],['Kodiako','Kodiaq','nagy SUV','2016–',2],['Roomo','Roomster','egyterű','2006–2015',0],['Citino','Citigo','városi kisautó','2011–2020',0],['Scalo','Scala','kompakt','2019–',0],['Kamico','Kamiq','kis SUV','2019–',0],['Enyako','Enyaq','elektromos SUV','2020–',0]]],
+ ['Opal','Opel','német','nagyon gyakori',[['Korsa','Corsa','kisautó','1993–',1],['Astro','Astra','kompakt','1991–',1],['Insigno','Insignia','középkategória','2008–2022',1],['Vectro','Vectra','középkategória','1995–2008',2],['Zafiro','Zafira','egyterű','1999–2019',2],['Mokko','Mokka','kis SUV','2012–',2],['Merivo','Meriva','mini egyterű','2003–2017',0],['Agilo','Agila','városi kisautó','2000–2014',0],['Omego','Omega','felső-közép','1994–2003',0],['Kombo','Combo','kisáruszállító','1994–',0],['Grandlando','Grandland','SUV','2017–',0]]],
+ ['Fordan','Ford','amerikai','nagyon gyakori',[['Fiest','Fiesta','kisautó','1989–2023',1],['Fokus','Focus','kompakt','1998–2025',1],['Mondeon','Mondeo','középkategória','1993–2022',1],['C-Maxo','C-Max','egyterű','2003–2019',2],['Kugo','Kuga','SUV','2008–',2],['Transito','Transit','kisbusz, furgon','1986–',2],['Kaa','Ka','városi kisautó','1996–2020',0],['Fusio','Fusion','mini egyterű','2002–2012',0],['S-Maxo','S-Max','egyterű','2006–2023',0],['Eskort','Escort','kompakt','1990–2000',0],['Pumo','Puma','kis SUV','2019–',0]]],
+ ['Suzuka','Suzuki','japán (magyar gyártás)','nagyon gyakori',[['Swifty','Swift','kisautó','2005–',1],['Vitarra','Vitara','SUV','1988–',1],['Ignes','Ignis','kis SUV','2000–',1],['SX5','SX4 / S-Cross','kompakt SUV','2006–',2],['Wagono','Wagon R+','városi kisautó','1997–2008',2],['Splasho','Splash','városi kisautó','2008–2014',0],['Altro','Alto','városi kisautó','1994–2014',0],['Jimmo','Jimny','kis terepjáró','1998–',0],['Baleo','Baleno','kompakt','1995–2002',0]]],
+ ['Toyoda','Toyota','japán','gyakori',[['Yarin','Yaris','kisautó','1999–',1],['Corollo','Corolla','kompakt','1995–',1],['RAV-5','RAV4','SUV','1994–',1],['Aygon','Aygo','városi kisautó','2005–',2],['Auriso','Auris','kompakt','2006–2019',2],['Avensa','Avensis','középkategória','1997–2018',2],['C-HQ','C-HR','kis SUV','2016–',2],['Priuso','Prius','hibrid','1997–',0],['Hilo','Hilux','pickup','1997–',0],['Land Cruza','Land Cruiser','terepjáró','1996–',0]]],
+ ['Renaud','Renault','francia','gyakori',[['Clion','Clio','kisautó','1990–',1],['Megano','Mégane','kompakt','1995–2024',1],['Twingon','Twingo','városi kisautó','1993–2024',2],['Scenico','Scénic','egyterű','1996–2022',2],['Kangu','Kangoo','kisáruszállító','1997–',2],['Kaptur','Captur','kis SUV','2013–',2],['Thalio','Thalia','kisautó szedán','1999–2012',0],['Laguno','Laguna','középkategória','1994–2015',0],['Kadjaro','Kadjar','SUV','2015–2022',0],['Espaso','Espace','nagy egyterű','1996–',0],['Zoey','Zoe','elektromos','2012–2024',0]]],
+ ['Dacio','Dacia','román','nagyon gyakori',[['Sandor','Sandero','kisautó','2008–',1],['Daster','Duster','SUV','2010–',1],['Logano','Logan','kisautó szedán, kombi','2004–',2],['Lodgo','Lodgy','egyterű','2012–2022',0],['Dokko','Dokker','kisáruszállító','2012–2021',0],['Joggo','Jogger','hétüléses','2021–',0],['Springo','Spring','elektromos','2021–',0]]],
+ ['Peugo','Peugeot','francia','gyakori',[['280','208','kisautó','2012–',1],['380','308','kompakt','2007–',1],['3800','3008','SUV','2009–',1],['260','206','kisautó','1998–2012',2],['270','207','kisautó','2006–2014',2],['370','307','kompakt','2001–2008',2],['2800','2008','kis SUV','2013–',2],['170','107','városi kisautó','2005–2014',0],['460','406','középkategória','1995–2004',0],['470','407','középkategória','2004–2011',0],['580','508','középkategória','2010–',0],['Partnero','Partner','kisáruszállító','1996–',0]]],
+ ['Citroan','Citroën','francia','gyakori',[['Z3','C3','kisautó','2002–',2],['Z4','C4','kompakt','2004–',2],['Xsaro','Xsara','kompakt','1997–2006',2],['Picasa','Xsara / C4 Picasso','egyterű','1999–2022',2],['Berlino','Berlingo','kisáruszállító','1996–',2],['Saxon','Saxo','kisautó','1996–2004',0],['Z1','C1','városi kisautó','2005–2022',0],['Z5','C5','középkategória','2001–2017',0],['Z-Elysée','C-Elysée','kisautó szedán','2012–',0]]],
+ ['Fiato','Fiat','olasz','gyakori',[['Pandino','Panda','városi kisautó','2003–',1],['Cinque','500','városi kisautó','2007–',1],['Punta','Punto','kisautó','1993–2018',2],['Seicenta','Seicento','városi kisautó','1998–2010',2],['Tippo','Tipo','kompakt','2015–',2],['Doblon','Doblò','kisáruszállító','2000–',2],['Bravio','Brava / Bravo','kompakt','1995–2014',0],['Stilio','Stilo','kompakt','2001–2007',0],['Albeo','Albea','kisautó szedán','2002–2012',0],['Multiplo','Multipla','egyterű','1998–2010',0],['Dukato','Ducato','furgon','1994–',0]]],
+ ['Seato','SEAT / Cupra','spanyol','gyakori',[['Ibizo','Ibiza','kisautó','1993–',2],['Leono','León','kompakt','1999–',2],['Toleda','Toledo','kompakt szedán','1991–2019',0],['Arosso','Arosa','városi kisautó','1997–2004',0],['Altheo','Altea','mini egyterű','2004–2015',0],['Arono','Arona','kis SUV','2017–',0],['Ateco','Ateca','SUV','2016–',0],['Alhambro','Alhambra','egyterű','1996–2020',0],['Formenta','Cupra Formentor','sportos SUV','2020–',0]]],
+ ['Hyundo','Hyundai','koreai','gyakori',[['i33','i30','kompakt','2007–',1],['Tucsan','Tucson','SUV','2004–',1],['i11','i10','városi kisautó','2007–',2],['i22','i20','kisautó','2008–',2],['ix36','ix35','SUV','2009–2015',2],['Getzo','Getz','kisautó','2002–2011',2],['Konna','Kona','kis SUV','2017–',2],['Accento','Accent','kisautó','1994–2012',0],['Atoss','Atos','városi kisautó','1997–2008',0],['Elantro','Lantra / Elantra','kompakt szedán','1995–2016',0],['Santa Fey','Santa Fe','nagy SUV','2000–',0]]],
+ ['Kiara','Kia','koreai','gyakori',[['Cido',"Cee'd",'kompakt','2006–',1],['Sportaga','Sportage','SUV','1993–',1],['Piccano','Picanto','városi kisautó','2004–',2],['Rion','Rio','kisautó','2000–',2],['Venko','Venga','mini egyterű','2010–2019',0],['Stoniko','Stonic','kis SUV','2017–',0],['Nirro','Niro','hibrid SUV','2016–',0],['Karenso','Carens','egyterű','1999–2019',0],['Sorrenta','Sorento','nagy SUV','2002–',0]]],
+ ['Nissano','Nissan','japán','gyakori',[['Mikro','Micra','kisautó','1992–',2],['Qashqo','Qashqai','SUV','2007–',2],['Juko','Juke','kis SUV','2010–',2],['X-Trailo','X-Trail','SUV','2001–',2],['Noto','Note','mini egyterű','2005–2020',0],['Almero','Almera','kompakt','1995–2006',0],['Primero','Primera','középkategória','1996–2008',0],['Navaro','Navara','pickup','1997–',0],['Leafo','Leaf','elektromos','2010–',0]]],
+ ['Hondo','Honda','japán','közepes',[['Civix','Civic','kompakt','1995–',1],['CR-W','CR-V','SUV','1995–',1],['Jazzo','Jazz','kisautó','2001–',2],['Accordo','Accord','középkategória','1993–2015',2],['HR-W','HR-V','kis SUV','1999–',0],['FR-W','FR-V','egyterű','2004–2009',0]]],
+ ['Mazdo','Mazda','japán','közepes',[['Mazdo 3','Mazda3','kompakt','2003–',1],['CX-50','CX-5','SUV','2012–',1],['Mazdo 2','Mazda2','kisautó','2003–',2],['Mazdo 6','Mazda6','középkategória','2002–',2],['Mazdo 323','323','kompakt','1994–2003',0],['Premaco','Premacy','egyterű','1999–2005',0],['CX-35','CX-30','kis SUV','2019–',0],['MX-6','MX-5','roadster','1989–',0]]],
+ ['Mitsubo','Mitsubishi','japán','közepes',[['Kolt','Colt','kisautó','1996–2013',2],['Outlando','Outlander','SUV','2001–',2],['Lancero','Lancer','kompakt','1995–2017',0],['ASZ','ASX','kis SUV','2010–',0],['Karismo','Carisma','középkategória','1995–2004',0],['L201','L200','pickup','1996–',0],['Pajeiro','Pajero','terepjáró','1991–2021',0]]],
+ ['Chevro','Chevrolet / Daewoo','koreai','közepes, régebbi',[['Matto','Matiz / Spark','városi kisautó','1998–2015',2],['Lanoss','Lanos','kisautó','1997–2008',2],['Aveon','Kalos / Aveo','kisautó','2002–2015',2],['Lacetta','Nubira / Lacetti','kompakt','1997–2009',0],['Kruzo','Cruze','kompakt','2009–2016',0],['Nexo','Nexia','kompakt','1995–1997',0],['Captivo','Captiva','SUV','2006–2015',0]]],
+ ['Lado','Lada','orosz','régi, olcsó',[['Lado 2105','2105 / 2107','szedán','1980–2012',2],['Nivo','Niva','kis terepjáró','1977–',2],['Samaro','Samara','kompakt','1984–2013',0],['Kalino','Kalina','kisautó','2004–2018',0]]],
+ ['Bavarra','BMW','német','prémium',[['B3 Series','3-as','prémium középkategória','1990–',1],['B5 Series','5-ös','prémium felső-közép','1995–',1],['BX5','X5','prémium SUV','1999–',1],['B1 Series','1-es','prémium kompakt','2004–',2],['BX1','X1','prémium kis SUV','2009–',2],['BX3','X3','prémium SUV','2003–',2],['B7 Series','7-es','luxus','1994–',0],['BZ4','Z4','roadster','2002–',0],['Bi3','i3','elektromos','2013–2022',0]]],
+ ['Mercedor','Mercedes-Benz','német','prémium',[['Klasse C','C-osztály','prémium középkategória','1993–',1],['Klasse E','E-osztály','prémium felső-közép','1995–',1],['GLX','GLC / GLE','prémium SUV','2015–',1],['Klasse A','A-osztály','prémium kompakt','1997–',2],['Klasse B','B-osztály','prémium egyterű','2005–',2],['Vitto','Vito','kisbusz','1996–',2],['Klasse S','S-osztály','luxus','1991–',0],['MLX','ML','prémium SUV','1997–2015',0],['Sprinto','Sprinter','furgon','1995–',0],['Klasse G','G-osztály','terepjáró','1990–',0]]],
+ ['Audex','Audi','német','prémium',[['AX3','A3','prémium kompakt','1996–',1],['AX4','A4','prémium középkategória','1994–',1],['AX6','A6','prémium felső-közép','1994–',1],['QX5','Q5','prémium SUV','2008–',1],['QX3','Q3','prémium kis SUV','2011–',2],['AX1','A1','prémium kisautó','2010–',0],['AX5','A5','prémium kupé','2007–',0],['QX7','Q7','nagy prémium SUV','2005–',0],['TTX','TT','sportkupé','1998–2023',0]]],
+ ['Volvar','Volvo','svéd','prémium',[['V77','V70','kombi','1996–2016',2],['XZ60','XC60','prémium SUV','2008–',2],['S44','S40 / V40','kompakt','1995–2019',0],['S66','S60 / V60','középkategória','2000–',0],['S88','S80','felső-közép','1998–2016',0],['XZ40','XC40','prémium kis SUV','2017–',0],['XZ90','XC90','nagy prémium SUV','2002–',0]]],
+ ['Teslo','Tesla','amerikai','elektromos',[['T3','Model 3','elektromos','2017–',1],['TY','Model Y','elektromos SUV','2020–',1],['TS','Model S','elektromos luxus','2012–',0],['TX','Model X','elektromos SUV','2015–',0]]],
+ ['Subaro','Subaru','japán','ritkább',[['Forestar','Forester','SUV','1997–',2],['Imprezo','Impreza','kompakt','1992–',0],['Legaso','Legacy / Outback','kombi','1994–',0],['XW','XV','kis SUV','2012–',0],['Justo','Justy','kisautó','1995–2011',0]]],
+ ['Minni','MINI','brit-német','ritkább',[['Minni Hatch','Cooper','prémium kisautó','2001–',0],['Countryo','Countryman','kis SUV','2010–',0],['Clubmano','Clubman','kombi','2007–2024',0]]],
+ ['Alfa Romo','Alfa Romeo','olasz','ritkább',[['149','147','kompakt','2000–2010',0],['158','156','középkategória','1997–2005',0],['169','159','középkategória','2005–2011',0],['Giuletto','Giulietta','kompakt','2010–2020',0],['Stelvo','Stelvio','prémium SUV','2017–',0]]],
+ ['Lancio','Lancia','olasz','ritkább',[['Ypsilo','Ypsilon','városi kisautó','1995–',0],['Delto','Delta','kompakt','2008–2014',0],['Musso','Musa','mini egyterű','2004–2012',0]]],
+ ['Smarto','smart','német','ritkább',[['Fortu','fortwo','kétüléses','1998–',0],['Forfor','forfour','városi kisautó','2004–2021',0]]],
+ ['Jeepo','Jeep','amerikai','ritkább',[['Grand Cherokio','Grand Cherokee','terepjáró','1993–',0],['Wranglo','Wrangler','terepjáró','1987–',0],['Renegado','Renegade','kis SUV','2014–',0],['Compasso','Compass','SUV','2006–',0]]],
+ ['Land Rovar','Land Rover','brit','prémium, ritkább',[['Freelando','Freelander','SUV','1997–2014',0],['Discovera','Discovery','terepjáró','1989–',0],['Evokko','Range Rover Evoque','prémium SUV','2011–',0],['Range Rovar','Range Rover','luxus terepjáró','1994–',0],['Defendo','Defender','terepjáró','1990–',0]]],
+ ['Lexor','Lexus','japán','prémium, ritkább',[['IZ','IS','prémium középkategória','1999–',0],['NZ','NX','prémium SUV','2014–',0],['RZ','RX','nagy prémium SUV','1998–',0],['CZ','CT','prémium kompakt hibrid','2011–2022',0]]],
+ ['Jaguarr','Jaguar','brit','prémium, ritkább',[['X-Typo','X-Type','középkategória','2001–2009',0],['XFR','XF','felső-közép','2007–',0],['F-Paco','F-Pace','prémium SUV','2016–',0]]],
+ ['Porscha','Porsche','német','luxus, ritka',[['Caymo','Cayenne','luxus SUV','2002–',0],['Macano','Macan','prémium SUV','2014–',0],['919','911','sportautó','1989–',0],['Boxta','Boxster / Cayman','roadster','1996–',0],['Panamo','Panamera','luxus szedán','2009–',0]]],
+ ['MG-X','MG','kínai-brit','új, terjedő',[['XS','ZS','kis SUV','2017–',0],['X4','MG4','elektromos','2022–',0],['HX','HS','SUV','2018–',0]]],
+ ['BYDa','BYD','kínai (magyar gyár épül)','új, terjedő',[['Atta 3','Atto 3','elektromos SUV','2022–',0],['Dolfino','Dolphin','elektromos kompakt','2021–',0],['Sealo','Seal','elektromos szedán','2022–',0]]],
+ ['Keleti klasszikus','Trabant, Wartburg, Škoda','NDK, cseh','különlegesség, 30+ éves',[['Trabo 601','Trabant 601','kisautó','1964–1991',0],['Wartbo 353','Wartburg 353','szedán, kombi','1966–1988',0],['Skodia 120','Škoda 105 / 120','szedán','1976–1990',0],['Polszki 126','Polski Fiat 126','miniautó','1973–2000',0]]],
+];
+const key = (b, m) => b + '|' + m;
+const st = { sel: new Set(), note: {}, extra: '' };
+const load = () => { try { const s = JSON.parse(localStorage.getItem('r2r-marka') || 'null'); if (s) { st.sel = new Set(s.sel); st.note = s.note || {}; st.extra = s.extra || ''; return true; } } catch (e) {} return false; };
+const save = () => { try { localStorage.setItem('r2r-marka', JSON.stringify({ sel: [...st.sel], note: st.note, extra: st.extra })); } catch (e) {} };
+const pick = f => { st.sel.clear(); for (const b of B) for (const m of b[4]) if (f(m[4])) st.sel.add(key(b[0], m[0])); };
+if (!load()) pick(v => v === 1);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const grid = document.getElementById('grid');
+grid.innerHTML = B.map((b, i) => `<section class="brand" data-b="${i}">
+ <div class="bh"><input type="checkbox" class="box bb" aria-label="${esc(b[0])} összes modellje"><div><h2>${esc(b[0])}</h2><div class="real">minta: ${esc(b[1])}</div></div><span class="cnt"></span></div>
+ <div class="meta">${esc(b[2])} · ${esc(b[3])}</div>
+ <ul>${b[4].map((m, j) => `<li data-t="${esc((b[0] + ' ' + b[1] + ' ' + m[0] + ' ' + m[1] + ' ' + m[2]).toLowerCase())}"><label><input type="checkbox" class="box mb" data-m="${j}"><span><span class="mn">${esc(m[0])}</span> <span class="mr">(${esc(m[1])})</span><br><span class="seg">${esc(m[2])}</span>${m[4] === 1 ? ' <span class="tag t1">már benne</span>' : m[4] === 2 ? ' <span class="tag t2">ajánlott</span>' : ''}</span><span class="yr">${esc(m[3])}</span></label></li>`).join('')}</ul>
+ <input class="note" data-n="${i}" placeholder="Megjegyzés, más név, hiányzó modell…" aria-label="${esc(b[0])} megjegyzés">
+</section>`).join('');
+const sync = () => {
+  let nb = 0, nm = 0;
+  for (const sec of grid.children) {
+    const b = B[sec.dataset.b]; let n = 0;
+    sec.querySelectorAll('.mb').forEach(c => { c.checked = st.sel.has(key(b[0], b[4][c.dataset.m][0])); if (c.checked) n++; });
+    const bb = sec.querySelector('.bb'); bb.checked = n === b[4].length; bb.indeterminate = n > 0 && n < b[4].length;
+    sec.querySelector('.cnt').textContent = n ? n + ' / ' + b[4].length : '';
+    sec.classList.toggle('off', !n); if (n) nb++; nm += n;
+    sec.querySelector('.note').value = st.note[b[0]] || '';
+  }
+  document.getElementById('nb').textContent = nb; document.getElementById('nm').textContent = nm;
+};
+grid.addEventListener('change', e => {
+  const sec = e.target.closest('.brand'); if (!sec) return; const b = B[sec.dataset.b];
+  if (e.target.classList.contains('bb')) for (const m of b[4]) e.target.checked ? st.sel.add(key(b[0], m[0])) : st.sel.delete(key(b[0], m[0]));
+  else if (e.target.classList.contains('mb')) { const k = key(b[0], b[4][e.target.dataset.m][0]); e.target.checked ? st.sel.add(k) : st.sel.delete(k); }
+  else return;
+  save(); sync();
+});
+grid.addEventListener('input', e => { if (!e.target.classList.contains('note')) return; st.note[B[e.target.dataset.n][0]] = e.target.value; save(); });
+const ex = document.getElementById('extra'); ex.value = st.extra; ex.addEventListener('input', () => { st.extra = ex.value; save(); });
+document.getElementById('rec').onclick = () => { pick(v => v > 0); save(); sync(); };
+document.getElementById('cur').onclick = () => { pick(v => v === 1); save(); sync(); };
+document.getElementById('none').onclick = () => { st.sel.clear(); save(); sync(); };
+document.getElementById('q').addEventListener('input', e => {
+  const q = e.target.value.trim().toLowerCase(); let any = false;
+  for (const sec of grid.children) { let vis = 0; sec.querySelectorAll('li').forEach(li => { const ok = !q || li.dataset.t.includes(q); li.hidden = !ok; if (ok) vis++; }); sec.hidden = !vis; if (vis) any = true; }
+  document.getElementById('empty').hidden = any;
+});
+const text = () => {
+  const lines = ['Rust to Riches: kiválasztott márkák és modellek', ''];
+  for (const b of B) {
+    const ms = b[4].filter(m => st.sel.has(key(b[0], m[0])));
+    const note = (st.note[b[0]] || '').trim();
+    if (!ms.length && !note) continue;
+    lines.push(`${b[0]} (${b[1]}): ${ms.length ? ms.map(m => `${m[0]} [${m[1]}]`).join(', ') : 'nincs modell kijelölve'}`);
+    if (note) lines.push('  megjegyzés: ' + note);
+  }
+  if (st.extra.trim()) lines.push('', 'Ami kimaradt: ' + st.extra.trim());
+  return lines.join('\n');
+};
+const out = document.getElementById('out'), ok = document.getElementById('okmsg');
+const copy = async () => {
+  const t = text(); out.textContent = t; out.hidden = false;
+  try { await navigator.clipboard.writeText(t); ok.textContent = 'Vágólapra másolva, illeszd be a chatbe.'; }
+  catch (e) { ok.textContent = 'A másolás nem engedélyezett: jelöld ki lent a szöveget, és másold ki kézzel.'; }
+  ok.scrollIntoView({ block: 'center', behavior: 'smooth' });
+};
+document.getElementById('copy').onclick = copy; document.getElementById('copy2').onclick = copy;
+sync();
+}
+</script>
+</body>
+</html>

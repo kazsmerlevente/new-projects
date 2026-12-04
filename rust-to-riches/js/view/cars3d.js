@@ -29,6 +29,98 @@ const SPEC = {
   'mercedor-c': [4.75, 1.82, 1.44, 2.86, 0.33], 'mercedor-e': [4.95, 1.85, 1.47, 2.94, 0.34], 'mercedor-glx': [4.66, 1.89, 1.7, 2.87, 0.37],
   'audex-ax3': [4.34, 1.81, 1.43, 2.64, 0.32], 'audex-ax4': [4.76, 1.84, 1.43, 2.82, 0.33], 'audex-ax6': [4.94, 1.89, 1.46, 2.92, 0.34],
   'audex-qx5': [4.66, 1.89, 1.66, 2.82, 0.37], 'teslo-t3': [4.69, 1.85, 1.44, 2.88, 0.34], 'teslo-ty': [4.75, 1.92, 1.62, 2.89, 0.37],
+  'volkner-touro': [4.53, 1.83, 1.66, 2.79, 0.33],
+  'volkner-jetto': [4.64, 1.78, 1.45, 2.65, 0.32],
+  'volkner-tuareg': [4.88, 1.98, 1.72, 2.9, 0.38],
+  'volkner-idtres': [4.26, 1.81, 1.57, 2.77, 0.34],
+  'skodia-rapido': [4.48, 1.71, 1.46, 2.6, 0.31],
+  'skodia-yetto': [4.22, 1.79, 1.69, 2.58, 0.33],
+  'skodia-karoko': [4.38, 1.84, 1.6, 2.64, 0.35],
+  'skodia-kodiako': [4.7, 1.88, 1.68, 2.79, 0.36],
+  'skodia-scalo': [4.36, 1.79, 1.47, 2.65, 0.32],
+  'skodia-kamico': [4.24, 1.79, 1.53, 2.65, 0.33],
+  'skodia-enyako': [4.65, 1.88, 1.62, 2.77, 0.37],
+  'opal-zafiro': [4.66, 1.88, 1.66, 2.76, 0.33],
+  'opal-mokko': [4.15, 1.79, 1.53, 2.56, 0.33],
+  'fordan-cmaxo': [4.38, 1.83, 1.61, 2.65, 0.32],
+  'fordan-kugo': [4.61, 1.88, 1.67, 2.71, 0.36],
+  'fordan-pumo': [4.21, 1.81, 1.54, 2.59, 0.34],
+  'suzuka-sx5': [4.3, 1.79, 1.59, 2.6, 0.33],
+  'suzuka-altro': [3.5, 1.6, 1.47, 2.36, 0.28],
+  'toyoda-aygon': [3.47, 1.62, 1.46, 2.34, 0.28],
+  'toyoda-auriso': [4.33, 1.76, 1.48, 2.6, 0.32],
+  'toyoda-avensa': [4.82, 1.81, 1.48, 2.7, 0.32],
+  'toyoda-chq': [4.39, 1.8, 1.56, 2.64, 0.35],
+  'toyoda-priuso': [4.6, 1.76, 1.47, 2.75, 0.32],
+  'toyoda-hilo': [5.33, 1.86, 1.82, 3.09, 0.38],
+  'renaud-twingon': [3.6, 1.65, 1.55, 2.49, 0.29],
+  'renaud-zoey': [4.09, 1.73, 1.56, 2.59, 0.31],
+  'dacio-logano': [4.4, 1.73, 1.52, 2.63, 0.31],
+  'peugo-260': [3.84, 1.67, 1.43, 2.44, 0.3],
+  'peugo-2800': [4.3, 1.77, 1.55, 2.6, 0.33],
+  'peugo-580': [4.75, 1.86, 1.4, 2.79, 0.33],
+  'citroan-z3': [4.0, 1.75, 1.47, 2.54, 0.31],
+  'citroan-z4': [4.33, 1.8, 1.5, 2.67, 0.32],
+  'citroan-xsaro': [4.19, 1.71, 1.4, 2.54, 0.3],
+  'citroan-picasa': [4.43, 1.83, 1.62, 2.79, 0.32],
+  'fiato-punta': [4.06, 1.69, 1.49, 2.51, 0.3],
+  'fiato-tippo': [4.37, 1.79, 1.5, 2.64, 0.32],
+  'fiato-dukato': [5.41, 2.05, 2.52, 3.45, 0.37],
+  'seato-ibizo': [4.06, 1.78, 1.44, 2.56, 0.31],
+  'seato-leono': [4.37, 1.8, 1.45, 2.69, 0.32],
+  'seato-ateco': [4.38, 1.84, 1.6, 2.64, 0.35],
+  'hyundo-i22': [4.04, 1.78, 1.45, 2.58, 0.31],
+  'hyundo-ix36': [4.41, 1.82, 1.66, 2.64, 0.35],
+  'hyundo-konna': [4.2, 1.8, 1.57, 2.6, 0.34],
+  'kiara-piccano': [3.6, 1.6, 1.49, 2.4, 0.28],
+  'kiara-nirro': [4.42, 1.83, 1.55, 2.72, 0.34],
+  'kiara-sorrenta': [4.81, 1.9, 1.7, 2.82, 0.37],
+  'nissano-mikro': [3.82, 1.66, 1.52, 2.43, 0.3],
+  'nissano-qashqo': [4.42, 1.84, 1.62, 2.67, 0.35],
+  'nissano-juko': [4.21, 1.8, 1.6, 2.64, 0.34],
+  'nissano-leafo': [4.49, 1.79, 1.54, 2.7, 0.32],
+  'hondo-accordo': [4.73, 1.84, 1.44, 2.7, 0.33],
+  'mazdo-6': [4.87, 1.84, 1.45, 2.83, 0.33],
+  'mazdo-mx6': [3.92, 1.74, 1.23, 2.31, 0.31],
+  'bavarra-bx3': [4.71, 1.89, 1.68, 2.86, 0.37],
+  'bavarra-b7': [5.26, 1.9, 1.48, 3.21, 0.35],
+  'bavarra-bi3': [4.01, 1.78, 1.6, 2.57, 0.36],
+  'mercedor-a': [4.42, 1.8, 1.44, 2.73, 0.32],
+  'mercedor-b': [4.42, 1.8, 1.56, 2.73, 0.33],
+  'mercedor-s': [5.18, 1.92, 1.5, 3.11, 0.35],
+  'audex-qx3': [4.48, 1.86, 1.6, 2.68, 0.35],
+  'audex-qx7': [5.06, 1.97, 1.74, 3.0, 0.38],
+  'audex-ttx': [4.18, 1.83, 1.37, 2.5, 0.33],
+  'audex-qx4e': [4.59, 1.87, 1.61, 2.76, 0.37],
+  'audex-etrona': [4.9, 1.94, 1.63, 2.93, 0.38],
+  'audex-etronagt': [4.99, 1.96, 1.4, 2.9, 0.36],
+  'teslo-ts': [4.97, 1.96, 1.45, 2.96, 0.35],
+  'teslo-tx': [5.04, 2.0, 1.68, 2.97, 0.37],
+  'volvar-v77': [4.82, 1.86, 1.55, 2.82, 0.33],
+  'volvar-xz60': [4.69, 1.9, 1.66, 2.87, 0.37],
+  'volvar-s44': [4.37, 1.8, 1.42, 2.65, 0.32],
+  'volvar-s66': [4.76, 1.85, 1.43, 2.87, 0.33],
+  'minni-hatch': [3.88, 1.73, 1.41, 2.5, 0.3],
+  'minni-countryo': [4.3, 1.82, 1.56, 2.67, 0.34],
+  'alfa-158': [4.43, 1.75, 1.41, 2.6, 0.31],
+  'alfa-giuletto': [4.35, 1.8, 1.47, 2.63, 0.32],
+  'alfa-stelvo': [4.69, 1.9, 1.67, 2.82, 0.37],
+  'jeepo-compasso': [4.4, 1.82, 1.63, 2.64, 0.35],
+  'landrovar-freelando': [4.5, 1.91, 1.74, 2.66, 0.37],
+  'landrovar-discovera': [4.96, 2.0, 1.89, 2.92, 0.39],
+  'landrovar-range': [5.0, 2.05, 1.87, 3.0, 0.4],
+  'lexor-iz': [4.71, 1.84, 1.43, 2.8, 0.33],
+  'lexor-nz': [4.66, 1.87, 1.66, 2.69, 0.36],
+  'lexor-cz': [4.35, 1.77, 1.46, 2.6, 0.32],
+  'porscha-caymo': [4.93, 1.98, 1.7, 2.9, 0.38],
+  'porscha-macano': [4.73, 1.92, 1.62, 2.81, 0.37],
+  'porscha-919': [4.52, 1.85, 1.3, 2.45, 0.34],
+  'mgx-xs': [4.32, 1.81, 1.65, 2.59, 0.33],
+  'mgx-x4': [4.29, 1.84, 1.5, 2.71, 0.33],
+  'mgx-hx': [4.67, 1.89, 1.66, 2.76, 0.36],
+  'byda-atta3': [4.46, 1.88, 1.62, 2.72, 0.35],
+  'byda-dolfino': [4.29, 1.77, 1.57, 2.7, 0.32],
+  'byda-sealo': [4.8, 1.88, 1.46, 2.92, 0.35],
 };
 // Front-end design language per make.
 const STYLE = {
@@ -38,8 +130,12 @@ const STYLE = {
   fiato: { grille: 'small', hl: 'round', wheel: 'steel' }, hyundo: { grille: 'cascade', hl: 'swept', wheel: 5 }, kiara: { grille: 'tiger', hl: 'swept', wheel: 5 },
   hondo: { grille: 'slim', hl: 'sharp', wheel: 10 }, mazdo: { grille: 'shield', hl: 'slim', wheel: 10 }, bavarra: { grille: 'kidney', hl: 'twin', wheel: 'multi' },
   mercedor: { grille: 'star', hl: 'sharp', wheel: 'multi' }, audex: { grille: 'frame', hl: 'slim', wheel: 'multi' }, teslo: { grille: 'none', hl: 'slim', wheel: 'aero' },
+  citroan: { grille: 'wing', hl: 'slim', wheel: 10 }, seato: { grille: 'trapez', hl: 'sharp', wheel: 5 }, nissano: { grille: 'shield', hl: 'swept', wheel: 10 },
+  volvar: { grille: 'frame', hl: 'sharp', wheel: 'multi' }, minni: { grille: 'small', hl: 'round', wheel: 'multi' }, alfa: { grille: 'shield', hl: 'slim', wheel: 'multi' },
+  jeepo: { grille: 'bars', hl: 'round', wheel: 5 }, landrovar: { grille: 'bars', hl: 'slim', wheel: 'multi' }, lexor: { grille: 'cascade', hl: 'sharp', wheel: 'multi' },
+  porscha: { grille: 'none', hl: 'round', wheel: 'multi' }, mgx: { grille: 'wide', hl: 'swept', wheel: 10 }, byda: { grille: 'none', hl: 'slim', wheel: 'aero' },
 };
-const FAST = new Set(['skodia-superbo', 'teslo-t3', 'opal-insigno', 'audex-ax6']);
+const FAST = new Set(['skodia-superbo', 'teslo-t3', 'opal-insigno', 'audex-ax6', 'toyoda-priuso', 'audex-etronagt', 'teslo-ts', 'byda-sealo']);
 
 // Monotone cubic interpolation (no overshoot) through sorted points.
 function pchip(pts) {
@@ -58,7 +154,8 @@ function pchip(pts) {
 // Everything about the shape of one car, in metres. x: rear -> front, y up, z right side positive.
 export function carShape(car, year) {
   const model = MODEL[car.model], s = SPEC[model.id] || [4.4, 1.8, 1.47, 2.65, 0.32];
-  const era = car.year < 2002 ? 0 : car.year < 2012 ? 1 : 2, t = model.body, suv = t === 'suv';
+  // mpv, van and pickup share the wagon / suv profile (their real sizes do the rest); coupes are fastbacks with two doors
+  const era = car.year < 2002 ? 0 : car.year < 2012 ? 1 : 2, t = { mpv: 'wagon', van: 'wagon', pickup: 'suv', coupe: 'hatch' }[model.body] || model.body, suv = t === 'suv';
   const k = [0.95, 0.98, 1][era];
   const L = s[0] * k, W = s[1] * (era ? 1 : 0.96), H = s[2] * (era ? 1 : 1.01), wb = s[3] * k, r = s[4] - [0.025, 0.01, 0][era];
   const hw = W / 2 - 0.015, xf = L / 2, xr = -L / 2, ohF = (L - wb) * 0.54, xaf = xf - ohF, xar = xaf - wb;
@@ -68,7 +165,7 @@ export function carShape(car, year) {
   const hoodF = [0.69, 0.73, 0.76][era] + (suv ? 0.16 : 0) + (small ? 0.03 : 0);
   const rake = (([33, 29, 26][era] + (suv ? 5 : 0) + (small ? 3 : 0)) * Math.PI) / 180;
   const xw0 = xaf - [0.32, 0.25, 0.22][era] + (small ? 0.1 : 0), xw1 = xw0 - (H - belt - 0.03) / Math.tan(rake);
-  const fast = FAST.has(model.id);
+  const fast = FAST.has(model.id) || model.body === 'coupe';
   const nose = hoodF - 0.1 - (era === 2 ? 0 : 0.04);
   // the top line from the front bumper over the hood, roof and down the back
   const P = [[xf, nose], [xf - 0.12, hoodF - 0.035], [xf - 0.4, hoodF], [xw0 + 0.25, belt + 0.01], [xw0, belt + 0.05], [xw1, H - 0.035]];
@@ -100,7 +197,7 @@ export function carShape(car, year) {
   const cf = [0.3, 0.36, 0.4][era], cr = [0.24, 0.28, 0.3][era], pf = [3, 2.3, 2.1][era], pr = [3.2, 2.6, 2.4][era];
   const plan = x => { if (x > xf - cf) { const u = (x - xf + cf) / cf; return Math.pow(Math.max(0, 1 - Math.pow(u, pf)), 1 / pf); } if (x < xr + cr) { const u = (xr + cr - x) / cr; return Math.pow(Math.max(0, 1 - Math.pow(u, pr)), 1 / pr); } return 1; };
   return { model, t, era, suv, small, fast, L, W, H, wb, r, hw, xf, xr, xaf, xar, gc, belt, hoodF, nose, rake, xw0, xw1, xr1, xCs, xB, deck, top, beltAt, bottom, plan,
-    doors: small && era === 0 && t === 'hatch' ? 3 : 5, tw: 0.19 + (W - 1.62) * 0.25 + (suv ? 0.02 : 0) };
+    doors: model.body === 'coupe' || (small && era === 0 && t === 'hatch') ? 3 : 5, tw: 0.19 + (W - 1.62) * 0.25 + (suv ? 0.02 : 0) };
 }
 
 // ---------- body mesh ----------
@@ -565,6 +662,9 @@ export function pumpPhotos(budgetMs = 10) {
   while (queue.length && (!done.length || performance.now() - t0 < budgetMs)) {
     const { key, car } = queue.shift();
     const m = buildCar(car, { hi: true }); m.rotation.y = -0.42;
+    // step back for long or tall vehicles (vans, big SUVs) so the whole car fits the frame
+    const sz = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()), f = Math.max(1, sz.y / 1.75, Math.max(sz.x, sz.z) / 5.0);
+    studio.cam.position.set(6.2 * f, 1.9 * f, 6.0 * f); studio.cam.lookAt(0, 0.6 * Math.min(f, 1.5), 0);
     studio.sc.add(m);
     studio.r.render(studio.sc, studio.cam);
     cache.set(key, studio.r.domElement.toDataURL('image/jpeg', 0.88));
