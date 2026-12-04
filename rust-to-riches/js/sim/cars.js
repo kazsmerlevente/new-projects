@@ -45,15 +45,64 @@ export function value(car, nowYear, { includeHidden = false } = {}) {
   const odo = car.km;
   const kmF = clamp(1 - (odo - expected) / expected * 0.16, 0.72, 1.12);
   v *= kmF;
-  const cond = overall(car.comps);
+  // accident damage and major failures are priced through their repair bill below, so their hit on the condition does
+  // not count twice
+  const comps = { ...car.comps };
+  for (const f of car.faults) if (!f.fixed && FAULT[f.id].special && (f.known || includeHidden)) comps[FAULT[f.id].comp] = Math.min(100, comps[FAULT[f.id].comp] + FAULT[f.id].hit);
+  const cond = overall(comps);
   v *= 0.55 + 0.65 * cond / 100;
-  const cls = MAKES[m.make].cls;
+  // a car that was a write-off stays one in the registry: buyers pay less for it even when it is perfectly repaired
+  if (car.salvage) v *= 0.85;
+  const clean = v;
   for (const f of car.faults) {
     if (f.fixed || (!f.known && !includeHidden)) continue;
-    v -= f.cost * 0.85;
-    if (FAULT[f.id].odo) v *= 0.82;
+    const F = FAULT[f.id];
+    v -= f.cost * (F.big ? 1.1 : 0.85); // a big job: buyers add a margin for what else may be broken
+    if (F.odo) v *= 0.82;
   }
-  return Math.max(250, Math.round(v / 10) * 10);
+  if (!drivable(car, !includeHidden)) v *= 0.96; // towing, and nobody can try it
+  return Math.max(250, Math.round(Math.max(v, clean * 0.14) / 10) * 10); // a wreck is still worth its parts
+}
+
+// Can it be driven? known: only faults the owner knows about count.
+export const drivable = (car, known = false) => !car.faults.some(f => !f.fixed && FAULT[f.id].nodrive && (!known || f.known));
+export const crashFaults = car => car.faults.filter(f => !f.fixed && FAULT[f.id].zone);
+// What kind of damaged car this is (for ads and search): null, 'sérült', 'totálkáros', 'motorhibás', 'váltóhibás'
+export function damageKind(car) {
+  if (car.salvage && crashFaults(car).length) return 'totálkáros';
+  if (car.faults.some(f => !f.fixed && f.id === 'motorhiba')) return 'motorhibás';
+  if (car.faults.some(f => !f.fixed && f.id === 'valtohiba')) return 'váltóhibás';
+  if (crashFaults(car).length) return 'sérült';
+  return null;
+}
+
+// An accident: one zone hit (sometimes a second, lighter one), with the hidden damage that tends to come with it.
+// total: a heavy crash, the car becomes a write-off. Returns the faults added.
+export function addCrash(car, rnd, total = false, nowYear = car.year + 10) {
+  // older cars are mended with used and aftermarket parts: the bill shrinks with age
+  const cls = MAKES[modelOf(car).make].cls * partsAge(car, nowYear), out = [];
+  const add = (id, extra = {}) => { const f = addFault(car, id, cls, rnd, rnd() > FAULT[id].hide); if (f) { Object.assign(f, extra); out.push(f); } return f; };
+  const zone = rnd() < 0.45 ? 'front' : rnd() < 0.45 ? 'rear' : 'side', side = rnd() < 0.5 ? -1 : 1;
+  const sev = total ? 3 : rnd() < 0.55 ? 1 : 2;
+  const id = { front: 'eleje', rear: 'hatul', side: 'oldal' }[zone] + sev;
+  add(id, { side, declared: true });
+  if (sev >= 2 && zone !== 'rear' && rnd() < (sev === 3 ? 0.75 : 0.35)) add('futoser', { side });
+  if (sev === 3 && zone !== 'rear' && rnd() < 0.85) add('legzsak', { declared: true });
+  if (sev === 3 && rnd() < (zone === 'rear' ? 0.45 : 0.6)) add('alvaz');
+  if (sev >= 2 && zone === 'front' && rnd() < 0.15) add('legzsak', { declared: true });
+  if (total && rnd() < 0.35) { const z2 = zone === 'side' ? (rnd() < 0.5 ? 'eleje' : 'hatul') : 'oldal'; add(z2 + (rnd() < 0.6 ? 1 : 2), { side: -side, declared: true }); }
+  // a write-off: the repair costs most of what the car would be worth undamaged
+  const cost = crashOnly(car).reduce((s, f) => s + f.cost, 0), cleanV = baseValue(modelOf(car), car.year, nowYear);
+  if (total || cost > cleanV * 0.7) car.salvage = true;
+  return out;
+}
+const partsAge = (car, nowYear) => clamp(1 - (nowYear - car.year) * 0.035, 0.45, 1);
+const crashOnly = car => car.faults.filter(f => !f.fixed && FAULT[f.id].special && f.id !== 'motorhiba' && f.id !== 'valtohiba');
+// A blown engine or a broken gearbox (an automatic costs more).
+export function addMajor(car, rnd, id, nowYear = car.year + 10) {
+  const f = addFault(car, id, MAKES[modelOf(car).make].cls * partsAge(car, nowYear) * (id === 'valtohiba' && car.gearbox === 'automata' ? 1.7 : 1), rnd, true);
+  if (f) f.declared = true;
+  return f;
 }
 
 let nextId = 1;
@@ -90,7 +139,7 @@ export function generateCar(rnd, nowYear, opts = {}) {
   const cls = MAKES[model.make].cls;
   const chance = clamp(0.05 + age * 0.018 + (100 - baseCond) * 0.006, 0.03, 0.75);
   for (const f of FAULTS) {
-    if (age < f.age) continue;
+    if (f.special || age < f.age) continue;
     if (f.id === 'automata' && car.gearbox !== 'automata') continue;
     if (f.id === 'hibridakku' && !/hibrid/.test(car.fuel)) continue;
     if (/hibrid/.test(car.fuel) && ['kuplung', 'kettos'].includes(f.id)) continue;
@@ -99,6 +148,9 @@ export function generateCar(rnd, nowYear, opts = {}) {
     const p = f.odo ? chance * 0.25 : chance * (f.cost > 1000 ? 0.35 : 0.6);
     if (rnd() < p) addFault(car, f.id, cls, rnd, rnd() > f.hide);
   }
+  // Damaged cars on sale: a crash (or a write-off), a blown engine or a broken gearbox
+  if (opts.damage === 'crash' || opts.damage === 'total') addCrash(car, rnd, opts.damage === 'total', nowYear);
+  else if (opts.damage === 'motorhiba' || opts.damage === 'valtohiba') addMajor(car, rnd, opts.damage, nowYear);
   // Odometer fraud: real mileage is higher than shown.
   const odo = car.faults.find(f => f.id === 'kmora');
   if (odo) { car.realKm = Math.round(car.km * (1.4 + rnd() * 0.6) / 100) * 100; }

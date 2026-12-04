@@ -2,7 +2,7 @@
 // (lights, grille, plates, panel gaps, wear) and detailed wheels. Look follows make, model, year and condition.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/RoomEnvironment.js';
-import { MODEL, COLORS } from '../data/catalog.js';
+import { MODEL, COLORS, FAULT } from '../data/catalog.js';
 import { genOf, bodyOf } from '../data/gens.js';
 import { FRONT, REAR, GRILLE, BADGE, designOf } from './design.js';
 import { studioHDR } from './assets.js';
@@ -274,8 +274,43 @@ function sampleX(S) {
   return xs.sort((a, b) => a - b).filter((x, i, a) => i === 0 || x - a[i - 1] > 1e-4);
 }
 
-function bodyGeometry(S, rnd, dents) {
-  const xs = sampleX(S), ring = 2 * NJ - 2, pos = [], info = [];
+// Accident damage still on the car (js/data/catalog.js FAULTS with a zone): the worst hit at the front, at the back, and on
+// each side, with the side an offset front or rear crash came from. null if the car is not crashed.
+export function crashOf(car) {
+  const o = { front: null, rear: null, left: null, right: null, wheel: 0 }; let any = false;
+  for (const f of car.faults) {
+    if (f.fixed) continue; const F = FAULT[f.id]; if (!F) continue;
+    if (f.id === 'futoser') o.wheel = f.side || 1;
+    if (!F.zone) continue; any = true;
+    const key = F.zone === 'side' ? ((f.side || 1) > 0 ? 'left' : 'right') : F.zone;
+    if (!o[key] || o[key].sev < F.sev) o[key] = { sev: F.sev, side: f.side || 1 };
+  }
+  return any ? o : null;
+}
+// Crumple the body where it was hit. Works on one vertex (x, y, z); returns the moved [x, y, z].
+function crumple(S, cr, x, y, z) {
+  const nz = z / S.hw, wob = (a, b) => Math.sin(x * a + y * b + z * 7.3) * Math.sin(x * 3.1 - z * b * 0.7); // wrinkles
+  for (const [key, end, dir] of [['front', S.xf, 1], ['rear', S.xr, -1]]) {
+    const c = cr[key]; if (!c) continue;
+    const D = [0, 0.05, 0.17, 0.42][c.sev], reach = D * 2.4 + 0.12, u = clamp((x - end) * dir / reach + 1, 0, 1); if (u <= 0) continue;
+    const lat = clamp(0.55 + (c.sev < 3 ? 0.65 : 0.3) * c.side * nz, 0.15, 1.2); // an offset crash: one corner takes most of it
+    const e = u * u * (3 - 2 * u);
+    x -= dir * D * e * lat;
+    y += (c.sev >= 2 ? 0.035 * c.sev : 0.006) * e * lat * wob(23, 17) - (c.sev === 3 ? 0.06 * e * e * lat : 0); // a buckled hood or boot lid, a sagging nose
+    z -= Math.sign(z) * 0.05 * c.sev * e * e * Math.max(0, c.side * nz) + 0.012 * c.sev * e * wob(31, 13);
+  }
+  for (const [key, sd] of [['left', 1], ['right', -1]]) {
+    const c = cr[key]; if (!c || Math.sign(z) !== sd) continue;
+    const A = [0, 0.05, 0.13, 0.26][c.sev], Lx = [0, 0.35, 0.6, 0.75][c.sev], xc = (S.xaf + S.xar) / 2 + (c.sev === 1 ? 0.3 : 0), yc = S.belt - 0.28;
+    const k = Math.exp(-(((x - xc) / Lx) ** 2) - ((y - yc) / 0.34) ** 2);
+    z -= sd * A * k * (1 + 0.3 * Math.sin((y - yc) * 11) * Math.min(1, c.sev - 1) + 0.2 * wob(14, 25)); // caved in and crumpled, with a fold along the door
+    if (c.sev >= 2) y -= 0.03 * c.sev * k * Math.max(0, (y - S.belt) / 0.4); // the roof edge pushed down over the door
+  }
+  return [x, y, z];
+}
+
+function bodyGeometry(S, rnd, dents, cr) {
+  const xs = sampleX(S), ring = 2 * NJ - 2, pos = [], info = [], opos = [];
   const R = S.r + 0.065, axles = [S.xaf, S.xar];
   for (const x of xs) {
     const sec = section(S, x);
@@ -286,7 +321,8 @@ function bodyGeometry(S, rnd, dents) {
       // wheel arches: push the lower side up onto the arch circle
       if (jj >= 2 && jj <= 5) for (const xa of axles) { const dx = x - xa; if (Math.abs(dx) < R) { const ya = S.r + Math.sqrt(R * R - dx * dx); if (y < ya) { y = ya; z *= 0.985; } } }
       if (dents.length && jj >= 3 && jj <= 6) for (const d of dents) if (Math.sign(z) === d.side) { const k = d.a * Math.exp(-((x - d.x) ** 2 + (y - d.y) ** 2) / 0.045); z -= Math.sign(z) * k; }
-      pos.push(x, y, z);
+      opos.push(x, y, z);
+      if (cr) { const q = crumple(S, cr, x, y, z); pos.push(q[0], q[1], q[2]); } else pos.push(x, y, z);
     }
     info.push(sec);
   }
@@ -297,6 +333,7 @@ function bodyGeometry(S, rnd, dents) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  g.userData.opos = opos; // the undamaged shape: paint, glass and the texture stay where they belong on a crumpled body
   return g;
 }
 
@@ -309,12 +346,13 @@ function uvFor(kind, x, y, z) {
   return [0.75 * (x + ATL.sx) / (2 * ATL.sx), 0.5 + 0.5 * (z + ATL.sz) / (2 * ATL.sz)];              // top
 }
 function splitBody(S, g, opts) {
-  const P = g.attributes.position, N = g.attributes.normal, I = g.index.array;
+  const P = g.attributes.position, N = g.attributes.normal, I = g.index.array, O = g.userData.opos, dv = new THREE.Vector3();
   const out = [[], [], [], []].map(() => ({ p: [], n: [], uv: [] }));
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3();
   const R = S.r + 0.065, tanR = Math.tan(S.rake);
   for (let f = 0; f < I.length; f += 3) {
-    a.fromBufferAttribute(P, I[f]); b.fromBufferAttribute(P, I[f + 1]); c.fromBufferAttribute(P, I[f + 2]);
+    if (O) { a.fromArray(O, I[f] * 3); b.fromArray(O, I[f + 1] * 3); c.fromArray(O, I[f + 2] * 3); }
+    else { a.fromBufferAttribute(P, I[f]); b.fromBufferAttribute(P, I[f + 1]); c.fromBufferAttribute(P, I[f + 2]); }
     e1.subVectors(b, a); e2.subVectors(c, a); fn.crossVectors(e1, e2); const area = fn.length(); if (area < 1e-10) continue; fn.divideScalar(area);
     const cx = (a.x + b.x + c.x) / 3, cy = (a.y + b.y + c.y) / 3, cz = (a.z + b.z + c.z) / 3, az = Math.abs(cz);
     let m = 0;
@@ -330,7 +368,7 @@ function splitBody(S, g, opts) {
     if (kind === 2 && S.fast && cx > S.xr + (S.gs.tail || 0.3) + 0.02 && cx < S.xr1 && cy > S.deck + 0.03) kind = 3;
     const o = out[m];
     for (const [v, vi] of [[a, I[f]], [b, I[f + 1]], [c, I[f + 2]]]) {
-      o.p.push(v.x, v.y, v.z); o.n.push(N.getX(vi), N.getY(vi), N.getZ(vi));
+      dv.fromBufferAttribute(P, vi); o.p.push(dv.x, dv.y, dv.z); o.n.push(N.getX(vi), N.getY(vi), N.getZ(vi));
       const uv = uvFor(kind, v.x, v.y, kind === 0 ? v.z : v.z); o.uv.push(uv[0], uv[1]);
     }
   }
@@ -419,7 +457,7 @@ function drawAtlas(S, car, size, rnd) {
   const ec = document.createElement('canvas'); ec.width = CW / 2; ec.height = CH / 2; const eg = ec.getContext('2d'); eg.fillStyle = '#000'; eg.fillRect(0, 0, ec.width, ec.height); eg.lineCap = eg.lineJoin = 'round';
   const sp = document.createElement('canvas'); sp.width = CW / 4; sp.height = CH / 4; const sg = sp.getContext('2d'); sg.fillStyle = '#fff'; sg.fillRect(0, 0, sp.width, sp.height);
   const base = hexOf(car.color), metallic = ['ezüst', 'szürke', 'kék', 'bordó', 'sötétzöld', 'fekete'].includes(car.color);
-  const cond = car.comps, k = cond.karossz / 100, model = S.model, st = STYLE[model.make] || STYLE.volkner, era = S.era;
+  const cond = car.comps, k = Math.min(1, (cond.karossz + car.faults.reduce((a, f) => a + (!f.fixed && FAULT[f.id] && FAULT[f.id].zone ? FAULT[f.id].hit : 0), 0)) / 100), model = S.model, st = STYLE[model.make] || STYLE.volkner, era = S.era;
   const px = (u, v) => [u * CW, (1 - v) * CH];
   const SX = (x, y) => px(0.75 * (x + ATL.sx) / (2 * ATL.sx), 0.5 * y / ATL.sy);
   const FR = (z, y) => px(0.75 + 0.25 * (ATL.sz - z) / (2 * ATL.sz), 0.5 * y / ATL.sy);
@@ -840,6 +878,23 @@ function drawAtlas(S, car, size, rnd) {
       g.fillStyle = gr; g.fillRect(u0 * CW, yb2, (u1 - u0) * CW, ya - yb2);
     }
   }
+  // accident damage: smashed lamps (a dark hole with shards and cracks, no light), scraped paint and bare metal
+  const CR = crashOf(car);
+  if (CR) {
+    const shatter = (map, z, y, w, h) => {
+      both(ell(map, z, y, w * 0.5, h * 0.55), '#0a0b0d', 0.7, 0.1, 0);
+      for (let i = 0; i < 9; i++) { const a = rnd() * 6.28, q = 0.35 + rnd() * 0.65; line(map, [[z + (rnd() - 0.5) * w * 0.2, y + (rnd() - 0.5) * h * 0.2], [z + Math.cos(a) * w * 0.5 * q, y + Math.sin(a) * h * 0.55 * q]], rnd() < 0.5 ? '#d7dde4' : '#7d858e', 0.9 + rnd()); }
+      const [x0, y0] = map(z - w * 0.6, y + h * 0.75), [x1, y1] = map(z + w * 0.6, y - h * 0.75); eg.fillStyle = '#000'; eg.fillRect(Math.min(x0, x1) / 2, Math.min(y0, y1) / 2, Math.abs(x1 - x0) / 2, Math.abs(y1 - y0) / 2);
+    };
+    const scrape = (map, z0, z1, y0, y1, n, metal) => { for (let i = 0; i < n; i++) { const z = z0 + rnd() * (z1 - z0), y = y0 + rnd() * (y1 - y0), l = 0.05 + rnd() * 0.22; line(map, [[z, y], [z + l * (rnd() < 0.5 ? -1 : 1), y + (rnd() - 0.5) * 0.05]], metal && rnd() < 0.45 ? '#9aa0a7' : 'rgba(240,240,240,0.5)', 0.8 + rnd() * 1.8); } };
+    const fw = FL ? FL.w : 0.42, rw = RL ? RL.w : 0.42;
+    for (const [key, map, y, w, yLo] of [['front', FR, hl, fw, yb + 0.04], ['rear', RE, tlY, rw, ybR + 0.04]]) {
+      const c = CR[key]; if (!c) continue;
+      if (c.sev >= 2) for (const sd of c.sev === 3 ? [-1, 1] : [c.side]) shatter(map, sd * (hw - w / 2), y, w, 0.13);
+      const zc = c.side * hw * (c.sev === 3 ? 0.2 : 0.45);
+      scrape(map, zc - hw * 0.6, zc + hw * 0.6, yLo, y - 0.02, 5 + c.sev * 7, c.sev > 1);
+    }
+  }
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const rmap = new THREE.CanvasTexture(rc), smap = new THREE.CanvasTexture(sp);
   const emap = new THREE.CanvasTexture(ec); emap.colorSpace = THREE.SRGBColorSpace;
@@ -928,14 +983,16 @@ function wheel(S, car, rnd, k) {
 // ---------- the car ----------
 export function buildCar(car, opts = {}) {
   const m = mats(), year = opts.nowYear || new Date().getFullYear();
-  const S = carShape(car, year), rnd = rng(car.id + car.model), k = car.comps.karossz / 100;
+  const S = carShape(car, year), rnd = rng(car.id + car.model), cr = crashOf(car);
+  // crash damage is modelled on its own: its hit on the body's condition does not add random dents and scratches
+  const k = Math.min(1, (car.comps.karossz + car.faults.reduce((a, f) => a + (!f.fixed && FAULT[f.id] && FAULT[f.id].zone ? FAULT[f.id].hit : 0), 0)) / 100);
   const dents = k < 0.78 ? Array.from({ length: Math.round((0.78 - k) * 11) }, () => ({ x: S.xr + 0.4 + rnd() * (S.L - 0.8), y: S.r + 0.1 + rnd() * 0.45, side: rnd() < 0.5 ? -1 : 1, a: 0.012 + rnd() * 0.03 })) : [];
   const g = new THREE.Group();
   const { map, rmap, smap, emap } = drawAtlas(S, car, opts.hi ? 4096 : opts.far ? 512 : 1024, rnd);
   const metallic = ['ezüst', 'szürke', 'kék', 'bordó', 'sötétzöld', 'fekete'].includes(car.color);
   const paint = new THREE.MeshPhysicalMaterial({ map, emissive: '#ffffff', emissiveMap: emap, emissiveIntensity: 0.9, roughnessMap: rmap, metalnessMap: rmap, roughness: 1, metalness: 1, clearcoatMap: rmap, specularIntensityMap: smap, clearcoat: clamp(k * 1.15 - 0.15, 0, 1), clearcoatRoughness: 0.04 + (1 - k) * 0.35, envMapIntensity: 1.1 });
   if (metallic) paint.sheen = 0;
-  const parts = splitBody(S, bodyGeometry(S, rnd, dents), { pano: S.model.make === 'teslo' });
+  const parts = splitBody(S, bodyGeometry(S, rnd, dents, cr), { pano: S.model.make === 'teslo' });
   [paint, m.glass, m.trim, m.liner].forEach((mt, i) => { if (parts[i].attributes.position.count) g.add(new THREE.Mesh(parts[i], mt)); });
   // wheel wells
   const plain = new THREE.MeshStandardMaterial({ color: hexOf(car.color), roughness: 0.35, metalness: metallic ? 0.5 : 0.1 });
@@ -969,6 +1026,8 @@ export function buildCar(car, opts = {}) {
     const w = wheel(S, car, rng(car.id + 'w'), k), flat = flatOne && xa === S.xar && s === 1;
     w.position.set(xa, S.r * (flat ? 0.9 : 1), s * (S.hw - S.tw / 2 - 0.02)); if (s < 0) w.rotation.y = Math.PI;
     if (flat) w.scale.y = 0.93;
+    // a wheel knocked out of line in the crash: leaning and turned
+    if (cr && xa === S.xaf && ((cr.wheel && cr.wheel === s) || (cr.front && cr.front.sev === 3 && cr.front.side === s) || (s > 0 ? cr.left : cr.right)?.sev === 3)) { w.rotation.x = s * 0.16; w.rotation.y += 0.22; w.position.z -= s * 0.05; }
     g.add(w);
   }
   // soft contact shadow
@@ -984,7 +1043,7 @@ export function buildCar(car, opts = {}) {
 let studio = null, studioReady = false;
 function initStudio() {
   const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: false });
-  r.setSize(640, 400); r.setPixelRatio(2); r.shadowMap.enabled = true; // rendered at twice the size: crisp on phones and high-dpi screens r.shadowMap.type = THREE.PCFSoftShadowMap;
+  r.setSize(640, 400); r.setPixelRatio(2); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; // rendered at twice the size: crisp on phones and high-dpi screens
   r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
   const sc = new THREE.Scene();
   const pm = new THREE.PMREMGenerator(r); sc.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;

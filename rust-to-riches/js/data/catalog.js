@@ -230,7 +230,26 @@ export const FAULTS = [
   { id: 'kmora',     comp: 'elektr',  name: 'Visszatekert kilométeróra',        cost: 0,   hit: 0,  hide: 0.9, age: 8, odo: true },
   { id: 'hibridakku', comp: 'elektr', name: 'Gyengülő hibrid akkumulátor',    cost: 2100, hit: 30, hide: 0.8, age: 7 },
   { id: 'gumik',     comp: 'gumi',    name: 'Elhasznált gumiabroncsok',         cost: 340,  hit: 50, hide: 0.1, age: 2 },
+  // Accident damage (special: only on crashed cars, never among the everyday faults). zone/sev: where and how bad, for the
+  // 3D model; nodrive: the car cannot be driven, only towed; big: a major fault that buyers discount more than its cost.
+  { id: 'eleje1',    comp: 'karossz', name: 'Sérült első lökhárító, törött ködlámpa',          cost: 520,  hit: 14, hide: 0.02, age: 0, special: 1, zone: 'front', sev: 1 },
+  { id: 'eleje2',    comp: 'karossz', name: 'Törött eleje: lökhárító, fényszóró, sárvédő, motorháztető', cost: 2300, hit: 35, hide: 0.02, age: 0, special: 1, zone: 'front', sev: 2, big: 1 },
+  { id: 'eleje3',    comp: 'karossz', name: 'Roncsolódott eleje: hűtők, homlokfal, hossztartó', cost: 5400, hit: 60, hide: 0.02, age: 0, special: 1, zone: 'front', sev: 3, big: 1, nodrive: 1 },
+  { id: 'hatul1',    comp: 'karossz', name: 'Sérült hátsó lökhárító',                          cost: 450,  hit: 12, hide: 0.02, age: 0, special: 1, zone: 'rear', sev: 1 },
+  { id: 'hatul2',    comp: 'karossz', name: 'Betört hátulja: lökhárító, csomagtérajtó, lámpák', cost: 2000, hit: 32, hide: 0.02, age: 0, special: 1, zone: 'rear', sev: 2, big: 1 },
+  { id: 'hatul3',    comp: 'karossz', name: 'Roncsolódott hátulja: csomagtérpadló, hátfal',     cost: 4600, hit: 55, hide: 0.02, age: 0, special: 1, zone: 'rear', sev: 3, big: 1, nodrive: 1 },
+  { id: 'oldal1',    comp: 'karossz', name: 'Horpadt ajtó, karcos oldal',                      cost: 650,  hit: 15, hide: 0.02, age: 0, special: 1, zone: 'side', sev: 1 },
+  { id: 'oldal2',    comp: 'karossz', name: 'Betört ajtók és küszöb',                          cost: 2200, hit: 35, hide: 0.02, age: 0, special: 1, zone: 'side', sev: 2, big: 1 },
+  { id: 'oldal3',    comp: 'karossz', name: 'Roncsolódott oldal: B-oszlop, küszöb, ajtók',      cost: 5600, hit: 60, hide: 0.02, age: 0, special: 1, zone: 'side', sev: 3, big: 1, nodrive: 1 },
+  { id: 'legzsak',   comp: 'elektr',  name: 'Kioldott légzsákok és övfeszítők',                cost: 1900, hit: 40, hide: 0.15, age: 0, special: 1, big: 1 },
+  { id: 'futoser',   comp: 'futomu',  name: 'Baleseti futóműsérülés (lengőkar, csonkállvány)', cost: 950,  hit: 40, hide: 0.4, age: 0, special: 1 },
+  { id: 'alvaz',     comp: 'karossz', name: 'Sérült alváz, vázigazítás kell',                  cost: 2400, hit: 30, hide: 0.7, age: 0, special: 1, big: 1 },
+  // Major mechanical failures: the car is sold as faulty, far below its healthy peers
+  { id: 'motorhiba', comp: 'motor',   name: 'Rossz motor (csapágyas, nem indul): motorcsere kell', cost: 3600, hit: 75, hide: 0, age: 3, special: 1, big: 1, nodrive: 1 },
+  { id: 'valtohiba', comp: 'valto',   name: 'Rossz váltó (nem kapcsol, zúg): váltócsere kell',  cost: 1900, hit: 70, hide: 0, age: 3, special: 1, big: 1, nodrive: 1 },
 ];
+// Jobs the player can do alone at their own place (hours of own work); they pay only for the parts.
+export const DIY = { eleje1: 5, hatul1: 4, fektarcsa: 3, lengcsill: 4, injektor: 3, kopottbel: 6 };
 export const FAULT = Object.fromEntries(FAULTS.map(f => [f.id, f]));
 
 export const FIRST_NAMES = ['Gábor', 'Zoltán', 'László', 'Péter', 'Tamás', 'Attila', 'Krisztina', 'Andrea', 'Erzsébet', 'Katalin', 'István', 'Balázs', 'Dóra', 'Zsófia', 'Ferenc', 'Norbert', 'Edit', 'Márk', 'Bence', 'Judit'];

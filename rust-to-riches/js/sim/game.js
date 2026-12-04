@@ -1,6 +1,6 @@
 // Game state, time and every player action. No DOM in here.
-import { MODEL, MAKES, FIRST_NAMES, LAST_NAMES, FAULT, COMPONENTS } from '../data/catalog.js';
-import { makeRng, pick, wpick, generateCar, value, overall, sellerClaim, addFault, newId, setNextId, getNextId, carName, hiddenFaults, faultName, modelOf } from './cars.js';
+import { MODEL, MAKES, FIRST_NAMES, LAST_NAMES, FAULT, COMPONENTS, DIY } from '../data/catalog.js';
+import { makeRng, pick, wpick, generateCar, value, overall, sellerClaim, addFault, newId, setNextId, getNextId, carName, hiddenFaults, faultName, modelOf, drivable, damageKind } from './cars.js';
 import { DISTRICTS, DISTRICT, spotIn, route, tripMinutes, tripCost, MODES, streetAt, places, spotInTown, roadNameAt, modeName } from './world.js';
 
 export const SAVE_KEY = 'r2r-save';
@@ -178,19 +178,30 @@ export const COUNTRY_SHARE = 0.26;
 // Where a listing is, for people: "VIII. Józsefváros" or "Kecskemét".
 export const whereOf = l => l.town ? l.town : `${l.district} ${DISTRICT[l.district] ? DISTRICT[l.district].name : ''}`;
 export const whereShort = l => l.town ? l.town : `${l.district} ker.`;
+// What the seller writes first about a damaged car
+const DAMAGE_AD = {
+  'sérült': c => drivable(c) ? 'Kisebb törés, menetképes, a képeken látható állapotban.' : 'Törött, nem menetképes, csak trélerrel vihető.',
+  'totálkáros': () => 'Totálkáros, a biztosító leírta. Javításra vagy alkatrésznek.',
+  'motorhibás': () => 'Motorhibás, nem indul. Motorcserével újra jó autó lehet.',
+  'váltóhibás': () => 'Váltóhibás, nem kapcsol rendesen, így nem vezethető.',
+};
 function spawnListing(initial = false) {
   const y = nowYear();
-  const c = generateCar(rnd, y);
+  // about one ad in six is a damaged car: crashed (some of them write-offs), a blown engine or a broken gearbox
+  const dr = rnd(), damage = dr < 0.075 ? 'crash' : dr < 0.105 ? 'total' : dr < 0.135 ? 'motorhiba' : dr < 0.155 ? 'valtohiba' : null;
+  const c = generateCar(rnd, y, { damage });
   const honesty = Math.min(1, Math.max(0, rnd() * 0.9 + (rnd() < 0.3 ? 0.3 : 0)));
-  const dealer = rnd() < 0.22;
+  const dealer = rnd() < (damage ? 0.08 : 0.22);
   const claim = sellerClaim(c, dealer ? Math.min(honesty, 0.6) : honesty, rnd);
+  const dk = damageKind(c);
+  if (dk) claim.text = `${DAMAGE_AD[dk](c)} ${claim.text}`;
   // Price from what the seller claims, not from the truth.
   const shown = JSON.parse(JSON.stringify(c));
   for (const k in shown.comps) shown.comps[k] = Math.max(shown.comps[k], Math.min(98, shown.comps[k] + (claim.claimed - overall(c.comps))));
   shown.faults = shown.faults.filter(f => f.known);
   const urgent = rnd() < 0.1;
-  let ask = value(shown, y) * (dealer ? 1.08 + rnd() * 0.12 : 0.93 + rnd() * 0.2) * (urgent ? 0.8 : 1);
-  ask = Math.max(400, Math.round(ask / 50) * 50);
+  let ask = value(shown, y) * (dk ? 0.88 + rnd() * 0.2 : dealer ? 1.08 + rnd() * 0.12 : 0.93 + rnd() * 0.2) * (urgent ? 0.8 : 1); // a damaged car must be priced to go
+  ask = Math.max(dk ? 250 : 400, Math.round(ask / 50) * 50);
   const truth = value(c, y, { includeHidden: true });
   let floor = Math.max(Math.round(ask * (urgent ? 0.82 : 0.86 + rnd() * 0.1) / 10) * 10, Math.round(Math.min(ask, truth * 0.8) / 10) * 10);
   // About a quarter of the ads are from the rest of the country: bigger towns and nearer places more often.
@@ -337,7 +348,7 @@ export function haggle(id, amount) {
   amount = Math.round(amount);
   l.tries++;
   // Known faults give the buyer leverage.
-  const leverage = l.car.faults.filter(f => f.known && !f.fixed).reduce((s, f) => s + f.cost * 0.6, 0);
+  const leverage = l.car.faults.filter(f => f.known && !f.fixed && !f.declared).reduce((s, f) => s + f.cost * 0.6, 0); // what the ad already said is in the price
   const floor = Math.max(250, Math.round((l.floor - leverage * (l.seller.honesty > 0.5 ? 0.8 : 0.5)) / 10) * 10);
   if (amount >= floor) { l.agreed = Math.min(amount, l.ask); return { ok: true, msg: `Az eladó elfogadta: ${eur(l.agreed)}.`, accepted: true }; }
   if (l.tries >= 3) return { ok: true, msg: 'Ennyiért nem adja. Ez volt az utolsó ajánlatod, az eladó nem alkuszik tovább.' };
@@ -349,7 +360,7 @@ export function haggle(id, amount) {
 export function buyOptions(id) {
   const l = listing(id);
   const props = S.props.map(p => { const r = route(l, PROPERTIES[p.id]); return { id: p.id, name: PROPERTIES[p.id].name, free: freeSlots(p.id), km: r.km, tow: towCost(r.km) }; });
-  return { props, canDrive: !carHere() };
+  return { props, canDrive: !carHere() && drivable(l.car, true), broken: !drivable(l.car, true) };
 }
 export const towCost = km => Math.round(55 + km * 2.4);
 
@@ -361,6 +372,7 @@ export function buy(id, price, how, destPropId) {
   if (S.money < price) return { err: 'Nincs elég pénzed.' };
   if (freeSlots(destPropId) <= 0) return { err: 'Nincs szabad hely ott, ahová vinnéd.' };
   if (how === 'drive' && carHere()) return { err: 'A saját autóddal jöttél: az új autót trélerrel kell elvinni.' };
+  if (how === 'drive' && !drivable(l.car, true)) return { err: 'Ez az autó nem menetképes, csak trélerrel vihető el.' };
   const c = l.car;
   pay(price, `Autóvásárlás: ${carName(c)} (${c.year})`);
   c.paid = price; c.boughtAt = S.t; c.history.push({ t: S.t, text: `Megvásárolva ${eur(price)} összegért` });
@@ -466,9 +478,28 @@ export function detail(carId) {
   return { ok: true };
 }
 
+// The player does a simple job alone where the car stands: parts only (about half a shop's price), but hours of own time.
+export const diyQuote = (c, idx) => { const f = c.faults[idx], h = f && !f.fixed && f.known && DIY[f.id]; return h ? { parts: Math.round(f.cost * 0.5 / 10) * 10, hours: h } : null; };
+export function diyRepair(carId, idx) {
+  const c = car(carId); const why = canWorkOn(c); if (why) return { err: why };
+  if (busy()) return { err: 'Most nem érsz rá.' };
+  if (!(S.player.at.kind === 'prop' && S.player.at.id === c.place.id)) return { err: 'Ott kell lenned, ahol az autó áll.' };
+  const q = diyQuote(c, idx); if (!q) return { err: 'Ezt a munkát nem tudod magad elvégezni.' };
+  if (S.money < q.parts) return { err: `Nincs elég pénzed az alkatrészekre (${eur(q.parts)}).` };
+  const f = c.faults[idx], F = FAULT[f.id];
+  pay(q.parts, `Alkatrészek: ${carName(c)} (${F.name.toLowerCase()})`); c.spent = (c.spent || 0) + q.parts;
+  f.fixed = true; c.comps[F.comp] = Math.min(100, c.comps[F.comp] + F.hit);
+  c.history.push({ t: S.t, text: `Saját kezűleg javítva: ${faultName(f)}` });
+  S.player.task = { type: 'wait', end: S.t + q.hours * HOUR, label: `Szerelés: ${carName(c)}` };
+  log(`Nekiálltál megjavítani: ${faultName(f)} (${q.hours} óra, alkatrész ${eur(q.parts)}).`);
+  emit('cars');
+  return { ok: true };
+}
+
 export function setPersonal(carId) {
   const c = car(carId); if (!c || c.place.kind !== 'prop') return { err: 'Az autónak a telephelyen kell állnia.' };
   if (saleOf(carId)) return { err: 'Hirdetett autót nem használhatsz.' };
+  if (!drivable(c, true)) return { err: 'Ez az autó nem menetképes.' };
   const old = personalCar(); if (old) old.personal = false;
   c.personal = true; S.player.carId = c.id;
   log(`Mostantól ezzel jársz: ${carName(c)}.`);
