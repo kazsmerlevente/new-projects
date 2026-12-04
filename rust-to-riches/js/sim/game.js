@@ -14,11 +14,11 @@ const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 export const PROPERTIES = {
   'lakas-viii': { name: 'Albérlet, utcai parkolás', d: 'VIII.', x: 15, z: 13, slots: 2, rent: 0, buy: null, kind: 'utca', note: 'A lakás bérleti díja a megélhetési költségben van.' },
   'garazs-xiii': { name: 'Garázs (2 autó)', d: 'XIII.', x: 6, z: -36, slots: 2, rent: 300, buy: 46000, kind: 'garázs' },
-  'telep-x': { name: 'Kis telephely (5 autó)', d: 'X.', x: 44, z: 18, slots: 5, rent: 2000, buy: 310000, kind: 'telephely', dealerReady: true, note: 'Engedélyekkel kereskedéssé alakítható.' },
+  'telep-x': { name: 'Kis telephely (5 autó)', d: 'X.', x: 44, z: 18, slots: 5, rent: 2000, buy: 310000, kind: 'telephely', dealerReady: true, office: 0, note: 'Engedélyekkel kereskedéssé alakítható. Iroda még nincs.' },
   'garazs-xi': { name: 'Garázs (1 autó)', d: 'XI.', x: -24, z: 30, slots: 1, rent: 160, buy: 24000, kind: 'garázs' },
   'garazs-xiv': { name: 'Garázssor (4 autó)', d: 'XIV.', x: 30, z: -12, slots: 4, rent: 520, buy: 82000, kind: 'garázs' },
-  'telep-iv': { name: 'Telephely (8 autó)', d: 'IV.', x: 10, z: -74, slots: 8, rent: 2900, buy: 420000, kind: 'telephely', dealerReady: true },
-  'telep-xvii': { name: 'Telephely irodával (12 autó)', d: 'XVII.', x: 96, z: 14, slots: 12, rent: 3600, buy: 520000, kind: 'telephely', dealerReady: true },
+  'telep-iv': { name: 'Telephely irodával (8 autó)', d: 'IV.', x: 10, z: -74, slots: 8, rent: 2900, buy: 420000, kind: 'telephely', dealerReady: true, office: 3 },
+  'telep-xvii': { name: 'Telephely nagy irodával (12 autó)', d: 'XVII.', x: 96, z: 14, slots: 12, rent: 3600, buy: 520000, kind: 'telephely', dealerReady: true, office: 5 },
 };
 export const SHOP = { name: 'Kovács és Fia Autójavító', d: 'XIV.', x: 36, z: -20 };
 
@@ -33,10 +33,13 @@ export const DIFFICULTIES = {
 
 const listeners = new Set();
 export const on = fn => listeners.add(fn);
-const emit = (type, data) => listeners.forEach(fn => fn(type, data));
+export const emit = (type, data) => listeners.forEach(fn => fn(type, data));
+// Other modules (business, staff, bank) plug in here.
+export const hooks = { hourly: [], daily: [], monthly: [], monthlyDone: [], load: [], newGame: [], offerMod: [], offerMade: [] };
 
 export let S = null;          // the live state
 let rnd = Math.random;
+export const R = () => rnd();
 
 const yearOf = t => new Date(t).getFullYear();
 export const now = () => S.t;
@@ -44,17 +47,17 @@ export const nowYear = () => yearOf(S.t);
 const hourOf = t => new Date(t).getHours();
 const eur = n => `${Math.round(n).toLocaleString('hu-HU')} €`;
 
-function log(text, kind = 'info', extra) {
+export function log(text, kind = 'info', extra) {
   S.log.unshift({ t: S.t, text, kind });
   if (S.log.length > 200) S.log.length = 200;
   emit('log', { text, kind, ...extra });
 }
-function pay(amount, desc) {
+export function pay(amount, desc) {
   S.money -= amount;
   S.ledger.unshift({ t: S.t, desc, amount: -amount });
   if (S.ledger.length > 300) S.ledger.length = 300;
 }
-function earn(amount, desc) {
+export function earn(amount, desc) {
   S.money += amount;
   S.ledger.unshift({ t: S.t, desc, amount });
 }
@@ -84,6 +87,8 @@ export function newGame(diffKey, company) {
     S.cars.push(c);
   }
   for (let i = 0; i < 42; i++) spawnListing(true);
+  hooks.load.forEach(f => f(S));
+  hooks.newGame.forEach(f => f(S));
   log(`Új vállalkozás indult: ${S.company.replace(/\.$/, "")}. Kezdőtőke: ${eur(d.money)}.`, 'good');
   log('Tipp: nézz körül a Piacon! Egy autót csak személyesen, a helyszínen vehetsz meg.', 'tip');
   save();
@@ -101,6 +106,7 @@ export function load() {
     const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null;
     const s = JSON.parse(raw); setNextId(s.nextId || 1000); delete s.nextId; delete s.rs;
     S = s; rnd = makeRng(s.seed ^ (s.t / 60000));
+    hooks.load.forEach(f => f(S));
     emit('reset'); return S;
   } catch (e) { return null; }
 }
@@ -432,7 +438,8 @@ export function listForSale(carId, ask) {
   const c = car(carId); if (!c || c.place.kind !== 'prop') return { err: 'Az autónak a telephelyen kell állnia.' };
   if (saleOf(carId)) return { err: 'Már meg van hirdetve.' };
   if (c.id === S.player.carId) return { err: 'Ezzel az autóval jársz. Előbb válassz másikat, vagy használd a tömegközlekedést.', personal: true };
-  pay(AD_FEE, `Hirdetés: ${carName(c)}`);
+  const atDealer = prop(c.place.id) && prop(c.place.id).dealer === 'open';
+  if (!atDealer) pay(AD_FEE, `Hirdetés: ${carName(c)}`);
   S.sales.push({ carId, ask: Math.round(ask), listed: S.t, until: S.t + 21 * DAY, offers: [] });
   log(`Meghirdetted: ${carName(c)}, ${eur(ask)}.`);
   emit('cars');
@@ -448,10 +455,14 @@ function makeOffers() {
     s.offers = s.offers.filter(o => o.expires > S.t);
     if (s.offers.length >= 3) continue;
     const v = marketValue(c), ratio = s.ask / v;
-    const p = 0.045 * Math.exp(-(ratio - 0.95) * 5.5) * (1 + (overall(c.comps) - 60) / 120);
+    const mod = { freq: 1, price: 1 };
+    const pr = c.place.kind === 'prop' && prop(c.place.id);
+    if (pr && pr.dealer === 'open') { mod.freq *= 1.5; mod.price *= 1.04; }
+    hooks.offerMod.forEach(f => f(s, c, mod));
+    const p = 0.045 * mod.freq * Math.exp(-(ratio - 0.95) * 5.5) * (1 + (overall(c.comps) - 60) / 120);
     if (rnd() > Math.min(0.5, p)) continue;
     const buyer = `${pick(rnd, LAST_NAMES)} ${pick(rnd, FIRST_NAMES)}`;
-    let max = v * (0.9 + rnd() * 0.18);
+    let max = v * (0.9 + rnd() * 0.18) * mod.price;
     let note = '';
     // Some buyers bring a mechanic.
     if (rnd() < 0.3) {
@@ -462,6 +473,7 @@ function makeOffers() {
     const amount = s.ask <= max ? (rnd() < 0.45 ? s.ask : Math.round(s.ask * (0.94 + rnd() * 0.05) / 50) * 50) : Math.round(max * (0.88 + rnd() * 0.08) / 50) * 50;
     if (amount < 200) continue;
     const o = { id: newId('o'), buyer, amount, max: Math.round(max), expires: S.t + (18 + Math.floor(rnd() * 30)) * HOUR, note };
+    if (hooks.offerMade.some(f => f(s, c, o))) continue;
     s.offers.push(o);
     log(`Ajánlat érkezett: ${buyer} ${eur(amount)} összeget adna a(z) ${carName(c)} autóért.${note ? ' ' + note : ''}`, 'offer', { open: { car: c.id } });
   }
@@ -494,7 +506,7 @@ export function sellToTrader(carId) {
   return { ok: true };
 }
 
-function sellCar(c, price, how) {
+export function sellCar(c, price, how) {
   earn(price, `${how}: ${carName(c)} (${c.year})`);
   const profit = price - (c.paid || 0) - (c.spent || 0);
   S.stats.sold++; S.stats.profit += profit;
@@ -557,6 +569,7 @@ function hourly() {
     return rnd() > (l.urgent ? 0.012 : 0.004) * (l.ask < value(l.car, nowYear()) ? 2.5 : 1);
   });
   makeOffers();
+  hooks.hourly.forEach(f => f(h));
   for (const s of S.sales) if (s.until < S.t) { log(`Lejárt a hirdetés: ${carName(car(s.carId))}.`); }
   S.sales = S.sales.filter(s => s.until >= S.t);
 }
@@ -568,15 +581,20 @@ function daily() {
     // Standing cars still age a little.
     if (rnd() < 0.15) c.comps.gumi = Math.max(5, c.comps.gumi - 1);
   }
+  hooks.daily.forEach(f => f());
   save();
 }
 
 function monthly() {
-  let total = 0;
-  for (const p of S.props) { const d = PROPERTIES[p.id]; if (p.own === 'bérelt' && d.rent) { pay(d.rent, `Bérleti díj: ${d.name}`); total += d.rent; } }
-  pay(LIVING_COST, 'Megélhetési költségek'); total += LIVING_COST;
-  const fees = S.cars.length * CAR_FEE; if (fees) { pay(fees, `Biztosítás és adó (${S.cars.length} autó)`); total += fees; }
+  const lines = [];
+  const charge = (amount, desc) => { if (amount > 0) { pay(amount, desc); lines.push({ desc, amount }); } };
+  for (const p of S.props) { const d = PROPERTIES[p.id]; if (p.own === 'bérelt' && d.rent) charge(d.rent, `Bérleti díj: ${d.name}`); }
+  charge(LIVING_COST, 'Megélhetési költségek');
+  charge(S.cars.length * CAR_FEE, `Biztosítás és adó (${S.cars.length} autó)`);
+  hooks.monthly.forEach(f => f(charge));
+  const total = lines.reduce((a, l) => a + l.amount, 0);
   log(`Havi költségek levonva: ${eur(total)}.`, 'warn');
+  hooks.monthlyDone.forEach(f => f(lines, total));
   if (S.money < 0) {
     S.arrears++;
     if (S.arrears >= 2) { S.over = true; log('Csőd: két egymást követő hónapban sem tudtad kifizetni a számláidat.', 'bad'); emit('over'); }

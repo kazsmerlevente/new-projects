@@ -134,7 +134,7 @@ export function carMesh(colorName, body = 'hatch', scale = 1) {
   return g;
 }
 
-function propMesh(def, owned) {
+function propMesh(def, owned, st = {}) {
   const g = new THREE.Group();
   const lotMat = new THREE.MeshStandardMaterial({ color: '#5a5f6a', roughness: 1 });
   const w = def.kind === 'telephely' ? 7 : def.kind === 'garázs' ? 3.2 : 2.6, d = def.kind === 'telephely' ? 5 : 2.4;
@@ -146,6 +146,14 @@ function propMesh(def, owned) {
   }
   const ring = new THREE.Mesh(new THREE.RingGeometry(Math.max(w, d) * 0.62, Math.max(w, d) * 0.62 + 0.35, 40), new THREE.MeshBasicMaterial({ color: owned ? '#E9B54A' : '#718DC1', transparent: true, opacity: 0.9 }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.12; g.add(ring);
+  if (st.office && def.kind === 'telephely' && !def.office) {
+    const oc = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 0.9), new THREE.MeshStandardMaterial({ color: '#d7dde8', flatShading: true }));
+    oc.position.set(w / 2 - 1.1, 0.45, -d / 2 + 0.6); oc.castShadow = true; g.add(oc);
+  }
+  if (st.dealer === 'open') {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3, 6), new THREE.MeshStandardMaterial({ color: '#2b2f38' })); pole.position.set(w / 2 - 0.3, 1.5, d / 2 - 0.3); g.add(pole);
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.8, 0.12), new THREE.MeshStandardMaterial({ color: '#E9B54A', emissive: '#7a5410', emissiveIntensity: 0.6 })); sign.position.set(w / 2 - 0.3, 3.1, d / 2 - 0.3); sign.castShadow = true; g.add(sign);
+  }
   g.userData.slots = [];
   const n = def.slots;
   for (let i = 0; i < n; i++) {
@@ -230,11 +238,12 @@ export function syncMap(S, PROPERTIES, SHOP, selected) {
   for (const [id, m] of markers) if (!seen.has(id)) { scene.remove(m); markers.delete(id); }
   // properties: owned + available
   for (const id in PROPERTIES) {
-    const def = PROPERTIES[id], owned = S.props.some(p => p.id === id);
+    const def = PROPERTIES[id], st = S.props.find(p => p.id === id) || {}, owned = !!st.id;
+    const skey = `${owned}${st.office || 0}${st.dealer || ''}`;
     let m = propMeshes.get(id);
-    if (!m || m.userData.owned !== owned) {
+    if (!m || m.userData.skey !== skey) {
       if (m) { scene.remove(m); m.userData.label.el.remove(); labels = labels.filter(x => x !== m.userData.label); }
-      m = propMesh(def, owned); m.position.set(def.x, 0, def.z); m.userData.pick = { prop: id }; m.userData.owned = owned;
+      m = propMesh(def, owned, st); m.position.set(def.x, 0, def.z); m.userData.pick = { prop: id }; m.userData.owned = owned; m.userData.skey = skey;
       m.userData.label = addLabel(def.name, owned ? 'own' : 'avail', () => new THREE.Vector3(def.x, 2.5, def.z));
       m.userData.cars = new THREE.Group(); m.add(m.userData.cars);
       scene.add(m); propMeshes.set(id, m);
@@ -269,6 +278,26 @@ export function syncMap(S, PROPERTIES, SHOP, selected) {
 export function focus(x, z, dist = 40) {
   const off = camera.position.clone().sub(controls.target).setLength(dist);
   controls.target.set(x, 0, z); camera.position.set(x + off.x, Math.max(off.y, dist * 0.55), z + off.z);
+}
+
+// Employees: small blue pins that walk or ride between the office and sellers.
+const staffObjs = new Map();
+export function syncStaff(list) {
+  const seen = new Set();
+  for (const e of list) {
+    seen.add(e.id);
+    let o = staffObjs.get(e.id);
+    if (!o) {
+      o = new THREE.Group();
+      const pin = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.3, 4), new THREE.MeshStandardMaterial({ color: '#8FA6D6', emissive: '#22335a' }));
+      pin.rotation.x = Math.PI; pin.position.y = 2.4; o.add(pin);
+      const bus = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 2.4), new THREE.MeshStandardMaterial({ color: '#1e5fae', flatShading: true })); bus.position.y = 0.5; o.add(bus); o.userData.bus = bus;
+      scene.add(o); staffObjs.set(e.id, o);
+    }
+    o.position.set(e.x, 0, e.z); if (e.dir !== undefined) o.rotation.y = e.dir;
+    o.userData.bus.visible = !!e.moving;
+  }
+  for (const [id, o] of staffObjs) if (!seen.has(id)) { scene.remove(o); staffObjs.delete(id); }
 }
 
 // Per-frame: time of day, player position, labels.
