@@ -343,6 +343,57 @@ function plateText(id) {
   const l = () => L[Math.floor(r() * L.length)], d = () => Math.floor(r() * 10);
   return r() < 0.35 ? `AA ${l()}${l()}-${d()}${d()}${d()}` : `${['N', 'P', 'R', 'S', 'M', 'L', 'K'][Math.floor(r() * 7)]}${l()}${l()}-${d()}${d()}${d()}`;
 }
+// ---------- make badges ----------
+// Drawn through a set of helpers H = { both, ell, poly, rect, line, word, chrome } and a map from metres (a, b) to pixels, so
+// the same code paints them onto a car's texture and onto logo pictures (logoCanvas) for buildings, flags and contracts.
+function drawBadge(H, make, map, y, k) {
+  const { both, ell, poly, rect, line, word, chrome } = H;
+  if (!BADGE[make]) { if (make === 'skodia') wingBadge(H, map, y); else plainBadge(H, map, y); return; }
+  const B = BADGE[make], w = B.w * k, h = (B.h || B.w) * k, met = B.col || chrome;
+  switch (B.k) {
+    case 'oval': both(ell(map, 0, y, w, h), met, 0.1, 1); both(ell(map, 0, y, w * 0.85, h * 0.78), B.bg || '#1b3f8f', 0.15, 0.3); line(map, [[-w * 0.45, y - h * 0.1], [0, y + h * 0.25], [w * 0.45, y - h * 0.1]], met, 1.4); break;
+    case 'circle': both(ell(map, 0, y, w, w), met, 0.1, 1); both(ell(map, 0, y, w * 0.8, w * 0.8), B.bg || '#14171b', 0.2, 0.3); if (B.inner) line(map, B.inner.map(([a, b]) => [a * w, y + b * w]), B.ic || met, 1.6); break;
+    case 'quarters': both(ell(map, 0, y, w, w), '#1a1c20', 0.2, 0.3); for (let q = 0; q < 4; q++) both((ctx, s) => { const [x0, y0] = map(0, y), [x1] = map(w * 0.72, y); ctx.beginPath(); ctx.moveTo(x0 * s, y0 * s); ctx.arc(x0 * s, y0 * s, Math.abs(x1 - x0) * s, q * Math.PI / 2, (q + 1) * Math.PI / 2); ctx.closePath(); ctx.fill(); }, q % 2 ? '#e8ecf0' : '#2d6fc0', 0.15, 0.2); line(map, [[-w, y], [w, y]], met, 0.6); break;
+    case 'rings': for (let i = 0; i < 4; i++) { const zc = (i - 1.5) * w * 0.72; const q = []; for (let a = 0; a <= 24; a++) q.push([zc + w * 0.48 * Math.cos(a / 12 * Math.PI), y + w * 0.48 * Math.sin(a / 12 * Math.PI)]); line(map, q, met, 2); } break;
+    case 'diamond': { const q = [[0, y + h], [w, y], [0, y - h], [-w, y], [0, y + h]]; line(map, q, met, 3.2); line(map, [[0, y + h * 0.55], [w * 0.55, y], [0, y - h * 0.55], [-w * 0.55, y], [0, y + h * 0.55]], met, 1.6); break; }
+    case 'chev': for (const d of [0.25, -0.35]) line(map, [[-w, y + h * (d - 0.35)], [0, y + h * (d + 0.25)], [w, y + h * (d - 0.35)]], met, 3); break;
+    case 'shield': { const q = [[-w, y + h], [w, y + h], [w, y - h * 0.2], [0, y - h], [-w, y - h * 0.2]]; both(poly(map, q), B.bg || met, 0.15, 0.5); line(map, [...q, q[0]], met, 1.6); break; }
+    case 'star': { both(ell(map, 0, y, w, w), met, 0.1, 1); both(ell(map, 0, y, w * 0.86, w * 0.86), '#1d1f22', 0.3, 0.5); for (const a of [90, 210, 330]) line(map, [[0, y], [Math.cos(a * Math.PI / 180) * w * 0.84, y + Math.sin(a * Math.PI / 180) * w * 0.84]], met, 2.2); break; }
+    case 'ellipses': both(ell(map, 0, y, w, h), met, 0.1, 1); both(ell(map, 0, y, w * 0.86, h * 0.8), '#202328', 0.2, 0.4); line(map, (() => { const q = []; for (let a = 0; a <= 24; a++) q.push([w * 0.6 * Math.cos(a / 12 * Math.PI), y + h * 0.18 + h * 0.4 * Math.sin(a / 12 * Math.PI)]); return q; })(), met, 1.6); line(map, [[0, y + h * 0.55], [0, y - h * 0.7]], met, 2); break;
+    case 'bolt': both(ell(map, 0, y, w, w), met, 0.1, 1); both(ell(map, 0, y, w * 0.82, w * 0.82), '#191b1f', 0.2, 0.3); line(map, [[-w * 0.95, y + w * 0.08], [w * 0.15, y + w * 0.08], [-w * 0.15, y - w * 0.08], [w * 0.95, y - w * 0.08]], met, 2.2); break;
+    case 'h': both(rect(map, -w, y - h, w, y + h), met, 0.1, 1); both(rect(map, -w * 0.82, y - h * 0.8, w * 0.82, y + h * 0.8), '#17191c', 0.2, 0.3); line(map, [[-w * 0.45, y - h * 0.6], [-w * 0.45, y + h * 0.6]], met, 2.2); line(map, [[w * 0.45, y - h * 0.6], [w * 0.45, y + h * 0.6]], met, 2.2); line(map, [[-w * 0.45, y], [w * 0.45, y]], met, 2.2); break;
+    case 'wing': both(ell(map, 0, y, w, h), met, 0.1, 1); both(ell(map, 0, y, w * 0.86, h * 0.82), '#191b1f', 0.2, 0.3); line(map, [[-w * 0.7, y - h * 0.3], [0, y + h * 0.45], [w * 0.7, y - h * 0.3]], met, 2); break;
+    case 'lion': { const q = [[-w * 0.6, y - h], [-w * 0.8, y + h * 0.3], [-w * 0.2, y + h], [w * 0.5, y + h * 0.6], [w * 0.7, y - h * 0.2], [w * 0.2, y - h]]; both(poly(map, q), met, 0.1, 1); line(map, [[-w * 0.3, y + h * 0.4], [w * 0.3, y + h * 0.1]], '#2a2d31', 1.4); break; }
+    case 'cross': both(ell(map, 0, y, w, w), met, 0.1, 1); both(ell(map, 0, y, w * 0.82, w * 0.82), B.bg || '#e9ecef', 0.2, 0.3); both(rect(map, -w * 0.6, y - w * 0.12, 0, y + w * 0.12), '#b01820', 0.2, 0); both(rect(map, -w * 0.36, y - w * 0.5, -w * 0.12, y + w * 0.5), '#b01820', 0.2, 0); both(ell(map, w * 0.32, y, w * 0.3, w * 0.4), '#2c6a3a', 0.2, 0); break;
+    case 'word': word(map, y, h, met); break;
+    case 'poly': if (B.disc) { both(ell(map, 0, y, w, h), B.disc, 0.15, 0.4); } if (B.ring) { const q = []; for (let i = 0; i <= 32; i++) q.push([w * Math.cos(i / 16 * Math.PI), y + h * Math.sin(i / 16 * Math.PI)]); line(map, q, met, B.lw || 2.2); } for (const l of B.pts) line(map, l.map(([a, b]) => [a * w, y + b * h]), met, B.lw || 2.2); break;
+    default: both(ell(map, 0, y, w, h), met, 0.1, 1); both(ell(map, 0, y, w * 0.8, h * 0.78), B.bg || '#2a3a6a', 0.2, 0.3);
+  }
+}
+function wingBadge({ both, ell, line, chrome }, map, y) {
+  both(ell(map, 0, y, 0.034, 0.034), chrome, 0.1, 1); both(ell(map, 0, y, 0.027, 0.027), '#121a14', 0.2, 0.3);
+  line(map, [[-0.016, y + 0.006], [0.004, y - 0.002], [0.017, y + 0.004]], '#7dbb4a', 2);
+}
+function plainBadge({ both, ell, chrome }, map, y) { both(ell(map, 0, y, 0.055, 0.04), chrome, 0.1, 1); both(ell(map, 0, y, 0.04, 0.028), '#2a3a6a', 0.2, 0.3); }
+// A make's badge as a picture: size x size pixels, transparent background (opts.bg fills it), the badge filling about 80%.
+// The make written out (Jeepo, Byda) comes out as its name. Usable as a texture (new THREE.CanvasTexture) or an image.
+export function logoCanvas(make, size = 512, opts = {}) {
+  const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d');
+  if (opts.bg) { g.fillStyle = opts.bg; g.fillRect(0, 0, size, size); }
+  const B = BADGE[make] || (make === 'skodia' ? { w: 0.034 } : { w: 0.055, h: 0.04 });
+  const ext = B.k === 'rings' ? B.w * 1.56 : B.k === 'word' ? B.w * 3.2 : Math.max(B.w, B.h || B.w) * Math.max(1, ...(B.inner || []).map(([a]) => Math.abs(a))); // half the badge's width
+  const s = size * 0.37 / ext, lw = s / (1024 / 2 / ATL.sy); // pixels per metre; line widths as on a 2048 texture, scaled
+  const map = (a, b) => [size / 2 + a * s, size / 2 - b * s];
+  const both = (fn, col) => { g.fillStyle = col; fn(g, 1); };
+  const poly = (m, pts) => ctx => { ctx.beginPath(); pts.forEach(([a, b], i) => { const [x, y] = m(a, b); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); ctx.fill(); };
+  const rect = (m, a0, b0, a1, b1) => poly(m, [[a0, b0], [a1, b0], [a1, b1], [a0, b1]]);
+  const ell = (m, a, b, ra, rb) => ctx => { const [x, y] = m(a, b), [x2, y2] = m(a + ra, b + rb); ctx.beginPath(); ctx.ellipse(x, y, Math.abs(x2 - x), Math.abs(y2 - y), 0, 0, 7); ctx.fill(); };
+  const line = (m, pts, col, w) => { g.strokeStyle = col; g.lineWidth = w * lw; g.lineCap = g.lineJoin = 'round'; g.beginPath(); pts.forEach(([a, b], i) => { const [x, y] = m(a, b); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); };
+  const word = (m, y, h, col) => { const txt = MAKE_WORD[make] || make.toUpperCase(); let fs = h * 2.4 * s; g.font = `bold ${fs}px Arial`; const wd = g.measureText(txt).width * 1.3; if (wd > size * 0.9) fs *= size * 0.9 / wd;
+    g.fillStyle = col; g.font = `bold ${fs}px Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; const [x, yy] = m(0, y); if (g.letterSpacing !== undefined) g.letterSpacing = `${fs * 0.2}px`; g.fillText(txt, x, yy); };
+  drawBadge({ both, ell, poly, rect, line, word, chrome: opts.chrome || '#d9dde2' }, make, map, 0, 1);
+  return c;
+}
 function drawAtlas(S, car, size, rnd) {
   const CW = size, CH = size / 2;
   const c = document.createElement('canvas'); c.width = CW; c.height = CH; const g = c.getContext('2d');
@@ -624,37 +675,14 @@ function drawAtlas(S, car, size, rnd) {
   }
   if (modern && S.gs.bar) ledGlow(FR, [[-(hw - 0.48), hl + 0.03 * (S.gs.lamp === 'slim' ? 0.55 : 1)], [hw - 0.48, hl + 0.03 * (S.gs.lamp === 'slim' ? 0.55 : 1)]], '#f6faff', 'rgba(210,230,255,0.3)', 1.8); // light bar across the grille
   const word = (map, y, h, col) => { g.fillStyle = col; g.font = `bold ${h * mpx}px Arial`; g.textAlign = 'center'; const [x, yy] = map(0, y); if (g.letterSpacing !== undefined) g.letterSpacing = `${h * mpx * 0.45}px`; g.fillText(MAKE_WORD[model.make] || model.make.toUpperCase(), x, yy); if (g.letterSpacing !== undefined) g.letterSpacing = '0px'; };
-  // make badges (design.js BADGE): simple shapes in the spirit of the real ones
-  function badge(map, y, k) {
-    const B = BADGE[model.make], w = B.w * k, h = (B.h || B.w) * k, met = B.col || chrome;
-    switch (B.k) {
-      case 'oval': both(ell(map, 0, y, w, h), met, 0.1, 1); both(ell(map, 0, y, w * 0.85, h * 0.78), B.bg || '#1b3f8f', 0.15, 0.3); line(map, [[-w * 0.45, y - h * 0.1], [0, y + h * 0.25], [w * 0.45, y - h * 0.1]], met, 1.4); break;
-      case 'circle': both(ell(map, 0, y, w, w), met, 0.1, 1); both(ell(map, 0, y, w * 0.8, w * 0.8), B.bg || '#14171b', 0.2, 0.3); if (B.inner) line(map, B.inner.map(([a, b]) => [a * w, y + b * w]), B.ic || met, 1.6); break;
-      case 'quarters': both(ell(map, 0, y, w, w), '#1a1c20', 0.2, 0.3); for (let q = 0; q < 4; q++) both((ctx, s) => { const [x0, y0] = map(0, y), [x1] = map(w * 0.72, y); ctx.beginPath(); ctx.moveTo(x0 * s, y0 * s); ctx.arc(x0 * s, y0 * s, Math.abs(x1 - x0) * s, q * Math.PI / 2, (q + 1) * Math.PI / 2); ctx.closePath(); ctx.fill(); }, q % 2 ? '#e8ecf0' : '#2d6fc0', 0.15, 0.2); line(map, [[-w, y], [w, y]], met, 0.6); break;
-      case 'rings': for (let i = 0; i < 4; i++) { const zc = (i - 1.5) * w * 0.72; const q = []; for (let a = 0; a <= 24; a++) q.push([zc + w * 0.48 * Math.cos(a / 12 * Math.PI), y + w * 0.48 * Math.sin(a / 12 * Math.PI)]); line(map, q, met, 2); } break;
-      case 'diamond': { const q = [[0, y + h], [w, y], [0, y - h], [-w, y], [0, y + h]]; line(map, q, met, 3.2); line(map, [[0, y + h * 0.55], [w * 0.55, y], [0, y - h * 0.55], [-w * 0.55, y], [0, y + h * 0.55]], met, 1.6); break; }
-      case 'chev': for (const d of [0.25, -0.35]) line(map, [[-w, y + h * (d - 0.35)], [0, y + h * (d + 0.25)], [w, y + h * (d - 0.35)]], met, 3); break;
-      case 'shield': { const q = [[-w, y + h], [w, y + h], [w, y - h * 0.2], [0, y - h], [-w, y - h * 0.2]]; both(poly(map, q), B.bg || met, 0.15, 0.5); line(map, [...q, q[0]], met, 1.6); break; }
-      case 'star': { both(ell(map, 0, y, w, w), met, 0.1, 1); both(ell(map, 0, y, w * 0.86, w * 0.86), '#1d1f22', 0.3, 0.5); for (const a of [90, 210, 330]) line(map, [[0, y], [Math.cos(a * Math.PI / 180) * w * 0.84, y + Math.sin(a * Math.PI / 180) * w * 0.84]], met, 2.2); break; }
-      case 'ellipses': both(ell(map, 0, y, w, h), met, 0.1, 1); both(ell(map, 0, y, w * 0.86, h * 0.8), '#202328', 0.2, 0.4); line(map, (() => { const q = []; for (let a = 0; a <= 24; a++) q.push([w * 0.6 * Math.cos(a / 12 * Math.PI), y + h * 0.18 + h * 0.4 * Math.sin(a / 12 * Math.PI)]); return q; })(), met, 1.6); line(map, [[0, y + h * 0.55], [0, y - h * 0.7]], met, 2); break;
-      case 'bolt': both(ell(map, 0, y, w, w), met, 0.1, 1); both(ell(map, 0, y, w * 0.82, w * 0.82), '#191b1f', 0.2, 0.3); line(map, [[-w * 0.95, y + w * 0.08], [w * 0.15, y + w * 0.08], [-w * 0.15, y - w * 0.08], [w * 0.95, y - w * 0.08]], met, 2.2); break;
-      case 'h': both(rect(map, -w, y - h, w, y + h), met, 0.1, 1); both(rect(map, -w * 0.82, y - h * 0.8, w * 0.82, y + h * 0.8), '#17191c', 0.2, 0.3); line(map, [[-w * 0.45, y - h * 0.6], [-w * 0.45, y + h * 0.6]], met, 2.2); line(map, [[w * 0.45, y - h * 0.6], [w * 0.45, y + h * 0.6]], met, 2.2); line(map, [[-w * 0.45, y], [w * 0.45, y]], met, 2.2); break;
-      case 'wing': both(ell(map, 0, y, w, h), met, 0.1, 1); both(ell(map, 0, y, w * 0.86, h * 0.82), '#191b1f', 0.2, 0.3); line(map, [[-w * 0.7, y - h * 0.3], [0, y + h * 0.45], [w * 0.7, y - h * 0.3]], met, 2); break;
-      case 'lion': { const q = [[-w * 0.6, y - h], [-w * 0.8, y + h * 0.3], [-w * 0.2, y + h], [w * 0.5, y + h * 0.6], [w * 0.7, y - h * 0.2], [w * 0.2, y - h]]; both(poly(map, q), met, 0.1, 1); line(map, [[-w * 0.3, y + h * 0.4], [w * 0.3, y + h * 0.1]], '#2a2d31', 1.4); break; }
-      case 'cross': both(ell(map, 0, y, w, w), met, 0.1, 1); both(ell(map, 0, y, w * 0.82, w * 0.82), B.bg || '#e9ecef', 0.2, 0.3); both(rect(map, -w * 0.6, y - w * 0.12, 0, y + w * 0.12), '#b01820', 0.2, 0); both(rect(map, -w * 0.36, y - w * 0.5, -w * 0.12, y + w * 0.5), '#b01820', 0.2, 0); both(ell(map, w * 0.32, y, w * 0.3, w * 0.4), '#2c6a3a', 0.2, 0); break;
-      case 'word': word(map, y, h, met); break;
-      case 'poly': if (B.disc) { both(ell(map, 0, y, w, h), B.disc, 0.15, 0.4); } if (B.ring) { const q = []; for (let i = 0; i <= 32; i++) q.push([w * Math.cos(i / 16 * Math.PI), y + h * Math.sin(i / 16 * Math.PI)]); line(map, q, met, B.lw || 2.2); } for (const l of B.pts) line(map, l.map(([a, b]) => [a * w, y + b * h]), met, B.lw || 2.2); break;
-      default: both(ell(map, 0, y, w, h), met, 0.1, 1); both(ell(map, 0, y, w * 0.8, h * 0.78), B.bg || '#2a3a6a', 0.2, 0.3);
-    }
-  }
+  // make badges (design.js BADGE): simple shapes in the spirit of the real ones; drawn by drawBadge (also used for logos)
+  const H = { both, ell, poly, rect, line, word, chrome };
+  const badge = (map, y, k) => drawBadge(H, model.make, map, y, k);
   if (skBadge === -1) word(FR, hl + (GD && GD.wordY != null ? GD.wordY : 0.045), 0.028, '#d5d9de');
   else if (skBadge === -2) { /* no badge */ }
   else if (skBadge != null && BADGE[model.make]) badge(FR, skBadge, (GD && GD.bs) || 1);
-  else if (skBadge != null) { // round badge: chrome ring, black disc, green winged arrow
-    both(ell(FR, 0, skBadge, 0.034, 0.034), chrome, 0.1, 1); both(ell(FR, 0, skBadge, 0.027, 0.027), '#121a14', 0.2, 0.3);
-    line(FR, [[-0.016, skBadge + 0.006], [0.004, skBadge - 0.002], [0.017, skBadge + 0.004]], '#7dbb4a', 2);
-  }
-  else if (st.grille !== 'none') { both(ell(FR, 0, hl + 0.005, 0.055, 0.04), chrome, 0.1, 1); both(ell(FR, 0, hl + 0.005, 0.04, 0.028), '#2a3a6a', 0.2, 0.3); }
+  else if (skBadge != null) wingBadge(H, FR, skBadge); // round badge: chrome ring, black disc, green winged arrow
+  else if (st.grille !== 'none') plainBadge(H, FR, hl + 0.005);
   // plates
   const plate = (map, z, y) => {
     both(rect(map, z - 0.26, y - 0.055, z + 0.26, y + 0.055), '#f4f4ef', 0.5, 0);
