@@ -39,7 +39,7 @@ Netlify: Base directory és Publish directory = `rust-to-riches`, Build command 
 - Idő: alapsebességen (1×) 1 valós perc = 10 játékperc; 2×, 5×, 10× gyorsítás, szóköz = szünet.
 - Nehézség: nehéz 2 000 € + 25 éves autó, utcai parkolás; közepes 6 000 € + 10–15 éves autó + bérelt garázs (2 hely, 300 €/hó); könnyű 20 000 € + 3 éves autó + bérelt telephely (5 hely, 2 000 €/hó) egy 10 éves autóval.
 - Havi költség minden hónap 1-jén: bérleti díjak, 600 € megélhetés, 18 €/autó biztosítás és adó. Két egymást követő hónap mínusz = csőd.
-- Piac – részletes kereső: márka és típus, karosszéria (kisbusz nélkül), kategória, üzemanyag, váltó; évjárat, ár, kilométer és (eladó szerinti) állapot tól–ig; távolság (km, légvonalban), hirdetés kora, eladó típusa, csak sürgős, csak meg nem nézett. Rendezés feladás, ár, évjárat, km, állapot, távolság, név vagy ár/piaci érték szerint, növekvő vagy csökkenő sorrendben.
+- Piac – részletes kereső: márka és típus, karosszéria, kategória, üzemanyag, váltó; évjárat, ár, kilométer és (eladó szerinti) állapot tól–ig; távolság (km, légvonalban), hirdetés kora, eladó típusa, csak sürgős, csak meg nem nézett. Rendezés feladás, ár, évjárat, km, állapot, távolság, név vagy ár/piaci érték szerint, növekvő vagy csökkenő sorrendben.
 - Autót csak a helyszínen lehet venni (8:00–20:00). Ott körbe lehet nézni, szervizben át lehet vizsgáltatni, alkudni lehet (3 ajánlat).
 - A rejtett hibák később kiderülhetnek (útközben, állás közben, szervizben, vagy a vevő szerelője találja meg). A kilométeróra is lehet visszatekerve.
 - Eladás: hirdetés (15 €), a vevők ajánlatot tesznek, ellenajánlat adható; vagy azonnal felvásárlónak a piaci ár kb. 68%-áért.
