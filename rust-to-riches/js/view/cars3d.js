@@ -186,7 +186,7 @@ export function carShape(car, year) {
   const P = era === 0 ? [[xf, nose], [xf - 0.1, hoodF - 0.03], [xf - 0.25, hoodF], ...[0.35, 0.7].map(u => [lerp(xf - 0.25, xw0, u), lerp(hoodF, belt + 0.03, u)]), [xw0, belt + 0.03], [xw1, H - 0.035]]
     : [[xf, nose], [xf - 0.05, hoodF - 0.03], [xf - 0.18, hoodF], ...[0.3, 0.55, 0.8].map(u => [lerp(xf - 0.18, xw0, u), lerp(hoodF, belt + 0.04, u)]), [xw0, belt + 0.04], [lerp(xw0, xw1, 0.5), lerp(belt + 0.04, H - 0.02, 0.5)], [xw1, H - 0.02]];
   // straight hood and windscreen (no bumps): every point between the ends lies on the straight line
-  let xr1, xCs, deck = null, xc = null;
+  let xr1, xCs, deck = null, xc = null, xdk = null;
   if (t === 'pickup') {
     // double cab: the roof ends in an almost upright back window a little ahead of the rear axle, then the bed runs flat
     // at the waist to the tailgate
@@ -194,9 +194,11 @@ export function carShape(car, year) {
     P.push([(xw1 + xr1) / 2, H], [xr1, H - 0.03], [xc + 0.03, deck + 0.06], [xc, deck + 0.02], [xc - 0.08, deck], [xr + 0.06, deck], [xr + 0.015, deck - 0.05], [xr, deck - 0.28]);
     xCs = xr1 - 0.03;
   } else if (t === 'sedan' && !fast) {
-    xr1 = xar + 0.3; deck = belt + 0.06 + (era === 2 ? 0.03 : 0);
-    const xr0 = xr + [1.0, 0.95, 0.9][era];
-    P.push([(xw1 + xr1) / 2, H], [xr1, H - 0.04], [xr0 + 0.05, deck + 0.03], [xr0, deck + 0.01], [xr + 0.18, deck], [xr + 0.06, deck - 0.015], [xr + 0.02, deck - 0.1], [xr, deck - 0.24]); // a crisp boot lid edge over an upright tail panel
+    // three boxes: the roof ends over the rear door, a long rear window falls at about 25 degrees (more upright on old
+    // cars) to a short, flat boot lid
+    xr1 = xar + [0.42, 0.55, 0.62][era] + (G.rr || 0); deck = belt + 0.06 + (era === 2 ? 0.03 : 0);
+    const xr0 = Math.min(xr1 - 0.45, xr + [0.8, 0.7, 0.62][era] + (G.dk || 0)); xdk = xr0;
+    P.push([(xw1 + xr1) / 2, H], [xr1, H - 0.04], [lerp(xr1, xr0, 0.5), lerp(H - 0.04, deck + 0.03, 0.5) + 0.025], [xr0 + 0.05, deck + 0.03], [xr0, deck + 0.01], [xr + 0.18, deck], [xr + 0.06, deck - 0.015], [xr + 0.02, deck - 0.1], [xr, deck - 0.24]); // a crisp boot lid edge over an upright tail panel
     xCs = xr1 - 0.02;
   } else if (fast) {
     // fastback: one clean arc (a parabola) from the windscreen top over the roof down to a short boot lid; the roof proper
@@ -235,7 +237,7 @@ export function carShape(car, year) {
   // plan view: rounded corners front and back
   const cf = [0.3, 0.33, 0.33][era] + 0.18 * rd, cr = [0.24, 0.28, 0.3][era] + 0.12 * rd, pf = [3, 2.5, 2.5][era] - 0.75 * rd, pr = [3.2, 2.6, 2.4][era] - 0.6 * rd;
   const plan = x => { if (x > xf - cf) { const u = (x - xf + cf) / cf; return Math.pow(Math.max(0, 1 - Math.pow(u, pf)), 1 / pf); } if (x < xr + cr) { const u = (xr + cr - x) / cr; return Math.pow(Math.max(0, 1 - Math.pow(u, pr)), 1 / pr); } return 1; };
-  return { rd, gs: G, y0: gen ? gen.y0 : car.year, model, t, era, suv, xc, small, fast, L, W, H, wb, r, hw, xf, xr, xaf, xar, gc, belt, hoodF, nose, rake, xw0, xw1, xr1, xCs, xB, deck, top, beltAt, bottom, plan,
+  return { rd, gs: G, y0: gen ? gen.y0 : car.year, model, t, era, suv, xc, xdk, small, fast, L, W, H, wb, r, hw, xf, xr, xaf, xar, gc, belt, hoodF, nose, rake, xw0, xw1, xr1, xCs, xB, deck, top, beltAt, bottom, plan,
     doors: body === 'coupe' || bodyOf(car, model.body).doors === 3 ? 3 : 5, tw: 0.19 + (W - 1.62) * 0.25 + (suv ? 0.02 : 0) };
 }
 
@@ -664,6 +666,12 @@ function drawAtlas(S, car, size, rnd) {
   if (blackBumper) both(rect(RE, -hw - 0.1, yb - 0.1, hw + 0.1, S.belt - 0.32), plastic, 0.7, 0);
   const ybR = era > 0 ? S.bottom(S.xr + 0.04) : yb;
   both(rect(RE, -hw * 0.6, ybR + 0.02, hw * 0.6, ybR + 0.1), plastic, 0.7, 0); // diffuser
+  if (S.deck && S.t !== 'pickup') { // three-box cars: the boot lid's shut line between the lamps and the bumper's top edge
+    const zl = hw - (RL ? RL.w : 0.42) + 0.02, yl = tlY - 0.075;
+    line(RE, [[-zl, S.deck + 0.02], [-zl, yl], [zl, yl], [zl, S.deck + 0.02]], gap, 1.6);
+    line(RE, [[-hw * 0.97, ybR + 0.36], [hw * 0.97, ybR + 0.36]], 'rgba(0,0,0,0.22)', 2.2);
+    line(RE, [[-hw * 0.97, ybR + 0.355], [hw * 0.97, ybR + 0.355]], 'rgba(255,255,255,0.18)', 1);
+  }
   if (RL) for (const sgn of [-1, 1]) {
     const zi = sgn * (hw - RL.w), zo = sgn * (hw + 0.02), Z = u => zi + (zo - zi) * u, at = o => { const q = o.map(([u, v, c]) => [Z(u), tlY + v, c]); return RL.cv ? smooth(q, true) : q; }, pts = at(RL.o);
     both(poly(RE, pts), redFill(RL, RE, zi, tlY + 0.05, zo, tlY - 0.06), 0.05, 0, 1); tailOn(poly(RE, pts));
@@ -741,7 +749,7 @@ function drawAtlas(S, car, size, rnd) {
   const top = [], bot = [];
   for (let x = S.xw1 - 0.02; x <= S.xw0 - 0.01; x += 0.02) { const w2 = section(S, x).wr - 0.065; top.push([x, w2]); bot.push([x, -w2]); }
   const [wa, wb2] = TP(S.xw1, 0), [wc] = TP(S.xw0, 0); both(poly(TP, top.concat(bot.reverse())), glassCol(wa, wb2, wc, wb2), 0.06, 0, 0.15); dimSpec(poly(TP, top.concat(bot.reverse())), 0.75);
-  const rx0 = S.t === 'pickup' ? S.xc + 0.01 : S.deck ? S.xr + (S.fast ? (S.gs.tail || 0.3) + 0.01 : [1.0, 0.95, 0.9][era] + 0.04) : S.xr + 0.04, rx1 = S.xr1 + 0.03;
+  const rx0 = S.t === 'pickup' ? S.xc + 0.01 : S.deck ? S.xr + (S.fast ? (S.gs.tail || 0.3) + 0.01 : S.xdk - S.xr + 0.04) : S.xr + 0.04, rx1 = S.xr1 + 0.03;
   const rt = [], rb = [];
   for (let x = rx0; x <= rx1; x += 0.02) { const w2 = section(S, x).wr - (!S.deck ? 0.02 : 0.07); rt.push([x, w2]); rb.push([x, -w2]); }
   if (rt.length > 1) { both(poly(TP, rt.concat(rb.reverse())), '#10141a', 0.06, 0, 0.15); dimSpec(poly(TP, rt.concat(rb.reverse())), 0.75); }
