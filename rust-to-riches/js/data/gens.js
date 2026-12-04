@@ -4,18 +4,21 @@
 // Row: [code, from, to, length, width, height, wheelbase (mm), tweaks?]
 // tweaks: body (hatch, sedan, wagon, suv, mpv, fast, coupe), tail (where a hatch or wagon roof ends, m from the rear;
 // bigger = more sloping), rake (windscreen angle, degrees from horizontal), hood / belt / nose (height offsets, m),
-// era (0 = 1990s, 1 = 2000s, 2 = 2010s+ design), doors, lamp ('slim' = thin LED headlights), bar (LED light bar across the grille).
+// era (0 = 1990s, 1 = 2000s, 2 = 2010s+ design), doors, lamp ('slim' = thin LED headlights), bar (LED light bar across the grille),
+// hl / tl / gr (headlight, tail light and grille shape names from js/view/design.js), aw (windscreen base moved forward, m),
+// cp (where a hatchback's side glass ends, m ahead of the rear axle), cps (how much the C-pillar leans forward, m),
+// d3 (share of 3-door cars of a hatchback generation sold with both 3 and 5 doors).
 // Sources: manufacturer data as listed on Wikipedia (en), checked by hand.
 
 const R = {
-  'volkner-pollo': [['III', 1994, 1999, 3715, 1655, 1420, 2407, { tail: 0.3 }], ['III FL', 1999, 2001, 3743, 1655, 1420, 2407, { tail: 0.3 }], ['IV', 2001, 2005, 3897, 1650, 1465, 2460], ['IV FL', 2005, 2009, 3916, 1650, 1467, 2460], ['V', 2009, 2014, 3952, 1682, 1462, 2470], ['V FL', 2014, 2017, 3972, 1682, 1453, 2470], ['VI', 2017, 2021, 4053, 1751, 1461, 2548], ['VI FL', 2021, 2026, 4074, 1751, 1451, 2552]],
-  'volkner-golfo': [['III', 1991, 1997, 4020, 1695, 1425, 2475, { tail: 0.32 }], ['IV', 1997, 2003, 4149, 1735, 1444, 2511, { tail: 0.34 }], ['V', 2003, 2008, 4204, 1759, 1485, 2578], ['VI', 2008, 2012, 4199, 1779, 1479, 2578], ['VII', 2012, 2017, 4255, 1799, 1452, 2637], ['VII FL', 2017, 2019, 4258, 1790, 1492, 2620], ['VIII', 2019, 2024, 4284, 1789, 1456, 2636, { lamp: 'slim', bar: 1 }], ['VIII FL', 2024, 2026, 4282, 1789, 1478, 2631, { lamp: 'slim', bar: 1 }]],
-  'volkner-passant': [['B4', 1993, 1996, 4606, 1720, 1500, 2623], ['B5', 1996, 2000, 4675, 1740, 1485, 2703], ['B5 FL', 2000, 2005, 4705, 1746, 1500, 2703], ['B6', 2005, 2010, 4774, 1820, 1517, 2709], ['B7', 2010, 2014, 4771, 1820, 1516, 2712], ['B8', 2014, 2019, 4767, 1832, 1477, 2791], ['B8 FL', 2019, 2023, 4773, 1832, 1516, 2786], ['B9', 2023, 2026, 4917, 1849, 1506, 2841]],
-  'volkner-tiguro': [['I', 2007, 2011, 4427, 1809, 1686, 2604], ['I FL', 2011, 2016, 4426, 1809, 1703, 2604], ['II', 2016, 2020, 4486, 1839, 1673, 2681], ['II FL', 2020, 2024, 4509, 1839, 1675, 2678], ['III', 2024, 2026, 4539, 1859, 1656, 2680]],
+  'volkner-pollo': [['III', 1994, 1999, 3715, 1655, 1420, 2407, { tail: 0.3, cp: 0.04, cps: 0.2, d3: 0.45 }], ['III FL', 1999, 2001, 3743, 1655, 1420, 2407, { tail: 0.3, cp: 0.04, cps: 0.2, d3: 0.45, hl: 'vw4', tl: 'vwr4', gr: 'vw4' }], ['IV', 2001, 2005, 3897, 1650, 1465, 2460, { tail: 0.34, cp: 0.0, cps: 0.24, d3: 0.35 }], ['IV FL', 2005, 2009, 3916, 1650, 1467, 2460, { tail: 0.34, cp: 0.0, cps: 0.24, d3: 0.35 }], ['V', 2009, 2014, 3952, 1682, 1462, 2470, { tail: 0.36, cp: -0.03, cps: 0.28, d3: 0.25 }], ['V FL', 2014, 2017, 3972, 1682, 1453, 2470, { tail: 0.36, cp: -0.03, cps: 0.28, d3: 0.25 }], ['VI', 2017, 2021, 4053, 1751, 1461, 2548, { tail: 0.38, cp: -0.03, cps: 0.3 }], ['VI FL', 2021, 2026, 4074, 1751, 1451, 2552, { tail: 0.38, cp: -0.03, cps: 0.3, bar: 1 }]],
+  'volkner-golfo': [['III', 1991, 1997, 4020, 1695, 1425, 2475, { tail: 0.32, cp: 0.02, cps: 0.22, d3: 0.35 }], ['IV', 1997, 2003, 4149, 1735, 1444, 2511, { tail: 0.36, cp: -0.02, cps: 0.26, d3: 0.3, hl: 'vw4', tl: 'vwr4', gr: 'vw4' }], ['V', 2003, 2008, 4204, 1759, 1485, 2578, { tail: 0.38, cp: -0.05, cps: 0.3, d3: 0.25 }], ['VI', 2008, 2012, 4199, 1779, 1479, 2578, { tail: 0.38, cp: -0.05, cps: 0.3, d3: 0.2 }], ['VII', 2012, 2017, 4255, 1799, 1452, 2637, { tail: 0.38, cp: -0.04, cps: 0.32, d3: 0.12 }], ['VII FL', 2017, 2019, 4258, 1790, 1492, 2620, { tail: 0.38, cp: -0.04, cps: 0.32, d3: 0.12 }], ['VIII', 2019, 2024, 4284, 1789, 1456, 2636, { lamp: 'slim', bar: 1, tail: 0.4, cp: -0.04, cps: 0.34 }], ['VIII FL', 2024, 2026, 4282, 1789, 1478, 2631, { lamp: 'slim', bar: 1, tail: 0.4, cp: -0.04, cps: 0.34 }]],
+  'volkner-passant': [['B4', 1993, 1996, 4606, 1720, 1500, 2623], ['B5', 1996, 2000, 4675, 1740, 1485, 2703], ['B5 FL', 2000, 2005, 4705, 1746, 1500, 2703], ['B6', 2005, 2010, 4774, 1820, 1517, 2709], ['B7', 2010, 2014, 4771, 1820, 1516, 2712], ['B8', 2014, 2019, 4767, 1832, 1477, 2791], ['B8 FL', 2019, 2023, 4773, 1832, 1516, 2786, { hl: 'vw7', tl: 'vwrwagon', gr: 'vw7' }], ['B9', 2023, 2026, 4917, 1849, 1506, 2841, { bar: 1 }]],
+  'volkner-tiguro': [['I', 2007, 2011, 4427, 1809, 1686, 2604], ['I FL', 2011, 2016, 4426, 1809, 1703, 2604], ['II', 2016, 2020, 4486, 1839, 1673, 2681], ['II FL', 2020, 2024, 4509, 1839, 1675, 2678], ['III', 2024, 2026, 4539, 1859, 1656, 2680, { bar: 1 }]],
   'volkner-touro': [['I', 2003, 2010, 4391, 1794, 1635, 2678], ['I FL', 2010, 2015, 4397, 1794, 1674, 2678], ['II', 2015, 2026, 4527, 1829, 1659, 2786]],
   'volkner-jetto': [['Bora', 1998, 2005, 4376, 1735, 1446, 2513], ['V', 2005, 2010, 4554, 1781, 1459, 2578], ['VI', 2010, 2018, 4644, 1778, 1453, 2651]],
   'volkner-tuareg': [['I', 2002, 2010, 4754, 1928, 1726, 2855], ['II', 2010, 2018, 4795, 1940, 1709, 2893], ['III', 2018, 2026, 4878, 1984, 1717, 2894]],
-  'volkner-idtres': [['I', 2019, 2026, 4261, 1809, 1568, 2770]],
+  'volkner-idtres': [['I', 2019, 2026, 4261, 1809, 1568, 2770, { aw: 0.22, rake: 23, tail: 0.42, cp: 0.12, cps: 0.4, hl: 'vwid', gr: 'vwid', bar: 1 }]],
 
   'skodia-fabio': [['I', 1999, 2007, 3960, 1646, 1451, 2462], ['II', 2007, 2014, 4000, 1642, 1498, 2465], ['III', 2014, 2021, 3997, 1732, 1467, 2470], ['IV', 2021, 2026, 4107, 1780, 1460, 2564]],
   'skodia-octavio': [['I', 1996, 2000, 4507, 1731, 1429, 2512], ['I FL', 2000, 2004, 4513, 1731, 1455, 2512], ['II', 2004, 2008, 4572, 1769, 1468, 2578], ['II FL', 2008, 2013, 4569, 1769, 1462, 2578], ['III', 2012, 2017, 4659, 1814, 1476, 2686], ['III FL', 2017, 2020, 4670, 1814, 1461, 2686], ['IV', 2020, 2024, 4689, 1829, 1468, 2686], ['IV FL', 2024, 2026, 4698, 1829, 1468, 2686]],
@@ -193,4 +196,20 @@ export function genOf(id, year) {
 export function genLabel(id, year) {
   const g = genOf(id, year); if (!g) return '';
   return `${g.code} (${g.y0}–${g.y1 >= 2026 ? '' : g.y1})`;
+}
+
+// Body style and door count of a car, for its description and its 3D model.
+// A hatchback generation sold with 3 and 5 doors (d3 = share of 3-door cars) gives each car one of them, fixed by its id.
+const BODY_NAME = { hatch: 'ferdehátú', sedan: 'szedán', wagon: 'kombi', suv: 'SUV', mpv: 'egyterű', van: 'kisbusz', pickup: 'pickup', coupe: 'kupé', fast: 'ferdehátú' };
+const idHash = id => { let h = 2166136261; for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
+export function bodyOf(car, modelBody) {
+  const g = genOf(car.model, car.year), s = g ? g.s : {}, body = s.body || modelBody;
+  let doors = car.doors || s.doors;
+  if (!doors) {
+    if (body === 'coupe') doors = 2;
+    else if (body === 'sedan' || body === 'pickup') doors = 4;
+    else if (body === 'hatch' || body === 'fast') doors = s.d3 != null ? (idHash(car.id) < s.d3 ? 3 : 5) : g && g.era === 0 && g.d[0] < 4.1 && body === 'hatch' ? 3 : 5;
+    else doors = 5;
+  }
+  return { body, doors, name: BODY_NAME[body] || body };
 }

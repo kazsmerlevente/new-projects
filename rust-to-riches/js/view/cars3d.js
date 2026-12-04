@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/RoomEnvironment.js';
 import { MODEL, COLORS } from '../data/catalog.js';
-import { genOf } from '../data/gens.js';
+import { genOf, bodyOf } from '../data/gens.js';
+import { FRONT, REAR, designOf } from './design.js';
 import { studioHDR } from './assets.js';
 
 const hexOf = name => (COLORS.find(c => c.name === name) || COLORS[0]).hex;
@@ -168,14 +169,14 @@ export function carShape(car, year) {
   const gc = suv ? 0.2 : 0.135, small = L < 4.1;
   let belt = [0.86, 0.93, 0.97][era] + (suv ? 0.16 : 0) + (small ? 0.02 : 0) + (G.belt || 0);
   belt = Math.min(belt, H - 0.43);
-  const hoodF = [0.69, 0.79, 0.83][era] + (suv ? 0.16 : 0) + (small ? 0.03 : 0) + (G.hood || 0);
+  const hoodF = [0.72, 0.79, 0.83][era] + (suv ? 0.16 : 0) + (small ? 0.03 : 0) + (G.hood || 0);
   const rake = ((G.rake || [33, 29, 26][era] + (suv ? 5 : 0) + (small ? 3 : 0)) * Math.PI) / 180;
-  const xw0 = xaf - [0.32, 0.25, 0.22][era] + (small ? 0.1 : 0), xw1 = xw0 - (H - belt - 0.03) / Math.tan(rake);
+  const xw0 = xaf - [0.32, 0.17, 0.12][era] + (small ? 0.1 : 0) + (G.aw || 0), xw1 = xw0 - (H - belt - 0.03) / Math.tan(rake);
   const fast = body === 'fast' || body === 'coupe' || (!G.body && FAST.has(model.id));
-  const nose = hoodF - (era === 0 ? 0.14 : 0.085) + (G.nose || 0);
+  const nose = hoodF - (era === 0 ? 0.08 : 0.085) + (G.nose || 0);
   // the top line from the front bumper over the hood, roof and down the back
   // old cars: low, flat hood rising at the scuttle; newer ones: a tall, blunt front and a straight, gently crowned hood up to the windscreen
-  const P = era === 0 ? [[xf, nose], [xf - 0.12, hoodF - 0.035], [xf - 0.4, hoodF], [xw0 + 0.25, belt + 0.01], [xw0, belt + 0.05], [xw1, H - 0.035]]
+  const P = era === 0 ? [[xf, nose], [xf - 0.1, hoodF - 0.03], [xf - 0.25, hoodF], ...[0.35, 0.7].map(u => [lerp(xf - 0.25, xw0, u), lerp(hoodF, belt + 0.03, u) + 0.008 * Math.sin(Math.PI * u)]), [xw0, belt + 0.03], [xw1, H - 0.035]]
     : [[xf, nose], [xf - 0.05, hoodF - 0.03], [xf - 0.18, hoodF], ...[0.3, 0.55, 0.8].map(u => [lerp(xf - 0.18, xw0, u), lerp(hoodF, belt + 0.04, u) + 0.014 * Math.sin(Math.PI * u)]), [xw0, belt + 0.04], [xw1 + (xw0 - xw1) * 0.08, H - 0.05], [xw1, H - 0.02]];
   let xr1, xCs, deck = null;
   if (t === 'sedan' && !fast) {
@@ -188,9 +189,10 @@ export function carShape(car, year) {
     P.push([(xw1 + xr1) / 2, H], [xr1, H - 0.05], [xr + 0.45, deck + 0.06], [xr + 0.16, deck], [xr + 0.03, deck - 0.12], [xr, deck - 0.26]);
     xCs = xr1 - 0.2;
   } else if (t === 'hatch') {
-    xr1 = xr + (G.tail || 0.5); // how far forward the roof ends: larger = more sloping tailgate
-    P.push([xw1 + (xr1 - xw1) * 0.45, H], [xr1, H - 0.085], [xr + 0.13, belt + 0.1], [xr + 0.05, belt - 0.05], [xr, belt - 0.3]);
-    xCs = xar + (era === 0 ? 0.25 : 0.1);
+    xr1 = xr + (G.tail || 0.32); // how far forward the roof ends: larger = more sloping tailgate
+    // roof peaks over the front seats and falls gently to the spoiler; the tailgate below it is fairly upright
+    P.push([xw1 + (xr1 - xw1) * 0.3, H], [xr1 + 0.5, H - (era ? 0.05 : 0.035)], [xr1, H - (era ? 0.1 : 0.08)], [xr + 0.1, belt + 0.1], [xr + 0.04, belt - 0.05], [xr, belt - 0.3]);
+    xCs = xar + (G.cp != null ? G.cp : era === 0 ? 0.25 : 0.1); // where the side glass ends (m ahead of the rear axle)
   } else { // wagon, suv
     xr1 = xr + (G.tail || 0.3);
     P.push([(xw1 + xr1) / 2, H], [xr1, H - 0.03], [xr + Math.min(0.12, (G.tail || 0.3) - 0.05), H - 0.1 - (G.tail ? (G.tail - 0.3) * 0.6 : 0)], [xr + 0.04, belt], [xr, belt - 0.3]);
@@ -198,14 +200,16 @@ export function carShape(car, year) {
   }
   P.sort((a, b) => a[0] - b[0]);
   const top = pchip(P);
-  const xB = xw0 - 0.05 - (small && t === 'hatch' && era === 0 ? 1.25 : 1.02);
-  const beltAt = x => belt + 0.045 * clamp((xw0 - x) / (xw0 - xr), 0, 1);
+  const xB = xw0 - 0.05 - (body === 'coupe' || bodyOf(car, model.body).doors === 3 ? 1.25 + (L - 4) * 0.12 : 1.02); // B-pillar: behind the one long door of a 3-door car
+  // the window line rises toward the back; newer hatches kick it up over the rear wheel (thick C-pillar)
+  const kick = t === 'hatch' && era ? 0.045 : 0;
+  const beltAt = x => belt + 0.045 * clamp((xw0 - x) / (xw0 - xr), 0, 1) + kick * sstep(xar + 0.55, xar - 0.05, x);
   const bottom = x => gc + 0.03 + sstep(xaf + r * 0.8, xf, x) * (era === 0 ? 0.11 : 0.07) + sstep(xar - r * 0.8, xr, x) * 0.07;
   // plan view: rounded corners front and back
   const cf = [0.3, 0.33, 0.33][era], cr = [0.24, 0.28, 0.3][era], pf = [3, 2.5, 2.5][era], pr = [3.2, 2.6, 2.4][era];
   const plan = x => { if (x > xf - cf) { const u = (x - xf + cf) / cf; return Math.pow(Math.max(0, 1 - Math.pow(u, pf)), 1 / pf); } if (x < xr + cr) { const u = (xr + cr - x) / cr; return Math.pow(Math.max(0, 1 - Math.pow(u, pr)), 1 / pr); } return 1; };
-  return { gs: G, model, t, era, suv, small, fast, L, W, H, wb, r, hw, xf, xr, xaf, xar, gc, belt, hoodF, nose, rake, xw0, xw1, xr1, xCs, xB, deck, top, beltAt, bottom, plan,
-    doors: body === 'coupe' || G.doors === 3 || (small && era === 0 && t === 'hatch') ? 3 : 5, tw: 0.19 + (W - 1.62) * 0.25 + (suv ? 0.02 : 0) };
+  return { gs: G, y0: gen ? gen.y0 : car.year, model, t, era, suv, small, fast, L, W, H, wb, r, hw, xf, xr, xaf, xar, gc, belt, hoodF, nose, rake, xw0, xw1, xr1, xCs, xB, deck, top, beltAt, bottom, plan,
+    doors: body === 'coupe' || bodyOf(car, model.body).doors === 3 ? 3 : 5, tw: 0.19 + (W - 1.62) * 0.25 + (suv ? 0.02 : 0) };
 }
 
 // ---------- body mesh ----------
@@ -217,8 +221,11 @@ function section(S, x) {
   const yS = Math.max(yb + 0.17, Math.min(S.beltAt(x), edgeY) - 0.13);
   let bt = Math.max(Math.min(S.beltAt(x), edgeY - 0.008), yS + 0.03);
   const ey = Math.max(edgeY, bt + 0.006), gh = ey - bt;
-  const wr = hw * lerp(0.93, S.suv ? 0.82 : 0.78, sstep(0.03, 0.3, gh));
-  const z6 = hw * 0.975;
+  // roof width: how much the side glass leans in; newer cars pull the glass in further over the rear wheels (wide shoulders)
+  const rearIn = S.era === 0 ? 0 : sstep(S.xar + 0.6, S.xar - 0.3, x) * (S.suv ? 0.05 : 0.11);
+  const sh = rearIn * 0.8; // the glass also starts further in, leaving a broad shoulder on top of the rear wing
+  const wr = hw * lerp(0.93 - sh, (S.suv ? 0.85 : S.era === 0 ? 0.8 : 0.83) - rearIn, sstep(0.03, 0.3, gh));
+  const z6 = hw * (0.975 - sh);
   const p = [[0, yb], [hw * 0.62, yb], [hw * 0.9, yb + 0.03], [hw * 0.968, yb + 0.14], [hw * 0.995, (yb + 0.14 + yS) / 2], [hw * 1.005, yS], [z6, bt]];
   for (const s of [0.06, 0.3, 0.62, 0.88]) p.push([lerp(z6 * 0.99, wr, Math.pow(s, 1.15)), bt + gh * s]);
   p.push([wr, ey]);
@@ -325,7 +332,8 @@ function drawAtlas(S, car, size, rnd) {
   rg.fillStyle = RM(0.32 + (1 - k) * 0.4, metallic ? 0.55 : 0.08); rg.fillRect(0, 0, CW, CH);
   const plastic = '#1b1c1f', chrome = '#d9dde2', darkPaint = new THREE.Color(base).multiplyScalar(0.8).getStyle();
   const blackBumper = era === 0 && (S.small || car.year < 1998);
-  const hw = S.hw, hl = era === 0 ? S.hoodF - 0.085 : S.nose - 0.035, yb = S.bottom(0), yb0 = yb; // headlight centre height: on newer cars the lamp's top meets the hood edge
+  const hw = S.hw, yb = S.bottom(0), yb0 = yb;
+  let hl = era === 0 ? S.hoodF - 0.085 : S.nose - 0.035; // headlight centre height: on newer cars the lamp's top meets the hood edge // headlight centre height: on newer cars the lamp's top meets the hood edge
 
   // ---- side ----
   const xf = S.xf, xr = S.xr, R = S.r + 0.065;
@@ -336,14 +344,14 @@ function drawAtlas(S, car, size, rnd) {
   both(rect(SX, S.xar + R * 0.7, 0, S.xaf - R * 0.7, yb + 0.05), plastic, 0.7, 0);
   // panel gaps
   const gap = 'rgba(0,0,0,0.55)', hi = 'rgba(255,255,255,0.18)', bt = S.beltAt(0) - 0.01;
-  const dx0 = S.xw0 - 0.02, dB = S.xB, dC = S.doors > 3 ? S.xar + R + 0.04 : S.xar + R + 0.25;
-  const doorLines = S.doors > 3 ? [dx0, dB, dC] : [dx0, dC];
+  const dx0 = S.xw0 - 0.02, dB = S.xB, dC = S.doors > 3 ? S.xar + R + 0.04 : dB;
+  const doorLines = S.doors > 3 ? [dx0, dB, dC] : [dx0, dB];
   for (const x of doorLines) { line(SX, [[x, yb + 0.06], [x - 0.02, bt]], gap, 2.2); line(SX, [[x + 0.006, yb + 0.06], [x - 0.014, bt]], hi, 1); }
   line(SX, [[dC, yb + 0.06], [dx0, yb + 0.06]], gap, 2);
   line(SX, [[xf - 0.25, S.nose - 0.02], [S.xaf + R + 0.05, S.nose - 0.06], [S.xaf + R + 0.02, yb + 0.05]], gap, 1.6); // front bumper
   line(SX, [[xr + 0.25, S.belt - 0.3], [S.xar - R - 0.05, S.belt - 0.35], [S.xar - R - 0.02, yb + 0.05]], gap, 1.6); // rear bumper
   // handles
-  for (const x of S.doors > 3 ? [dB + 0.15, dC + 0.15] : [dC + 0.18]) {
+  for (const x of S.doors > 3 ? [dB + 0.15, dC + 0.15] : [dB + 0.15]) {
     const y = bt - 0.11;
     both(rect(SX, x, y - 0.018, x + 0.17, y + 0.018), era === 0 ? plastic : (k > 0.6 && (model.make === 'bavarra' || model.make === 'mercedor') ? chrome : darkPaint), era === 0 ? 0.6 : 0.3, era === 0 ? 0 : 0.6);
     line(SX, [[x + 0.01, y - 0.022], [x + 0.16, y - 0.022]], 'rgba(0,0,0,.5)', 1.2);
@@ -359,7 +367,30 @@ function drawAtlas(S, car, size, rnd) {
   const ledGlow = (map, pts, col, glow, w) => { line(map, pts, glow, w * 3.2); line(map, pts, col, w); };
   const darkLamp = (x0, y0, x1, y1) => { const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, '#111318'); gr.addColorStop(0.45, '#3a3f48'); gr.addColorStop(0.7, '#1b1e23'); gr.addColorStop(1, '#5b616b'); return gr; };
   const redLamp = (x0, y0, x1, y1) => { const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, '#2a0306'); gr.addColorStop(0.5, '#7a0b12'); gr.addColorStop(1, '#3d0408'); return gr; };
-  if (modern) {
+  // the make's own lamp and grille shapes (design.js), where that make has been done
+  const D = designOf(model.make, era, S.y0, S.t, S.gs), FL = D && FRONT[D.hl], RL = D && REAR[D.tl];
+  if (FL) hl = S.nose - Math.max(...FL.o.map(p => p[1])) - 0.004; // the lamp's top sits just under the hood edge
+  const lensFill = (sh, map, a, b, c, d) => {
+    if (sh.lens === 'dark') return darkLamp(...map(a, b), ...map(c, d));
+    const gr = g.createLinearGradient(...map(a, b), ...map(c, d));
+    if (sh.lens === 'clear') { const t = sh.tint ? 0.75 : 1, c2 = x => new THREE.Color(x).multiplyScalar(t).getStyle(); gr.addColorStop(0, c2('#5e6670')); gr.addColorStop(0.35, c2('#dfe5ec')); gr.addColorStop(0.65, c2('#7d8792')); gr.addColorStop(1, c2('#c9d0d8')); }
+    else { gr.addColorStop(0, k < 0.6 ? '#c9c2a0' : '#e6ebf0'); gr.addColorStop(0.6, '#9ea7b2'); gr.addColorStop(1, '#f5f7fa'); }
+    return gr;
+  };
+  const redFill = (sh, map, a, b, c, d) => { if (sh.tone === 'smoke') return redLamp(...map(a, b), ...map(c, d)); const gr = g.createLinearGradient(...map(a, b), ...map(c, d)); gr.addColorStop(0, '#8e0d15'); gr.addColorStop(0.5, '#d0161f'); gr.addColorStop(1, '#9a0f17'); return gr; };
+  const edgeV = sh => { const vs = sh.o.filter(p => p[0] > 0.97).map(p => p[1]); return [Math.min(...vs), Math.max(...vs)]; };
+  if (FL && FL.wrap) { // headlight running back onto the fender
+    const [v0, v1] = edgeV(FL), w = FL.wrap;
+    both(poly(SX, [[xf + 0.05, hl + v1 + 0.01], [xf - w, hl + v1 - 0.005], [xf - w * 0.55, hl + v0 + 0.02], [xf + 0.05, hl + v0]]), lensFill(FL, SX, xf - w, hl + v1, xf, hl + v0), 0.05, 0.5, 1);
+    if (FL.drl) ledGlow(SX, [[xf - w * 0.5, hl + v0 + 0.025], [xf + 0.05, hl + v0 + 0.012]], '#f4f8ff', 'rgba(210,230,255,0.35)', 2.4);
+  } else if (FL) both(poly(SX, [[xf - 0.1, hl + 0.05], [xf + 0.05, hl + 0.06], [xf + 0.05, hl - 0.05], [xf - 0.06, hl - 0.04]]), lensFill(FL, SX, xf - 0.1, hl, xf, hl), 0.08, 0.5);
+  if (RL) { // tail lamp running forward onto the rear wing
+    const [v0, v1] = edgeV(RL), w = RL.wrap || 0.1;
+    both(poly(SX, [[xr - 0.05, tlY + v1], [xr + w, tlY + v1 - 0.012], [xr + w * 0.7, tlY + v0 + 0.02], [xr - 0.05, tlY + v0]]), redFill(RL, SX, xr, tlY + v1, xr + w, tlY + v0), 0.05, 0, 1);
+    for (const l of RL.led || []) if (l[l.length - 1][0] > 0.9 || l[0][0] > 0.9) { ledGlow(SX, [[xr - 0.05, tlY + (v1 - 0.025)], [xr + w * 0.85, tlY + (v1 - 0.03)]], '#ff3a44', 'rgba(255,40,50,0.35)', 2.2); break; }
+  }
+  if (FL || RL) { /* done above */ }
+  else if (modern) {
     const pts = [[xf - 0.46, hl + 0.075], [xf + 0.05, hl + 0.085], [xf + 0.05, hl - 0.035], [xf - 0.22, hl + 0.01]];
     both(poly(SX, pts), darkLamp(...SX(xf - 0.46, hl + 0.08), ...SX(xf, hl - 0.03)), 0.04, 0.5, 1);
     ledGlow(SX, [[xf - 0.2, hl + 0.018], [xf + 0.05, hl - 0.022]], '#f4f8ff', 'rgba(210,230,255,0.35)', 2.4);
@@ -374,8 +405,11 @@ function drawAtlas(S, car, size, rnd) {
 
   if (era > 0) { // shoulder crease along the side (light edge above, shade below), and two creases on the hood
     const cy = x => S.beltAt(x) - (era === 2 ? 0.1 : 0.14), xs = [xf - 0.35, S.xaf, (S.xaf + S.xar) / 2, S.xar, xr + 0.12];
-    line(SX, xs.map(x => [x, cy(x) + 0.004]), 'rgba(255,255,255,0.22)', 1.6); line(SX, xs.map(x => [x, cy(x) - 0.008]), 'rgba(0,0,0,0.14)', 2.6);
-    if (era === 2) for (const sgn of [-1, 1]) { const pts = [[xf - 0.1, sgn * (hw - 0.5)], [S.xw0 + 0.05, sgn * (hw * 0.48)]]; line(TP, pts, 'rgba(255,255,255,0.2)', 1.6); line(TP, pts.map(([a, b]) => [a, b + sgn * 0.012]), 'rgba(0,0,0,0.12)', 2.2); }
+    line(SX, xs.map(x => [x, cy(x) + 0.006]), 'rgba(255,255,255,0.38)', 2.2); line(SX, xs.map(x => [x, cy(x) - 0.012]), 'rgba(0,0,0,0.16)', 5);
+    line(SX, xs.map(x => [x, cy(x) - 0.03]), 'rgba(0,0,0,0.07)', 8);
+    // a softer crease low on the doors, between the wheel arches
+    const ly = S.bottom(0) + 0.2, xl = [S.xaf - S.r - 0.12, S.xar + S.r + 0.12];
+    line(SX, [[xl[0], ly + 0.02], [xl[1], ly]], 'rgba(255,255,255,0.22)', 1.8); line(SX, [[xl[0], ly + 0.034], [xl[1], ly + 0.014]], 'rgba(0,0,0,0.09)', 4);
   }
 
   // ---- front ----
@@ -410,7 +444,16 @@ function drawAtlas(S, car, size, rnd) {
     if (st.hl === 'twin') return [poly(FR, [[zi, t - 0.05], [zo, t - 0.07], [zo, t + 0.06], [zi, t + 0.06]])];
     return [poly(FR, [[zi, t - 0.045], [zo, t - 0.085], [zo, t + 0.06], [zi, t + 0.055]])];
   };
-  if (modern) for (const sgn of [-1, 1]) {
+  if (FL) for (const sgn of [-1, 1]) {
+    const zi = sgn * (hw - FL.w), zo = sgn * (hw + 0.02), Z = u => zi + (zo - zi) * u, pts = FL.o.map(([u, v]) => [Z(u), hl + v]);
+    both(poly(FR, pts), lensFill(FL, FR, zi, hl + 0.06, zo, hl - 0.05), 0.05, 0.5, 1);
+    for (const [u, v, rx, ry] of FL.refl || []) { both(ell(FR, Z(u), hl + v, rx, ry), '#7d8690', 0.05, 0.9, 1); both(ell(FR, Z(u), hl + v, rx * 0.78, ry * 0.78), '#cfd5dc', 0.05, 0.9, 1); both(ell(FR, Z(u), hl + v, rx * 0.4, ry * 0.4), '#9aa3ad', 0.05, 0.9, 1); both(ell(FR, Z(u), hl + v, rx * 0.18, ry * 0.18), '#ffffff', 0.02, 0.3, 1); }
+    line(FR, [...pts, pts[0]], FL.lens === 'dark' ? '#5d636c' : '#232529', FL.lens === 'dark' ? 1.4 : 2.4);
+    for (const [u, v, r] of FL.proj || []) { const zc = Z(u); both(ell(FR, zc, hl + v, r, r * 0.9), '#0c0e11', 0.05, 0.3, 1); both(ell(FR, zc, hl + v, r * 0.55, r * 0.5), '#c9d3df', 0.03, 0.9, 1); both(ell(FR, zc - sgn * 0.004, hl + v + 0.005, r * 0.18, r * 0.16), '#ffffff', 0.02, 0.2, 1); }
+    for (const d of FL.drl || []) ledGlow(FR, d.map(([u, v]) => [Z(u), hl + v]), '#f6faff', 'rgba(210,230,255,0.32)', 2.6);
+    if (era > 0) both(rect(FR, Z(0.9), hl + edgeV(FL)[0] + 0.008, Z(0.99), hl + edgeV(FL)[0] + 0.03), FL.lens === 'dark' ? '#3a3125' : '#d8a050', 0.08, 0.2, 1); // indicator
+  }
+  else if (modern) for (const sgn of [-1, 1]) {
     // narrow lamp whose top follows the hood edge; inner end tapers into the grille band
     const zi = sgn * (hw - 0.5), zo = sgn * (hw + 0.02), shp = st.hl === 'round' ? 0.03 : st.hl === 'fang' ? -0.02 : 0;
     const sl = S.gs.lamp === 'slim' ? 0.55 : 1; // slim: the thin LED lamps of the newest designs
@@ -436,7 +479,18 @@ function drawAtlas(S, car, size, rnd) {
   // grille by make
   const gy0 = hl - 0.11, gy1 = Math.min(hl + 0.06, S.nose + 0.08), gwid = hw - 0.5;
   const mesh = (fn, col = '#15171a') => { both(fn, col, 0.6, 0.1); };
-  switch (era === 0 && st.grille !== 'kidney' && st.grille !== 'star' ? 'old' : st.grille) {
+  const gIn = FL ? hw - FL.w : gwid; // grille reaches the inner ends of the lamps
+  switch (D ? (D.gr === 'vw3' ? 'old' : D.gr) : era === 0 && st.grille !== 'kidney' && st.grille !== 'star' ? 'old' : st.grille) {
+    // Volkner: black slatted grille (1997-2003), a big V-shaped shield (2003-2008), then a horizontal band joining the lamps
+    case 'vw4': mesh(rect(FR, -gIn, hl - 0.055, gIn, hl + 0.06)); for (let i = 0; i < 4; i++) line(FR, [[-gIn, hl - 0.035 + i * 0.03], [gIn, hl - 0.035 + i * 0.03]], '#3d4248', 2); break;
+    case 'vw5': mesh(rect(FR, -gIn, hl - 0.015, gIn, hl + 0.05)); mesh(poly(FR, [[-0.4, hl - 0.045], [0.4, hl - 0.045], [0.31, ybF + 0.12], [-0.31, ybF + 0.12]]), '#141518');
+      for (let i = 0; i < 7; i++) line(FR, [[-0.38 + i * 0.012, hl - 0.06 - i * 0.045], [0.38 - i * 0.012, hl - 0.06 - i * 0.045]], '#2c3036', 1.4);
+      if (S.t !== 'hatch') line(FR, [[-0.4, hl - 0.045], [0.4, hl - 0.045], [0.31, ybF + 0.12], [-0.31, ybF + 0.12], [-0.4, hl - 0.045]], chrome, 3); break;
+    case 'vw6': mesh(rect(FR, -gIn, hl - 0.05, gIn, hl + 0.05)); line(FR, [[-gIn, hl + 0.004], [gIn, hl + 0.004]], chrome, 2.4); for (let i = 0; i < 3; i++) line(FR, [[-gIn, hl - 0.03 + i * 0.03], [gIn, hl - 0.03 + i * 0.03]], '#3a3e44', 1.4); break;
+    case 'vw7': mesh(rect(FR, -gIn, hl - 0.035, gIn, hl + 0.045)); line(FR, [[-gIn - 0.06, hl + 0.014], [gIn + 0.06, hl + 0.014]], chrome, 2.6);
+      if (S.t !== 'hatch') for (const dy of [-0.012, 0.036]) line(FR, [[-gIn, hl + dy], [gIn, hl + dy]], chrome, 1.8); break;
+    case 'vw8': mesh(rect(FR, -gIn, hl - 0.02, gIn, hl + 0.03)); break;
+    case 'vwid': both(rect(FR, -gIn, hl - 0.025, gIn, hl + 0.03), '#0d0e10', 0.08, 0.2, 1); break;
     case 'old': mesh(rect(FR, -gwid, hl - 0.06, gwid, hl + 0.06)); for (let i = 0; i < 4; i++) line(FR, [[-gwid, hl - 0.045 + i * 0.03], [gwid, hl - 0.045 + i * 0.03]], '#55595f', 2); break;
     case 'bars': mesh(rect(FR, -gwid, hl - 0.04, gwid, hl + 0.05)); line(FR, [[-gwid, hl + 0.005], [gwid, hl + 0.005]], chrome, 3); break;
     case 'butterfly': mesh(poly(FR, [[-0.32, gy0], [0.32, gy0], [0.36, hl + 0.05], [0, hl + 0.08], [-0.36, hl + 0.05]])); for (let i = -7; i <= 7; i++) line(FR, [[i * 0.042, gy0 + 0.01], [i * 0.045, hl + 0.05]], '#8a9097', 2); line(FR, [[-0.32, gy0], [0.32, gy0], [0.36, hl + 0.05], [0, hl + 0.08], [-0.36, hl + 0.05], [-0.32, gy0]], chrome, 3); break;
@@ -469,9 +523,20 @@ function drawAtlas(S, car, size, rnd) {
 
   // ---- rear ----
   if (blackBumper) both(rect(RE, -hw - 0.1, yb - 0.1, hw + 0.1, S.belt - 0.32), plastic, 0.7, 0);
-  const ybR = modern ? S.bottom(S.xr + 0.04) : yb;
+  const ybR = era > 0 ? S.bottom(S.xr + 0.04) : yb;
   both(rect(RE, -hw * 0.6, ybR + 0.02, hw * 0.6, ybR + 0.1), plastic, 0.7, 0); // diffuser
-  if (modern) for (const sgn of [-1, 1]) {
+  if (RL) for (const sgn of [-1, 1]) {
+    const zi = sgn * (hw - RL.w), zo = sgn * (hw + 0.02), Z = u => zi + (zo - zi) * u, pts = RL.o.map(([u, v]) => [Z(u), tlY + v]);
+    both(poly(RE, pts), redFill(RL, RE, zi, tlY + 0.05, zo, tlY - 0.06), 0.05, 0, 1);
+    for (const [u0, v0, u1, v1] of RL.amber || []) both(rect(RE, Z(u0), tlY + v0, Z(u1), tlY + v1), '#e58a1f', 0.08, 0, 1);
+    for (const [u0, v0, u1, v1] of RL.white || []) both(rect(RE, Z(u0), tlY + v0, Z(u1), tlY + v1), '#e3e6ea', 0.08, 0.2, 1);
+    for (const [u, v, r] of RL.rings || []) { both(ell(RE, Z(u), tlY + v, r, r), '#ff3a44', 0.08, 0, 1); both(ell(RE, Z(u), tlY + v, r * 0.68, r * 0.68), RL.tone === 'smoke' ? '#4a060a' : '#a0101a', 0.08, 0, 1); }
+    for (const l of RL.led || []) ledGlow(RE, l.map(([u, v]) => [Z(u), tlY + v]), '#ff3542', 'rgba(255,40,55,0.38)', 2.2);
+    line(RE, [...pts, pts[0]], '#3a0a0d', 1.2);
+    if (RL.split) line(RE, [[Z(RL.split), tlY - 0.1], [Z(RL.split), tlY + 0.1]], gap, 1.6); // tailgate cut through the lamp
+    both(rect(RE, sgn * (hw - 0.3), ybR + 0.14, sgn * (hw - 0.12), ybR + 0.16), '#7a0c10', 0.2, 0);
+  }
+  else if (modern) for (const sgn of [-1, 1]) {
     // wide, low lamp split between body and tailgate / boot lid; smoked red with LED light guides
     const zi = sgn * (hw - (S.deck ? 0.56 : 0.5)), zo = sgn * (hw + 0.02), zs = sgn * (hw - 0.26);
     const P0 = [[zi, tlY - 0.005], [zo, tlY - 0.075], [zo, tlY + 0.085], [zi, tlY + 0.055]];
@@ -499,7 +564,8 @@ function drawAtlas(S, car, size, rnd) {
   g.fillStyle = chrome; g.font = `bold ${0.045 * mpx}px Arial`; g.textAlign = 'center'; { const [x, y] = RE(hw - 0.45, plY + 0.1); g.fillText(model.name, x, y); }
 
   // ---- top: hood gaps ----
-  line(TP, [[S.xw0 + 0.02, -hw * 0.86], [xf - 0.14, -hw * 0.78], [xf - 0.1, 0], [xf - 0.14, hw * 0.78], [S.xw0 + 0.02, hw * 0.86]], gap, 1.6);
+  // hood shut line: straight along both fender tops, then across the nose just above the lamps
+  { const hp = [[S.xw0 + 0.02, -hw * 0.87], [xf - 0.22, -hw * 0.88], [xf - 0.08, -hw * 0.8], [xf - 0.05, -hw * 0.4], [xf - 0.045, 0]]; line(TP, hp.concat(hp.slice(0, -1).reverse().map(([a, b]) => [a, -b])), gap, 1.6); }
   if (S.deck) line(TP, [[xr + 0.12, -hw * 0.8], [xr + 0.12, hw * 0.8]], gap, 1.6);
   if (model.make === 'bavarra' || model.make === 'mercedor' || model.make === 'audex') if (rnd() < 0.5) both(rect(TP, S.xw1 - 0.75, -0.38, S.xw1 - 0.1, 0.38), '#0e1013', 0.05, 0.2);
 
@@ -507,27 +573,31 @@ function drawAtlas(S, car, size, rnd) {
   // ---- glass: side windows, windscreen, rear window (crisp edges, low roughness) ----
   const glassCol = (x0, y0, x1, y1) => { const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, '#2b3442'); gr.addColorStop(0.5, '#0e1218'); gr.addColorStop(1, '#151b24'); return gr; };
   const tanR = Math.tan(S.rake), seal = era === 0 || k < 0.5 || !(model.make === 'bavarra' || model.make === 'mercedor' || model.make === 'audex' || model.make === 'skodia') ? '#121316' : chrome;
+  const dimSpec = (fn, a) => { sg.globalCompositeOperation = 'destination-out'; sg.fillStyle = `rgba(0,0,0,${a})`; fn(sg, 0.25); sg.globalCompositeOperation = 'source-over'; }; // weaker reflections on glass
   const sideWin = (xa, xb, slantB = 0) => { // window between xa (rear) and xb (front limit), following the roof and the A-pillar
     const pts = [];
     for (let x = xa; x <= xb + 1e-6; x += 0.02) { const sec = section(S, x), yb2 = S.beltAt(x) + 0.03; let yt = Math.min(sec.ey - 0.04, S.beltAt(x) + (S.xw0 - 0.07 - x) * tanR); if (x < xa + slantB) yt = Math.min(yt, yb2 + (sec.ey - 0.04 - yb2) * (x - xa) / slantB); pts.push([x, Math.max(yb2, yt)]); }
     for (let x = xb; x >= xa - 1e-6; x -= 0.02) pts.push([x, S.beltAt(x) + 0.03]);
     const [gx0, gy0] = SX(xa, S.belt), [gx1, gy1] = SX(xb, S.H); both(poly(SX, pts), glassCol(gx0, gy1, gx1, gy0), 0.14, 0, 0.1);
-    sg.globalCompositeOperation = 'destination-out'; sg.fillStyle = 'rgba(0,0,0,0.8)'; poly(SX, pts)(sg, 0.25); sg.globalCompositeOperation = 'source-over';
+    dimSpec(poly(SX, pts), 0.93);
   };
   const xFront = S.xw0 - 0.07;
   if (S.t === 'wagon' || S.suv) { sideWin(S.xar + 0.04, xFront); sideWin(S.xCs, S.xar - 0.04, 0.05); both(rect(SX, S.xar - 0.045, S.belt, S.xar + 0.045, S.H), '#121316', 0.4, 0); }
-  else sideWin(S.xCs, xFront, S.t === 'hatch' ? 0.22 : S.deck ? 0.3 : 0.1);
+  else sideWin(S.xCs, xFront, S.t === 'hatch' ? (S.gs.cps || 0.22) : S.deck ? 0.3 : 0.1);
   if (S.doors > 3) both(rect(SX, S.xB - 0.045, S.belt, S.xB + 0.045, S.H), era === 0 ? darkPaint : '#121316', 0.4, 0);
+  else if (S.xB > S.xCs + 0.2) { // 3 doors: a slim pillar between the long door's window and the fixed rear side window
+    const yb3 = S.beltAt(S.xB) + 0.03; both(poly(SX, [[S.xB - 0.03, yb3], [S.xB + 0.03, yb3], [S.xB + 0.03 - (S.gs.cps || 0.22) * 0.25, S.H], [S.xB - 0.03 - (S.gs.cps || 0.22) * 0.25, S.H]]), era === 0 ? darkPaint : '#121316', 0.4, 0);
+  }
   line(SX, [[S.xCs, S.beltAt(S.xCs) + 0.03], [xFront, S.beltAt(xFront) + 0.03]], seal, 3);
   // windscreen and rear glass seen from above
   const top = [], bot = [];
   for (let x = S.xw1 - 0.02; x <= S.xw0 - 0.01; x += 0.02) { const w2 = section(S, x).wr - 0.065; top.push([x, w2]); bot.push([x, -w2]); }
-  const [wa, wb2] = TP(S.xw1, 0), [wc] = TP(S.xw0, 0); both(poly(TP, top.concat(bot.reverse())), glassCol(wa, wb2, wc, wb2), 0.03, 0);
+  const [wa, wb2] = TP(S.xw1, 0), [wc] = TP(S.xw0, 0); both(poly(TP, top.concat(bot.reverse())), glassCol(wa, wb2, wc, wb2), 0.06, 0, 0.15); dimSpec(poly(TP, top.concat(bot.reverse())), 0.75);
   const rx0 = S.deck ? S.xr + (S.fast ? 0.2 : [1.0, 0.95, 0.9][era]) + 0.04 : S.xr + 0.04, rx1 = S.xr1 + 0.03;
   const rt = [], rb = [];
   for (let x = rx0; x <= rx1; x += 0.02) { const w2 = section(S, x).wr - 0.07; rt.push([x, w2]); rb.push([x, -w2]); }
-  if (rt.length > 1) both(poly(TP, rt.concat(rb.reverse())), '#10141a', 0.03, 0);
-  if (!S.deck) { const wr0 = section(S, S.xr + 0.1).wr - 0.08, y0 = S.beltAt(S.xr) + 0.06; both(poly(RE, [[-wr0 * 0.96, y0], [wr0 * 0.96, y0], [wr0 * 0.88, S.H - 0.08], [-wr0 * 0.88, S.H - 0.08]]), '#10141a', 0.03, 0); }
+  if (rt.length > 1) { both(poly(TP, rt.concat(rb.reverse())), '#10141a', 0.06, 0, 0.15); dimSpec(poly(TP, rt.concat(rb.reverse())), 0.75); }
+  if (!S.deck) { const wr0 = section(S, S.xr + 0.1).wr - 0.08, y0 = S.beltAt(S.xr) + (S.t === 'hatch' && era ? 0.015 : 0.06); both(poly(RE, [[-wr0 * 0.96, y0], [wr0 * 0.96, y0], [wr0 * 0.88, S.H - 0.08], [-wr0 * 0.88, S.H - 0.08]]), '#10141a', 0.03, 0); }
 
   // ---- wear ----
   const allRust = car.faults.some(f => f.id === 'rozsda' && !f.fixed);
@@ -666,7 +736,7 @@ export function buildCar(car, opts = {}) {
   const mirrorMat = S.era === 0 || (S.model.make === 'dacio' && rnd() < 0.5) ? m.trim : plain;
   for (const s of [-1, 1]) {
     const y = S.beltAt(S.xw0) + 0.08, z = s * (S.hw + 0.06);
-    const mm = new THREE.Mesh(mirrorBody, mirrorMat); mm.scale.set(0.075, 0.06, 0.1); mm.position.set(S.xw0 - 0.3, y, z); g.add(mm);
+    const mm = new THREE.Mesh(mirrorBody, mirrorMat); mm.scale.set(S.era ? 0.1 : 0.075, S.era ? 0.07 : 0.06, S.era ? 0.12 : 0.1); mm.position.set(S.xw0 - 0.3, y, z); g.add(mm);
     const glassM = new THREE.Mesh(cached('mglass', () => new THREE.CircleGeometry(1, 16)), m.chrome); glassM.scale.set(0.09, 0.05, 1); glassM.rotation.y = Math.PI / 2; glassM.position.set(S.xw0 - 0.372, y, z); g.add(glassM);
     const arm = new THREE.Mesh(cached('marm', () => new THREE.BoxGeometry(0.08, 0.04, 0.1)), m.trim); arm.position.set(S.xw0 - 0.27, y - 0.03, s * (S.hw - 0.01)); g.add(arm);
   }
