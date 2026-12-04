@@ -798,6 +798,7 @@ function drawAtlas(S, car, size, rnd) {
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const rmap = new THREE.CanvasTexture(rc), smap = new THREE.CanvasTexture(sp);
   const emap = new THREE.CanvasTexture(ec); emap.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [rmap, smap, emap]) t.anisotropy = 8; // sharp at grazing angles too
   return { map, rmap, smap, emap };
 }
 
@@ -885,7 +886,7 @@ export function buildCar(car, opts = {}) {
   const S = carShape(car, year), rnd = rng(car.id + car.model), k = car.comps.karossz / 100;
   const dents = k < 0.78 ? Array.from({ length: Math.round((0.78 - k) * 11) }, () => ({ x: S.xr + 0.4 + rnd() * (S.L - 0.8), y: S.r + 0.1 + rnd() * 0.45, side: rnd() < 0.5 ? -1 : 1, a: 0.012 + rnd() * 0.03 })) : [];
   const g = new THREE.Group();
-  const { map, rmap, smap, emap } = drawAtlas(S, car, opts.hi ? 2048 : opts.far ? 512 : 1024, rnd);
+  const { map, rmap, smap, emap } = drawAtlas(S, car, opts.hi ? 4096 : opts.far ? 512 : 1024, rnd);
   const metallic = ['ezüst', 'szürke', 'kék', 'bordó', 'sötétzöld', 'fekete'].includes(car.color);
   const paint = new THREE.MeshPhysicalMaterial({ map, emissive: '#ffffff', emissiveMap: emap, emissiveIntensity: 0.9, roughnessMap: rmap, metalnessMap: rmap, roughness: 1, metalness: 1, clearcoatMap: rmap, specularIntensityMap: smap, clearcoat: clamp(k * 1.15 - 0.15, 0, 1), clearcoatRoughness: 0.04 + (1 - k) * 0.35, envMapIntensity: 1.1 });
   if (metallic) paint.sheen = 0;
@@ -938,7 +939,7 @@ export function buildCar(car, opts = {}) {
 let studio = null, studioReady = false;
 function initStudio() {
   const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: false });
-  r.setSize(640, 400); r.setPixelRatio(1); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+  r.setSize(640, 400); r.setPixelRatio(2); r.shadowMap.enabled = true; // rendered at twice the size: crisp on phones and high-dpi screens r.shadowMap.type = THREE.PCFSoftShadowMap;
   r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
   const sc = new THREE.Scene();
   const pm = new THREE.PMREMGenerator(r); sc.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -979,7 +980,7 @@ export function pumpPhotos(budgetMs = 10) {
     studio.blob.scale.set(m.userData.dims.L + 0.9, 1, m.userData.dims.W + 0.8);
     studio.sc.add(m);
     studio.r.render(studio.sc, studio.cam);
-    cache.set(key, studio.r.domElement.toDataURL('image/jpeg', 0.88));
+    cache.set(key, studio.r.domElement.toDataURL('image/jpeg', 0.92));
     studio.sc.remove(m); disposeCar(m);
     done.push(key);
   }
