@@ -342,6 +342,8 @@ function drawAtlas(S, car, size, rnd) {
   const c = document.createElement('canvas'); c.width = CW; c.height = CH; const g = c.getContext('2d');
   const rc = document.createElement('canvas'); rc.width = CW / 2; rc.height = CH / 2; const rg = rc.getContext('2d');
   // specular strength (alpha channel): full on paint, low on the side glass so studio lights do not wash it out
+  // emissive map (half resolution): daytime running lights and LED tail graphics glow, so a make's light signature reads
+  const ec = document.createElement('canvas'); ec.width = CW / 2; ec.height = CH / 2; const eg = ec.getContext('2d'); eg.fillStyle = '#000'; eg.fillRect(0, 0, ec.width, ec.height); eg.lineCap = eg.lineJoin = 'round';
   const sp = document.createElement('canvas'); sp.width = CW / 4; sp.height = CH / 4; const sg = sp.getContext('2d'); sg.fillStyle = '#fff'; sg.fillRect(0, 0, sp.width, sp.height);
   const base = hexOf(car.color), metallic = ['ezüst', 'szürke', 'kék', 'bordó', 'sötétzöld', 'fekete'].includes(car.color);
   const cond = car.comps, k = cond.karossz / 100, model = S.model, st = STYLE[model.make] || STYLE.volkner, era = S.era;
@@ -407,8 +409,10 @@ function drawAtlas(S, car, size, rnd) {
   const tlY = S.deck ? S.deck - 0.1 : S.beltAt(xr) - 0.06;
   // modern lamps (2011 on): dark housings, LED light guides, long swept-back shapes
   const modern = era === 2;
-  const ledGlow = (map, pts, col, glow, w) => { line(map, pts, glow, w * 3.2); line(map, pts, col, w); };
-  const darkLamp = (x0, y0, x1, y1) => { const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, '#111318'); gr.addColorStop(0.45, '#3a3f48'); gr.addColorStop(0.7, '#1b1e23'); gr.addColorStop(1, '#5b616b'); return gr; };
+  const eline = (map, pts, col, w) => { eg.strokeStyle = col; eg.lineWidth = w * sc * 0.5; eg.beginPath(); pts.forEach(([a, b], i) => { const [x, y] = map(a, b); i ? eg.lineTo(x / 2, y / 2) : eg.moveTo(x / 2, y / 2); }); eg.stroke(); };
+  // LED light lines: drawn about 2 cm wide with a soft halo, and glowing (emissive), so C-shapes, claws and hammers read from afar
+  const ledGlow = (map, pts, col, glow, w) => { w *= 2.1; g.lineCap = g.lineJoin = 'round'; line(map, pts, glow, w * 2.6); line(map, pts, col, w); eline(map, pts, glow, w * 2.2); eline(map, pts, col, w); g.lineCap = 'butt'; g.lineJoin = 'miter'; };
+  const darkLamp = (x0, y0, x1, y1) => { const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, '#2a2e35'); gr.addColorStop(0.45, '#7c838e'); gr.addColorStop(0.7, '#3a3f47'); gr.addColorStop(1, '#a3aab3'); return gr; };
   const redLamp = (x0, y0, x1, y1) => { const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, '#2a0306'); gr.addColorStop(0.5, '#7a0b12'); gr.addColorStop(1, '#3d0408'); return gr; };
   // the make's own lamp and grille shapes (design.js), where that make has been done
   const D = designOf(model.make, era, S.y0, S.t, S.gs), FL = D && FRONT[D.hl], RL = D && REAR[D.tl];
@@ -421,6 +425,7 @@ function drawAtlas(S, car, size, rnd) {
     return gr;
   };
   const redFill = (sh, map, a, b, c, d) => { if (sh.tone === 'smoke') return redLamp(...map(a, b), ...map(c, d)); const gr = g.createLinearGradient(...map(a, b), ...map(c, d)); gr.addColorStop(0, '#8e0d15'); gr.addColorStop(0.5, '#d0161f'); gr.addColorStop(1, '#9a0f17'); return gr; };
+  const tailOn = fn => { eg.fillStyle = RL && RL.tone === 'smoke' ? '#3a0408' : '#74070e'; fn(eg, 0.5); }; // tail lamps lit (a soft red glow)
   const edgeV = sh => { const um = Math.max(...sh.o.map(p => p[0])), vs = sh.o.filter(p => p[0] > Math.min(0.97, um - 0.12)).map(p => p[1]); return [Math.min(...vs), Math.max(...vs)]; }; // the lamp's outer edge
   if (FL && FL.wrap) { // headlight running back onto the fender
     const [v0, v1] = edgeV(FL), w = FL.wrap;
@@ -429,7 +434,7 @@ function drawAtlas(S, car, size, rnd) {
   } else if (FL) both(poly(SX, [[xf - 0.1, hl + 0.05], [xf + 0.05, hl + 0.06], [xf + 0.05, hl - 0.05], [xf - 0.06, hl - 0.04]]), lensFill(FL, SX, xf - 0.1, hl, xf, hl), 0.08, 0.5);
   if (RL) { // tail lamp running forward onto the rear wing
     const [v0, v1] = edgeV(RL), w = RL.wrap || 0.1;
-    both(poly(SX, [[xr - 0.05, tlY + v1], [xr + w, tlY + v1 - 0.012], [xr + w * 0.7, tlY + v0 + 0.02], [xr - 0.05, tlY + v0]]), redFill(RL, SX, xr, tlY + v1, xr + w, tlY + v0), 0.05, 0, 1);
+    both(poly(SX, [[xr - 0.05, tlY + v1], [xr + w, tlY + v1 - 0.012], [xr + w * 0.7, tlY + v0 + 0.02], [xr - 0.05, tlY + v0]]), redFill(RL, SX, xr, tlY + v1, xr + w, tlY + v0), 0.05, 0, 1); tailOn(poly(SX, [[xr - 0.05, tlY + v1], [xr + w, tlY + v1 - 0.012], [xr + w * 0.7, tlY + v0 + 0.02], [xr - 0.05, tlY + v0]]));
     for (const l of RL.led || []) if (l[l.length - 1][0] > 0.9 || l[0][0] > 0.9) { ledGlow(SX, [[xr - 0.05, tlY + (v1 - 0.025)], [xr + w * 0.85, tlY + (v1 - 0.03)]], '#ff3a44', 'rgba(255,40,50,0.35)', 2.2); break; }
   }
   if (FL || RL) { /* done above */ }
@@ -653,8 +658,8 @@ function drawAtlas(S, car, size, rnd) {
   both(rect(RE, -hw * 0.6, ybR + 0.02, hw * 0.6, ybR + 0.1), plastic, 0.7, 0); // diffuser
   if (RL) for (const sgn of [-1, 1]) {
     const zi = sgn * (hw - RL.w), zo = sgn * (hw + 0.02), Z = u => zi + (zo - zi) * u, at = o => { const q = o.map(([u, v, c]) => [Z(u), tlY + v, c]); return RL.cv ? smooth(q, true) : q; }, pts = at(RL.o);
-    both(poly(RE, pts), redFill(RL, RE, zi, tlY + 0.05, zo, tlY - 0.06), 0.05, 0, 1);
-    for (const o of RL.o2 || []) { const q = at(o); both(poly(RE, q), redFill(RL, RE, zi, tlY + 0.05, zo, tlY - 0.06), 0.05, 0, 1); line(RE, [...q, q[0]], '#3a0a0d', 1.2); }
+    both(poly(RE, pts), redFill(RL, RE, zi, tlY + 0.05, zo, tlY - 0.06), 0.05, 0, 1); tailOn(poly(RE, pts));
+    for (const o of RL.o2 || []) { const q = at(o); both(poly(RE, q), redFill(RL, RE, zi, tlY + 0.05, zo, tlY - 0.06), 0.05, 0, 1); tailOn(poly(RE, q)); line(RE, [...q, q[0]], '#3a0a0d', 1.2); }
     for (const [u0, v0, u1, v1] of RL.amber || []) both(rect(RE, Z(u0), tlY + v0, Z(u1), tlY + v1), '#e58a1f', 0.08, 0, 1);
     for (const [u0, v0, u1, v1] of RL.white || []) both(rect(RE, Z(u0), tlY + v0, Z(u1), tlY + v1), '#e3e6ea', 0.08, 0.2, 1);
     for (const [u, v, r] of RL.rings || []) { both(ell(RE, Z(u), tlY + v, r, r), '#ff3a44', 0.08, 0, 1); both(ell(RE, Z(u), tlY + v, r * 0.68, r * 0.68), RL.tone === 'smoke' ? '#4a060a' : '#a0101a', 0.08, 0, 1); }
@@ -686,7 +691,7 @@ function drawAtlas(S, car, size, rnd) {
   if (RL && RL.bar != null) { // light bar right across the tailgate, joining the lamps
     const zb = hw - RL.w + 0.01, v = RL.bar;
     both(rect(RE, -zb, tlY + v - 0.014, zb, tlY + v + 0.014), RL.tone === 'smoke' ? '#2a0508' : '#6a0a10', 0.05, 0, 1);
-    ledGlow(RE, [[-zb, tlY + v], [zb, tlY + v]], '#ff3542', 'rgba(255,40,55,0.38)', 2);
+    ledGlow(RE, [[-zb, tlY + v], [zb, tlY + v]], '#ff3542', 'rgba(255,40,55,0.45)', 2.4);
   }
   else if (S.deck && era === 2 && !RL) both(rect(RE, -hw + 0.46, tlY + 0.02, hw - 0.46, tlY + 0.035), '#8a0e16', 0.1, 0);
   const plY = S.deck ? yb + 0.32 : S.beltAt(xr) - 0.3;
@@ -694,7 +699,7 @@ function drawAtlas(S, car, size, rnd) {
   line(RE, [[-hw + 0.05, S.deck ? S.deck - 0.2 : tlY - 0.12], [hw - 0.05, S.deck ? S.deck - 0.2 : tlY - 0.12]], gap, 1.6); // tailgate / boot lid
   if (D && D.letters) word(RE, plY + 0.135, 0.05, '#3a3e44'); else if (BADGE[model.make]) badge(RE, plY + 0.13, 1.2); else both(ell(RE, 0, plY + 0.13, 0.05, 0.035), chrome, 0.1, 1);
   g.fillStyle = chrome; g.font = `bold ${0.045 * mpx}px Arial`; g.textAlign = 'center'; { const [x, y] = RE(hw - 0.45, plY + 0.1); g.fillText(model.name, x, y); }
-  if (/hibrid/.test(car.fuel) && model.fuel !== 'hibrid') { g.font = `${0.036 * mpx}px Arial`; const [x, y] = RE(hw - 0.45, plY + 0.04); g.fillText(car.fuel === 'hibrid' ? 'hybrid' : 'plug-in hybrid', x, y); } // the hybrid version's script under the model name
+  if (/hibrid/.test(car.fuel) && model.fuel !== 'hibrid') { g.font = `${0.036 * mpx}px Arial`; const [x, y] = RE(-(hw - 0.45), plY + 0.1); g.fillText(car.fuel === 'hibrid' ? 'hybrid' : 'plug-in hybrid', x, y); } // the hybrid version's script, on the other side from the model name
 
   // ---- top: hood gaps ----
   // hood shut line: straight along both fender tops, then across the nose just above the lamps
@@ -771,7 +776,8 @@ function drawAtlas(S, car, size, rnd) {
   }
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const rmap = new THREE.CanvasTexture(rc), smap = new THREE.CanvasTexture(sp);
-  return { map, rmap, smap };
+  const emap = new THREE.CanvasTexture(ec); emap.colorSpace = THREE.SRGBColorSpace;
+  return { map, rmap, smap, emap };
 }
 
 // ---------- shared parts ----------
@@ -857,9 +863,9 @@ export function buildCar(car, opts = {}) {
   const S = carShape(car, year), rnd = rng(car.id + car.model), k = car.comps.karossz / 100;
   const dents = k < 0.78 ? Array.from({ length: Math.round((0.78 - k) * 11) }, () => ({ x: S.xr + 0.4 + rnd() * (S.L - 0.8), y: S.r + 0.1 + rnd() * 0.45, side: rnd() < 0.5 ? -1 : 1, a: 0.012 + rnd() * 0.03 })) : [];
   const g = new THREE.Group();
-  const { map, rmap, smap } = drawAtlas(S, car, opts.hi ? 2048 : opts.far ? 512 : 1024, rnd);
+  const { map, rmap, smap, emap } = drawAtlas(S, car, opts.hi ? 2048 : opts.far ? 512 : 1024, rnd);
   const metallic = ['ezüst', 'szürke', 'kék', 'bordó', 'sötétzöld', 'fekete'].includes(car.color);
-  const paint = new THREE.MeshPhysicalMaterial({ map, roughnessMap: rmap, metalnessMap: rmap, roughness: 1, metalness: 1, clearcoatMap: rmap, specularIntensityMap: smap, clearcoat: clamp(k * 1.15 - 0.15, 0, 1), clearcoatRoughness: 0.04 + (1 - k) * 0.35, envMapIntensity: 1.1 });
+  const paint = new THREE.MeshPhysicalMaterial({ map, emissive: '#ffffff', emissiveMap: emap, emissiveIntensity: 0.9, roughnessMap: rmap, metalnessMap: rmap, roughness: 1, metalness: 1, clearcoatMap: rmap, specularIntensityMap: smap, clearcoat: clamp(k * 1.15 - 0.15, 0, 1), clearcoatRoughness: 0.04 + (1 - k) * 0.35, envMapIntensity: 1.1 });
   if (metallic) paint.sheen = 0;
   const parts = splitBody(S, bodyGeometry(S, rnd, dents), { pano: S.model.make === 'teslo' });
   [paint, m.glass, m.trim, m.liner].forEach((mt, i) => { if (parts[i].attributes.position.count) g.add(new THREE.Mesh(parts[i], mt)); });
