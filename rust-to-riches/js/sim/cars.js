@@ -144,7 +144,7 @@ export function generateCar(rnd, nowYear, opts = {}) {
     if (f.id === 'hibridakku' && !/hibrid/.test(car.fuel)) continue;
     if (/hibrid/.test(car.fuel) && ['kuplung', 'kettos'].includes(f.id)) continue;
     if ((f.id === 'dpf' || f.id === 'turbo' || f.id === 'injektor') && car.fuel !== 'dízel' && rnd() < 0.6) continue;
-    if (model.ev && ['vezerles', 'olajfogy', 'hengerfej', 'turbo', 'injektor', 'dpf', 'kettos', 'kuplung'].includes(f.id)) continue;
+    if (model.ev && ['olajcsere', 'vezerles', 'olajfogy', 'hengerfej', 'turbo', 'injektor', 'dpf', 'kettos', 'kuplung'].includes(f.id)) continue;
     const p = f.odo ? chance * 0.25 : chance * (f.cost > 1000 ? 0.35 : 0.6);
     if (rnd() < p) addFault(car, f.id, cls, rnd, rnd() > f.hide);
   }

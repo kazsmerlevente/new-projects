@@ -208,6 +208,7 @@ export const COMPONENTS = {
 // hide: chance it is hidden from a buyer who only looks. min age: shows up from this age (years).
 export const FAULTS = [
   { id: 'vezerles',  comp: 'motor',   name: 'Esedékes vezérlés-csere',           cost: 450,  hit: 12, hide: 0.8, age: 5 },
+  { id: 'olajcsere', comp: 'motor',   name: 'Esedékes olajcsere és szűrők',      cost: 130,  hit: 5,  hide: 0.5, age: 1 },
   { id: 'olajfogy',  comp: 'motor',   name: 'Olajfogyasztás, kopott dugattyúgyűrűk', cost: 1600, hit: 30, hide: 0.9, age: 10 },
   { id: 'hengerfej', comp: 'motor',   name: 'Hengerfej-tömítés hiba',           cost: 1300, hit: 40, hide: 0.85, age: 8 },
   { id: 'turbo',     comp: 'motor',   name: 'Turbófeltöltő kopás',              cost: 1100, hit: 28, hide: 0.75, age: 6 },
@@ -251,8 +252,8 @@ export const FAULTS = [
 // Jobs the player can do alone in a garage or a workshop of their own: [hours of own work, experience level needed
 // (0 kezdő, 1 haladó, 2 gyakorlott, 3 mester)]. They pay only for the parts (used ones for the big swaps).
 export const DIY = {
-  fektarcsa: [3, 0], kopottbel: [6, 0], eleje1: [5, 0], hatul1: [4, 0], vezerles: [6, 1],
-  injektor: [3, 1], lengcsill: [4, 1], lengo: [5, 1], fekcso: [4, 1], oldal1: [6, 1], klima: [3, 1],
+  fektarcsa: [3, 0], kopottbel: [6, 0], klima: [3, 0], olajcsere: [1, 0],
+  injektor: [3, 1], lengcsill: [4, 1], fekcso: [4, 1], oldal1: [6, 1], lengo: [5, 1], vezerles: [6, 1], eleje1: [5, 1], hatul1: [4, 1],
   kuplung: [8, 2], futoser: [7, 2], turbo: [6, 2], kettos: [9, 2], valtohiba: [10, 2], eleje2: [12, 2], hatul2: [10, 2],
   hengerfej: [12, 3], motorhiba: [16, 3], legzsak: [5, 3],
 };

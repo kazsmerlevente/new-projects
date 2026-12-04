@@ -482,9 +482,9 @@ export function detail(carId) {
 // Experience is hours of own work. It makes the player faster, lets them take on harder jobs and botch fewer of them.
 export const DIY_LEVELS = [
   { name: 'Kezdő', xp: 0, speed: 1.3 },
-  { name: 'Haladó', xp: 25, speed: 1.1 },
-  { name: 'Gyakorlott', xp: 80, speed: 0.95 },
-  { name: 'Mester', xp: 200, speed: 0.8 },
+  { name: 'Haladó', xp: 50, speed: 1.1 },
+  { name: 'Gyakorlott', xp: 200, speed: 0.95 },
+  { name: 'Mester', xp: 500, speed: 0.8 },
 ];
 const BOTCH = [0.15, 0.2, 0.26, 0.32];          // the chance to botch a job of that difficulty at just the level it needs
 const BOTCH_SKILL = [1, 0.45, 0.2, 0.08];       // ... and with one, two, three levels to spare
