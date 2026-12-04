@@ -1,7 +1,7 @@
 // Game state, time and every player action. No DOM in here.
 import { MODEL, MAKES, FIRST_NAMES, LAST_NAMES, FAULT, COMPONENTS } from '../data/catalog.js';
 import { makeRng, pick, wpick, generateCar, value, overall, sellerClaim, addFault, newId, setNextId, getNextId, carName, hiddenFaults, faultName, modelOf } from './cars.js';
-import { DISTRICTS, DISTRICT, spotIn, route, tripMinutes, tripCost, MODES, streetAt } from './world.js';
+import { DISTRICTS, DISTRICT, spotIn, route, tripMinutes, tripCost, MODES, streetAt, places, spotInTown, roadNameAt, modeName } from './world.js';
 
 export const SAVE_KEY = 'r2r-save';
 export const BASE_RATE = 10;          // game minutes per real minute at "1×"
@@ -19,6 +19,10 @@ export const PROPERTIES = {
   'garazs-xiv': { name: 'Garázssor (4 autó)', d: 'XIV.', x: 48.1, z: -20.4, street: 'Benkő utca', slots: 4, rent: 520, buy: 82000, kind: 'garázs' },
   'telep-iv': { name: 'Telephely irodával (8 autó)', d: 'IV.', x: 21.1, z: -69.0, street: 'Temesvári utca', slots: 8, rent: 2900, buy: 420000, kind: 'telephely', dealerReady: true, office: 3 },
   'telep-xvii': { name: 'Telephely nagy irodával (12 autó)', d: 'XVII.', x: 142.9, z: 19.1, street: 'Újlak köz', slots: 12, rent: 3600, buy: 520000, kind: 'telephely', dealerReady: true, office: 5 },
+  'muhely-xv': { name: 'Szervizműhely (2 állás)', d: 'XV.', x: 71.8, z: -66.9, street: 'Városkapu utca', slots: 4, rent: 1600, buy: 240000, kind: 'műhely', bays: 2, note: 'Üres autószerelő műhely. Felszerelés, engedély és szerelők kellenek bele.' },
+  'muhely-xxi': { name: 'Szervizcsarnok (4 állás)', d: 'XXI.', x: 14.2, z: 75.7, street: 'Ív utca', slots: 8, rent: 3100, buy: 450000, kind: 'műhely', bays: 4, note: 'Nagy csarnok, fényezőkabinnak is van hely.' },
+  'szalon-xiii': { name: 'Autószalon telephellyel (Váci út)', d: 'XIII.', x: 11.6, z: -50.8, street: 'Váci út', slots: 30, rent: 9500, buy: 1650000, kind: 'szalon', dealerReady: true, office: 6, showroom: true, bays: 2, note: 'Bemutatóterem, iroda és kétállásos szerviz. Márkakereskedésre alkalmas.' },
+  'szalon-xi': { name: 'Nagy autószalon szervizzel (Budaörsi út)', d: 'XI.', x: -47.1, z: 39.2, street: 'Budaörsi út', slots: 45, rent: 14500, buy: 2500000, kind: 'szalon', dealerReady: true, office: 8, showroom: true, bays: 4, note: 'Nagy bemutatóterem és négyállásos szerviz a kereskedések utcájában.' },
 };
 export const SHOP = { name: 'Kovács és Fia Autójavító', d: 'XIV.', x: 37.4, z: -14.0, street: 'Szugló utca' };
 
@@ -35,7 +39,7 @@ const listeners = new Set();
 export const on = fn => listeners.add(fn);
 export const emit = (type, data) => listeners.forEach(fn => fn(type, data));
 // Other modules (business, staff, bank) plug in here.
-export const hooks = { hourly: [], daily: [], monthly: [], monthlyDone: [], load: [], newGame: [], offerMod: [], offerMade: [] };
+export const hooks = { hourly: [], daily: [], monthly: [], monthlyDone: [], load: [], newGame: [], offerMod: [], offerMade: [], sold: [] };
 
 export let S = null;          // the live state
 let rnd = Math.random;
@@ -115,7 +119,7 @@ export function load() {
 // Saves from before the real map: move every position onto real Budapest.
 function migrateGeo() {
   const posOf = d => d.kind === 'prop' ? PROPERTIES[d.id] : d.kind === 'shop' ? SHOP : d.kind === 'listing' && listing(d.id) ? listing(d.id) : PROPERTIES[S.props[0].id];
-  for (const l of S.listings) { const sp = spotIn(DISTRICT[l.district] || DISTRICTS[4], rnd); l.x = sp.x; l.z = sp.z; l.street = streetAt(sp.x, sp.z); }
+  for (const l of S.listings) { if (l.town) continue; const sp = spotIn(DISTRICT[l.district] || DISTRICTS[4], rnd); l.x = sp.x; l.z = sp.z; l.street = streetAt(sp.x, sp.z); }
   const t = S.player.task;
   if (t && t.type === 'trip') { const p = posOf(t.dest); t.pts = [{ x: p.x, z: p.z }, { x: p.x, z: p.z }]; S.player.at = { kind: 'travel', x: p.x, z: p.z }; }
   else if (S.player.at.kind === 'listing') { const p = posOf(S.player.at); S.player.at.x = p.x; S.player.at.z = p.z; }
@@ -148,7 +152,7 @@ export function playerPos() {
 }
 export function placeName(at) {
   if (at.kind === 'prop') return `${PROPERTIES[at.id].name}, ${PROPERTIES[at.id].d} kerület`;
-  if (at.kind === 'listing') { const l = listing(at.id); return l ? `${l.seller.name}, ${l.street ? l.street + ', ' : ''}${l.district} kerület` : 'Eladó címe'; }
+  if (at.kind === 'listing') { const l = listing(at.id); return l ? `${l.seller.name}, ${l.street ? l.street + ', ' : ''}${l.town || l.district + ' kerület'}` : 'Eladó címe'; }
   return 'Úton';
 }
 // Is the personal car where the player is?
@@ -161,6 +165,10 @@ export function carHere() {
 export function sellerOpen(t) { const h = hourOf(t); return h >= 8 && h < 20; }
 
 // ---------- Market ----------
+export const COUNTRY_SHARE = 0.26;
+// Where a listing is, for people: "VIII. Józsefváros" or "Kecskemét".
+export const whereOf = l => l.town ? l.town : `${l.district} ${DISTRICT[l.district] ? DISTRICT[l.district].name : ''}`;
+export const whereShort = l => l.town ? l.town : `${l.district} ker.`;
 function spawnListing(initial = false) {
   const y = nowYear();
   const c = generateCar(rnd, y);
@@ -175,14 +183,21 @@ function spawnListing(initial = false) {
   let ask = value(shown, y) * (dealer ? 1.08 + rnd() * 0.12 : 0.93 + rnd() * 0.2) * (urgent ? 0.8 : 1);
   ask = Math.max(400, Math.round(ask / 50) * 50);
   const truth = value(c, y, { includeHidden: true });
-  const floor = Math.max(Math.round(ask * (urgent ? 0.82 : 0.86 + rnd() * 0.1) / 10) * 10, Math.round(Math.min(ask, truth * 0.8) / 10) * 10);
-  const d = wpick(rnd, DISTRICTS);
-  const spot = spotIn(d, rnd);
+  let floor = Math.max(Math.round(ask * (urgent ? 0.82 : 0.86 + rnd() * 0.1) / 10) * 10, Math.round(Math.min(ask, truth * 0.8) / 10) * 10);
+  // About a quarter of the ads are from the rest of the country: bigger towns and nearer places more often.
+  const towns = places();
+  let d = null, town = null, spot;
+  if (towns.length && rnd() < COUNTRY_SHARE) {
+    town = wpick(rnd, towns, p => Math.pow(p.pop, 0.85) / Math.pow(1 + Math.hypot(p.x, p.z) / 600, 1.6));
+    spot = spotInTown(town, rnd);
+    ask = Math.max(400, Math.round(ask * (0.93 + rnd() * 0.04) / 50) * 50); // a little cheaper than in Budapest
+  } else { d = wpick(rnd, DISTRICTS); spot = spotIn(d, rnd); }
+  if (town) floor = Math.min(floor, Math.round(ask * 0.95 / 10) * 10);
   const posted = initial ? S.t - Math.floor(rnd() * 5) * DAY : S.t;
   const l = {
     id: newId('l'), car: c, ask, floor, urgent, posted, expires: posted + (3 + Math.floor(rnd() * 12)) * DAY,
     seller: { name: dealer ? `${pick(rnd, LAST_NAMES)} Autó Kft.` : `${pick(rnd, LAST_NAMES)} ${pick(rnd, FIRST_NAMES)}`, dealer, honesty },
-    claim, district: d.n, x: spot.x, z: spot.z, street: streetAt(spot.x, spot.z), visited: false, looked: false, inspected: false, tries: 0, agreed: null, reservedUntil: 0,
+    claim, district: d ? d.n : '', town: town ? town.name : null, townPop: town ? town.pop : 0, x: spot.x, z: spot.z, street: town ? roadNameAt(spot.x, spot.z) : streetAt(spot.x, spot.z), visited: false, looked: false, inspected: false, tries: 0, agreed: null, reservedUntil: 0,
   };
   S.listings.push(l);
   return l;
@@ -206,7 +221,7 @@ export function travelOptions(dest) {
   for (const m of Object.keys(MODES)) {
     if (m === 'car' && !carHere()) continue;
     if (m !== 'car' && withMe) continue;
-    opts[m] = { mode: m, name: MODES[m].name, min: tripMinutes(r.km, m), cost: tripCost(r.km, m), km: r.km };
+    opts[m] = { mode: m, name: modeName(m, r.km), min: tripMinutes(r.km, m), cost: tripCost(r.km, m), km: r.km };
   }
   return { route: r, opts };
 }
@@ -215,7 +230,7 @@ function startTrip(dest, mode, purpose, extra = {}) {
   const from = playerPos();
   const r = route(from, dest);
   const min = tripMinutes(r.km, mode), cost = tripCost(r.km, mode);
-  if (cost > 0) pay(cost, mode === 'car' ? `Üzemanyag (${r.km.toFixed(1)} km)` : `${MODES[mode].name} (${r.km.toFixed(1)} km)`);
+  if (cost > 0) pay(cost, mode === 'car' ? `Üzemanyag (${r.km.toFixed(1)} km)` : `${modeName(mode, r.km)} (${r.km.toFixed(1)} km)`);
   const driving = mode === 'car' ? personalCar() : extra.driveCarId ? car(extra.driveCarId) : null;
   if (driving) { driving.place = { kind: 'player' }; driving.km += Math.round(r.km); if (driving.realKm) driving.realKm += Math.round(r.km); }
   S.player.task = { type: 'trip', mode, pts: r.pts, start: S.t, end: S.t + min * MIN, dest: purpose, drivingId: driving ? driving.id : null, bridge: r.bridge };
@@ -231,7 +246,7 @@ export function goToListing(id, mode) {
   if (!sellerOpen(arrive)) return { err: 'Az eladó 8:00 és 20:00 között fogad. Erre az időre nem érnél oda.' };
   l.reservedUntil = arrive + 3 * HOUR;
   const m = startTrip(l, mode, { kind: 'listing', id });
-  log(`Felhívtad ${l.seller.name} eladót, megbeszéltétek a megtekintést. Indulás: ${MODES[mode].name.toLowerCase()}, kb. ${m} perc.`);
+  log(`Felhívtad ${l.seller.name} eladót, megbeszéltétek a megtekintést. Indulás: ${opts[mode].name.toLowerCase()}, kb. ${m >= 90 ? Math.floor(m / 60) + ' óra ' + (m % 60) + ' perc' : m + ' perc'}.`);
   return { ok: true };
 }
 
@@ -526,6 +541,7 @@ export function sellToTrader(carId) {
 
 export function sellCar(c, price, how) {
   earn(price, `${how}: ${carName(c)} (${c.year})`);
+  hooks.sold.forEach(f => f(c, price));
   const profit = price - (c.paid || 0) - (c.spent || 0);
   S.stats.sold++; S.stats.profit += profit;
   S.sales = S.sales.filter(s => s.carId !== c.id);
@@ -541,7 +557,7 @@ export function rentProp(id) {
   const p = PROPERTIES[id], dep = p.rent * 2;
   if (S.money < dep + p.rent) return { err: `Kaució és első havi díj: ${eur(dep + p.rent)}. Nincs rá elég pénzed.` };
   pay(dep, `Kaució: ${p.name}`); pay(p.rent, `Első havi bérleti díj: ${p.name}`);
-  S.props.push({ id, own: 'bérelt', since: S.t, deposit: dep });
+  S.props.push({ id, own: 'bérelt', since: S.t, deposit: dep, office: p.office || 0, dealer: null, equip: {} });
   log(`Kibérelted: ${p.name} (${p.d} ker.).`, 'good');
   emit('props'); return { ok: true };
 }
@@ -552,7 +568,7 @@ export function buyProp(id) {
   pay(total, `Ingatlanvásárlás: ${p.name} (illetékkel)`);
   const ex = prop(id);
   if (ex) { if (ex.deposit) earn(ex.deposit, `Kaució visszajár: ${p.name}`); ex.own = 'saját'; ex.deposit = 0; }
-  else S.props.push({ id, own: 'saját', since: S.t });
+  else S.props.push({ id, own: 'saját', since: S.t, office: p.office || 0, dealer: null, equip: {} });
   log(`Megvásároltad: ${p.name}. Nincs több bérleti díj!`, 'good');
   emit('props'); return { ok: true };
 }

@@ -21,6 +21,8 @@ Netlify: Base directory és Publish directory = `rust-to-riches`, Build command 
   - `game.js`: állapot, idő, mentés, minden játékos-művelet (utazás, vásárlás, alku, szerviz, eladás, ingatlanok, havi költségek)
   - `cars.js`: autók generálása, állapot, rejtett hibák, értékbecslés és értékvesztés
   - `world.js`: a valós Budapest kerületei, útvonaltervezés a valódi úthálózaton (A*), hidak, utcanevek, utazási idő
+  - `service.js`: saját szerviz: felszerelés (emelők, diagnosztika, gumizó, fényezőkabin), szerelők felvétele szakma szerint, javítás órára, külső megrendelések bevétele
+  - `franchise.js`: márkakereskedés: szerződés az importőrrel, belépési és havi partnerdíj, kedvezményes új autók, jutalék az eladások után, éves célszám
   - `biz.js`: vállalkozás: iroda, kereskedési engedély, e-mail, toborzás, alkalmazottak munkája, bank és hitelek (a `game.js` hookjain keresztül kapcsolódik)
 - `js/data/catalog.js`: kitalált márkák és modellek (valós autókra emlékeztetnek, de nem másolatok), hibák listája
 - `js/view/view.js`: a nézet: utazás közben a 2D térkép, megérkezéskor a helyszín 3D-ben (napszak, éjszakai világítás)
@@ -28,7 +30,7 @@ Netlify: Base directory és Publish directory = `rust-to-riches`, Build command 
 - `js/view/local3d.js`: a helyszínek valós léptékben, PBR-anyagokkal, emberek nélkül: bérház az utcán (lakás az emeleten, lent az autóink mások autói között), garázssor, telephely irodakonténerrel vagy irodaépülettel, magánszemély eladó (kertes ház vagy belvárosi bérház), kereskedő eladó (bemutatóterem, eladó autók sorai), szerviz
 - `js/view/cars3d.js`: az autók modellje: minden típus a megfelelő valós autó méreteiből (hossz, szélesség, magasság, tengelytáv, kerékméret) épül sima, kihúzott karosszériaként; márkajellegű hűtőrács és lámpák, évjárat szerinti formavilág, részletes felnik, féktárcsa, rendszám; állapot szerint rozsda, horpadás, fakult fény, karcok, kopott gumi. Itt van a „fotóstúdió” is, amely az autók képét rendereli a panelhez
 - `js/view/assets.js`: a Poly Haven-anyagok (textúrák, modellek, HDRI égbolt) betöltése
-- `assets/map/`: a térképadatok (`tools/map/build_map.py` készíti egy OSM-kivonatból)
+- `assets/map/`: a térképadatok (`tools/map/build_map.py` készíti egy OSM-kivonatból); `assets/map/hu/`: egész Magyarország (`tools/map/build_country.py`)
 - `assets/ph/`: textúrák, kellékek és égbolt a Poly Havenről (CC0)
 - `vendor/three/`: Three.js 0.170 (MIT licenc)
 - `assets/brand/`: logók
@@ -70,3 +72,11 @@ Térképadatok: © OpenStreetMap-közreműködők, ODbL licenc (openstreetmap.or
 - Az autók a valós megfelelőjük méreteivel készülnek, márkajellegű orral, évjárat szerinti formával és részletes kerekekkel.
 
 Térképadatok újragenerálása: `python3 tools/map/build_map.py Budapest.osm.pbf assets/map` (kell hozzá: `pip install osmium shapely`).
+
+### v0.6: saját szerviz, márkakereskedés, egész Magyarország
+- Saját szerviz a műhelyekben és szalonokban: felszerelés vásárlása (alap emelőállás 7 500 €/állás, diagnosztika 4 800 € + 60 €/hó, gumizó 3 600 €, fényezőkabin 34 000 €), szervizengedély (1 200 € + 90 €/hó), szerelők felvétele hirdetéssel (segéd 1 000, autószerelő 1 450, villamossági 1 750, lakatos 1 500, fényező 1 600, műhelyvezető 2 300 € bruttó/hó + 13% járulék). Javításkor választható a külső szerviz vagy a saját; a saját csak alkatrészt és munkaidőt kér. A szabad szerelők külső megrendeléseken keresnek.
+- Új ingatlanok: két műhely (XV., XXI.) és két autószalon (XIII. Váci út, XI. Budaörsi út), saját 3D-s jelenettel (üvegfalas bemutatóterem, szervizcsarnok).
+- Márkakereskedés a PC „Márkák” alkalmazásában: az importőrnek pályázni kell (saját tőke, szalon, eladók és szerelők száma), 3–5 hét elbírálás, utána belépési díj, berendezés és havi partnerdíj. Cserébe az új autókat listaár alatt rendelheted (8,5–11%), de minden eladás után jutalék jár az importőrnek (2–3%), és az éves célszám 60%-a alatt felbontják a szerződést.
+- Egész Magyarország térképe: országhatár, megyék, minden település, folyók, tavak, erdők, vasút és az országos úthálózat; ráközelítve a városok utcái és épületei is. Az eladók egy része vidéken hirdet (a vidéki autó kicsit olcsóbb), az utazás az országos úthálózaton számol autóval, vonattal/busszal vagy taxival.
+
+Országos adatok újragenerálása: `python3 tools/map/build_country.py hungary.osm.pbf assets/map/hu` (az OSM-kivonat forrása: BBBike / Geofabrik, © OpenStreetMap-közreműködők, ODbL).

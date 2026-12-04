@@ -198,3 +198,5 @@ input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-o
 .mailbody p{margin:0 0 8px}
 @media (max-width:700px){.pcwrap{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.pcapps{display:flex;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto}.pcapps button{flex:none}}
 .lf{display:grid;gap:4px;font-size:12px;color:var(--mut)}
+.specs1{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:6px 0;border-top:1px solid rgba(255,255,255,.06);font-size:13px}
+.specs1 .hint{flex-basis:100%;margin:0}

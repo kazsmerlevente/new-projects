@@ -3,15 +3,24 @@ import * as G from './sim/game.js';
 import { PROPERTIES, SHOP, DIFFICULTIES, SPEEDS, BASE_RATE, LIVING_COST, CAR_FEE, AD_FEE, eur, fmtDate } from './sim/game.js';
 import { MODEL, MAKES, COMPONENTS, FAULT } from './data/catalog.js';
 import { carName, overall, condLabel, value, knownFaults, faultName, modelOf } from './sim/cars.js';
-import { DISTRICT, MODES, setRoadNet } from './sim/world.js';
+import { DISTRICT, MODES, setRoadNet, setCountryNet } from './sim/world.js';
 
 // Map data (OpenStreetMap): the sim routes on the road network, the view draws the city from it.
 const mapBase = new URL('../assets/map/', import.meta.url).href;
 const GEO = Promise.all(['base.json', 'roads.json', 'bld/index.json'].map(f => fetch(mapBase + f).then(r => { if (!r.ok) throw new Error(f); return r.json(); })))
-  .then(([base, roads, bld]) => { setRoadNet(roads, base.districts); return { base, roads, bld }; })
+  .then(async ([base, roads, bld]) => {
+    setRoadNet(roads, base.districts);
+    // Whole of Hungary: border, towns, the national road network.
+    const hu = await Promise.all(['hu/hu.json', 'hu/roads.json', 'hu/index.json'].map(f => fetch(mapBase + f).then(r => { if (!r.ok) throw new Error(f); return r.json(); })))
+      .then(([h, r, i]) => { setCountryNet(r, h.places); return { hu: h, roads: r, index: i }; })
+      .catch(e => { console.error('Országtérkép nem tölthető be', e); return null; });
+    return { base, roads, bld, hu };
+  })
   .catch(e => { console.error('Térképadat nem tölthető be', e); return null; });
 const withGeo = fn => async () => { const b = document.activeElement; if (b && b.tagName === 'BUTTON') b.disabled = true; await GEO; if (b && b.tagName === 'BUTTON') b.disabled = false; fn(); };
 import * as B from './sim/biz.js';
+import * as SV from './sim/service.js';
+import * as FR from './sim/franchise.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -92,17 +101,19 @@ function placeSpec() {
   if (at.kind === 'prop') {
     const d = PROPERTIES[at.id], p = G.prop(at.id) || {};
     const cars = S.cars.filter(c => c.place.kind === 'prop' && c.place.id === at.id);
-    const kind = d.kind === 'utca' ? 'home' : d.kind === 'garázs' ? 'garage' : 'lot';
-    const spec = { kind, place: at.id, street: d.street, seed: at.id.length * 31 + d.slots, slots: d.slots, office: p.office || 0, builtOffice: !!d.office, dealer: p.dealer || '', company: S.company, cars, nowYear: y };
-    return [spec, `${kind}|${at.id}|${spec.office}|${spec.dealer}|${ck(cars)}`];
+    const kind = d.kind === 'utca' ? 'home' : d.kind === 'garázs' ? 'garage' : d.kind === 'műhely' ? 'workshop' : d.kind === 'szalon' ? 'showroom' : 'lot';
+    const fr = FR.contractAt(at.id), brand = fr && fr.state === 'open' ? MAKES[fr.make].name : '';
+    if (kind === 'workshop' || kind === 'showroom') cars.unshift(...S.cars.filter(c => c.place.kind === 'shop' && c.place.ws === at.id));
+    const spec = { kind, place: at.id, bays: d.bays || 0, brand, brandKey: fr && fr.state === 'open' ? fr.make : '', repairN: cars.filter(c => c.place.kind === 'shop').length, equip: Object.keys(p.equip || {}).join(), street: d.street, seed: at.id.length * 31 + d.slots, slots: d.slots, office: p.office || 0, builtOffice: !!d.office, dealer: p.dealer || '', company: S.company, cars, nowYear: y };
+    return [spec, `${kind}|${at.id}|${spec.office}|${spec.dealer}|${brand}|${spec.equip}|${ck(cars)}`];
   }
   if (at.kind === 'listing') {
     const l = at.id && G.listing(at.id), own = S.cars.find(c => c.place.kind === 'player');
     const seed = Math.abs(Math.round((at.x || 0) * 7 + (at.z || 0) * 13));
-    return [{ kind: 'seller', place: 'l' + at.id, car: l ? l.car : null, listingId: at.id, ownCar: own, seed, nowYear: y, street: l && l.street, dealerName: l && l.seller.dealer ? l.seller.name : null, urban: !!(l && ['V.', 'VI.', 'VII.', 'VIII.', 'IX.', 'XIII.', 'I.'].includes(l.district)) }, `seller|${at.id}|${l ? ck([l.car]) : ''}|${own ? ck([own]) : ''}`];
+    return [{ kind: 'seller', place: 'l' + at.id, car: l ? l.car : null, listingId: at.id, ownCar: own, seed, nowYear: y, street: l && l.street, dealerName: l && l.seller.dealer ? l.seller.name : null, urban: !!(l && (['V.', 'VI.', 'VII.', 'VIII.', 'IX.', 'XIII.', 'I.'].includes(l.district) || (l.town && l.townPop > 60000 && (l.x * 7 + l.z) % 3 < 1.6))) }, `seller|${at.id}|${l ? ck([l.car]) : ''}|${own ? ck([own]) : ''}`];
   }
   if (at.kind === 'shop') {
-    const cars = S.cars.filter(c => c.place.kind === 'shop' || c.place.kind === 'player');
+    const cars = S.cars.filter(c => (c.place.kind === 'shop' && !c.place.ws) || c.place.kind === 'player');
     return [{ kind: 'shop', place: 'shop', cars, nowYear: y }, `shop|${ck(cars)}`];
   }
   return null;
@@ -116,11 +127,24 @@ function setView(m) {
   $('whereBtn').textContent = m === 'map' ? 'Hol vagyok?' : 'Alapnézet';
   document.body.classList.toggle('local', M.getMode() === 'local');
 }
+// Long trips: show the whole route; short ones: zoom to the player.
+function focusTrip() {
+  const t = G.S.player.task, p = G.playerPos();
+  if (!t || !t.pts || t.pts.length < 2) { M.focus(p.x, p.z, 45); return; }
+  let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+  for (const q of t.pts) { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z); }
+  // the side panel covers the right of the map on wide screens
+  const el = $('map'), pr = $('panel').getBoundingClientRect(), side = pr.left > innerWidth * 0.4 ? innerWidth - pr.left : 0;
+  const w = Math.max(300, el.clientWidth - side - 120), h = Math.max(240, el.clientHeight - 160);
+  const mpp = Math.max((x1 - x0) * 100 / w, (z1 - z0) * 100 / h);
+  if (mpp < 3.2) { M.focus(p.x, p.z, 45); return; }
+  M.focus((x0 + x1) / 2 + side / 2 * mpp / 100, (z0 + z1) / 2, mpp * 14);
+}
 function syncPlace() {
   const S = G.S, trip = !!(S.player.task && S.player.task.type === 'trip');
   const ps = placeSpec(); if (ps) M.setLocal(ps[0], ps[1]);
   if (trip !== ui.wasTrip) {
-    if (trip) { setView('map'); const p = G.playerPos(); M.focus(p.x, p.z, 45); }
+    if (trip) { setView('map'); focusTrip(); }
     else setView('local');
     ui.wasTrip = trip;
   }
@@ -236,14 +260,14 @@ const specs = c => `<div class="specs"><div><span>Évjárat</span>${c.year}</div
 function viewMarket() {
   const S = G.S, f = ui.f, y = G.nowYear(), p = G.playerPos();
   let ls = S.listings.slice();
-  if (f.q) { const q = f.q.toLowerCase(); ls = ls.filter(l => carName(l.car).toLowerCase().includes(q) || l.district.toLowerCase() === q || DISTRICT[l.district].name.toLowerCase().includes(q)); }
+  if (f.q) { const q = f.q.toLowerCase(); ls = ls.filter(l => carName(l.car).toLowerCase().includes(q) || G.whereOf(l).toLowerCase().includes(q)); }
   if (f.max) ls = ls.filter(l => l.ask <= +f.max);
   const dist = l => Math.hypot(l.x - p.x, l.z - p.z);
   ls.sort({ new: (a, b) => b.posted - a.posted, cheap: (a, b) => a.ask - b.ask, year: (a, b) => b.car.year - a.car.year, near: (a, b) => dist(a) - dist(b) }[f.sort]);
-  return `<h2>Használtautó-piac</h2><p class="muted">${S.listings.length} hirdetés Budapesten. Az autót csak a helyszínen, személyesen veheted meg.</p>
+  return `<h2>Használtautó-piac</h2><p class="muted">${S.listings.length} hirdetés Budapesten és vidéken. Az autót csak a helyszínen, személyesen veheted meg.</p>
   <div class="filters"><input type="text" id="fq" placeholder="Keresés: márka, típus, kerület" value="${esc(f.q)}" aria-label="Keresés"><input type="number" id="fmax" placeholder="Max. ár (€)" value="${esc(f.max)}" inputmode="numeric" aria-label="Maximális ár">
   <select id="fsort" aria-label="Rendezés" style="grid-column:1/-1">${[['new', 'Legújabb hirdetés elöl'], ['cheap', 'Legolcsóbb elöl'], ['year', 'Legfiatalabb elöl'], ['near', 'Legközelebb hozzám']].map(([k, n]) => `<option value="${k}" ${f.sort === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-  <div class="list">${ls.map(l => `<button class="item ph" data-open-listing="${l.id}">${pimg(l.car)}<span class="t">${esc(carName(l.car))}</span><span class="p">${eur(l.ask)}</span><span class="s">${l.urgent ? '<span class="tag u">Sürgős</span>' : ''}${l.seller.dealer ? '<span class="tag d">Kereskedő</span>' : ''}${l.visited ? '<span class="tag g">Megnézted</span>' : ''}${l.car.year} · ${km(l.car.km)} · ${l.car.fuel} · ${l.district} ${esc(DISTRICT[l.district].name)} · hirdetés szerint ${l.claim.label}</span></button>`).join('') || '<p class="muted">Nincs a szűrésnek megfelelő hirdetés.</p>'}</div>`;
+  <div class="list">${ls.map(l => `<button class="item ph" data-open-listing="${l.id}">${pimg(l.car)}<span class="t">${esc(carName(l.car))}</span><span class="p">${eur(l.ask)}</span><span class="s">${l.urgent ? '<span class="tag u">Sürgős</span>' : ''}${l.seller.dealer ? '<span class="tag d">Kereskedő</span>' : ''}${l.visited ? '<span class="tag g">Megnézted</span>' : ''}${l.car.year} · ${km(l.car.km)} · ${l.car.fuel} · ${esc(G.whereOf(l))} · hirdetés szerint ${l.claim.label}</span></button>`).join('') || '<p class="muted">Nincs a szűrésnek megfelelő hirdetés.</p>'}</div>`;
 }
 
 function travelBox(dest, kind, id) {
@@ -274,7 +298,7 @@ function viewListing(id) {
   ${pimg(c, 'photo')}
   <h2>${esc(carName(c))}</h2>
   <div class="price">${eur(l.ask)}</div>
-  <p class="muted">${l.urgent ? '<span class="tag u">Sürgős</span>' : ''}${esc(l.seller.name)}${l.seller.dealer ? ' (kereskedő)' : ' (magánszemély)'} · ${l.district} ${esc(DISTRICT[l.district].name)} · lejár: ${fmtDate(l.expires)}</p>
+  <p class="muted">${l.urgent ? '<span class="tag u">Sürgős</span>' : ''}${esc(l.seller.name)}${l.seller.dealer ? ' (kereskedő)' : ' (magánszemély)'} · ${esc(G.whereOf(l))} · lejár: ${fmtDate(l.expires)}</p>
   ${specs(c)}
   <div class="quote">„${esc(l.claim.text)}”<br><small>A hirdetés szerint az állapota: ${l.claim.label}.</small></div>
   <h3>Állapot</h3>${bars(v.comps)}
@@ -286,6 +310,7 @@ function viewListing(id) {
 function carStatus(c) {
   const S = G.S, pl = c.place;
   if (pl.kind === 'prop') return `${PROPERTIES[pl.id].name}`;
+  if (pl.kind === 'shop' && pl.ws) return `Saját műhelyben (${PROPERTIES[pl.ws].name}), ${Math.round(SV.jobProgress(c) * 100)}% kész`;
   if (pl.kind === 'shop') return `Szervizben, kész: ${fmtDate(pl.until)}`;
   if (pl.kind === 'transit') return `Tréleren, érkezik: ${fmtDate(pl.until)}`;
   if (pl.kind === 'player') return S.player.task ? 'Úton veled' : 'Veled van';
@@ -355,7 +380,7 @@ function viewProp(id) {
   if (!p) act += `<div class="box"><b>Bérlés: ${eur(d.rent)}/hó</b><span class="hint">Kaució: ${eur(d.rent * 2)} (visszajár) + első havi díj.</span><button class="btn sm" data-a="rent">Kibérelem</button></div>`;
   if (d.buy && (!p || p.own === 'bérelt')) act += `<div class="box"><b>Vásárlás: ${eur(d.buy)}</b><span class="hint">Illetékkel és ügyvédi díjjal: ${eur(Math.round(d.buy * 1.04))}. Utána nincs bérleti díj.</span><button class="btn sm" data-a="buyprop">Megveszem</button></div>`;
   if (p && p.own === 'bérelt' && S.props.length > 1) act += `<button class="btn sm danger" data-a="endlease">Bérlet felmondása</button>`;
-  if (p && d.kind === 'telephely') {
+  if (p && (d.kind === 'telephely' || d.kind === 'szalon')) {
     act += p.office ? `<div class="box"><b>Iroda: ${p.office} munkahely</b><span class="hint">Itt dolgozik: ${B.staffAt(id).map(e => esc(e.name)).join(', ') || 'még senki'}.</span>${B.staffAt(id).length < p.office ? '<button class="btn sm" data-a="hireOpen">Alkalmazott felvétele…</button>' : ''}</div>`
       : p.officeUntil ? `<div class="box"><b>Az iroda épül</b><span class="hint">Átadás: ${fmtDate(p.officeUntil)}.</span></div>`
         : `<div class="box"><b>Iroda kialakítása</b><span class="hint">Irodakonténer ${B.OFFICE_BUILD.seats} munkahellyel, ${B.OFFICE_BUILD.days} nap alatt. Iroda nélkül nem vehetsz fel alkalmazottat, és kereskedési engedélyt sem kapsz.</span><button class="btn sm" data-a="office">Megrendelem (${eur(B.OFFICE_BUILD.cost)})</button></div>`;
@@ -363,10 +388,36 @@ function viewProp(id) {
   if (p && d.dealerReady) act += p.dealer === 'open' ? `<div class="box"><b>Kereskedés: nyitva</b><span class="hint">Az itt álló autókat hirdetési díj nélkül árulhatod, és több vevő tér be.</span></div>`
     : p.dealer === 'pending' ? `<div class="box"><b>Kereskedési engedély: elbírálás alatt</b><span class="hint">A Kormányhivatal 14–21 napon belül dönt, e-mailben értesít.</span></div>`
       : `<div class="box"><b>Kereskedés nyitása</b><span class="hint">Engedély és ügyintézés: ${eur(B.DEALER_PERMIT.cost)}, elbírálás 14–21 nap. Feltétel: iroda a telephelyen.${p.office ? '' : ' Előbb alakíts ki irodát.'}</span><button class="btn sm" data-a="dealer" ${p.office ? '' : 'disabled'}>Engedélyt kérek</button></div>`;
+  if (p && d.bays) act += workshopBox(id);
+  if (p && d.showroom) act += franchiseBox(id);
   return `<button class="back" data-back>‹ Vissza az ingatlanokhoz</button><h2>${esc(d.name)}</h2>
   <p class="muted">${d.d} ${esc(DISTRICT[d.d].name)} · ${d.slots} autó fér el · ${p ? p.own : 'nem a tiéd'}${d.note ? ' · ' + esc(d.note) : ''}</p>
   ${p ? `<h3>Itt álló autók (${cars.length}/${d.slots})</h3><div class="list">${cars.map(c => `<button class="item ph" data-open-car="${c.id}">${pimg(c)}<span class="t">${esc(carName(c))}</span><span class="p">${eur(value(c, G.nowYear()))}</span><span class="s">${esc(carStatus(c))}</span></button>`).join('') || '<p class="muted">Üres.</p>'}</div>` : ''}
   ${act}`;
+}
+
+function workshopBox(id) {
+  const p = G.prop(id), d = PROPERTIES[id], mechs = SV.mechsAt(id), jobs = SV.jobsAt(id);
+  const eq = Object.entries(SV.EQUIPMENT).map(([k, e]) => `<div class="specs1"><b>${esc(e.name)}</b> ${p.equip[k] ? '<span class="tag g">megvan</span>' : `<button class="btn sm" data-eq="${k}">Megveszem: ${eur(SV.equipCost(id, k))}</button>`}<span class="hint">${esc(e.note)}${e.perBay ? ` (${d.bays} állás × ${eur(e.price)})` : ''}</span></div>`).join('');
+  return `<div class="box"><b>Saját szerviz: ${d.bays} állás ${SV.ready(id) ? '<span class="tag g">működik</span>' : '<span class="tag w">még nem működik</span>'}</b>
+  <span class="hint">A saját műhelyben csak az alkatrészt fizeted (a külső szerviz árának kb. fele), a munkát a szerelőid végzik. Ha nincs saját munka, külső ügyfelek autóit javítják (${SV.OUT_RATE} €/óra munkadíj, de nem mindig van ügyfél). Rezsi: ${eur(SV.BAY_UPKEEP)}/állás/hó.</span>
+  <div class="specs1"><b>${esc(SV.PERMIT.name)}</b> ${p.svcPermit ? '<span class="tag g">megvan</span>' : `<button class="btn sm" data-eq="permit">Intézem: ${eur(SV.PERMIT.cost)}</button>`}<span class="hint">Utána ${eur(SV.PERMIT.monthly)}/hó hulladékszállítás.</span></div>
+  ${eq}
+  <h3>Szerelők (${mechs.length}/${SV.mechSeats(id)})</h3>
+  ${mechs.map(m => `<div class="specs1"><b>${esc(m.name)}</b> · ${esc(SV.ROLES[m.role].name)} · ${m.junior ? 'pályakezdő' : m.exp + ' év'} · bruttó ${eur(m.salary)}/hó <button class="btn sm danger" data-fm="${m.id}">Elbocsátás</button></div>`).join('') || '<p class="muted">Még nincs szerelőd.</p>'}
+  ${mechs.length < SV.mechSeats(id) ? `<div class="row"><select id="mrole" aria-label="Munkakör">${Object.entries(SV.ROLES).map(([k, r]) => `<option value="${k}">${esc(r.name)} (kb. ${eur(r.base)}/hó)</option>`).join('')}</select><button class="btn sm" data-a="mechad">Álláshirdetés (${eur(SV.MECH_AD.cost)})</button></div>` : ''}
+  ${S_mechAd(id)}
+  ${jobs.length ? `<h3>Munkák a műhelyben</h3>${jobs.map(c => `<div class="specs1">${esc(carName(c))}: ${Math.round(SV.jobProgress(c) * 100)}% kész</div>`).join('')}` : ''}</div>`;
+}
+const S_mechAd = id => { const a = G.S.mechAd; return a && a.until > G.S.t && a.base === id ? `<span class="hint">Álláshirdetés fut (${esc(SV.ROLES[a.role].name)}) ${fmtDate(a.until)}-ig. A jelentkezések e-mailben jönnek.</span>` : ''; };
+function franchiseBox(id) {
+  const f = FR.contractAt(id);
+  if (f) {
+    const t = FR.TIERS[FR.tierOf(f.make)], n = MAKES[f.make].name;
+    const st = { review: 'a jelentkezést vizsgálják', offer: 'szerződésajánlat vár rád a leveleid között', fitout: `arculat épül, kész: ${fmtDate(f.at)}`, open: `nyitva · idén eladva ${f.sold}/${t.target} új autó` }[f.state];
+    return `<div class="box"><b>Márkakereskedés: ${esc(n)}</b><span class="hint">${st}</span><button class="btn sm" data-pc="brands">Márkák és rendelés…</button></div>`;
+  }
+  return `<div class="box"><b>Márkakereskedés</b><span class="hint">Ez a szalon alkalmas márkakereskedésnek. Egy márka importőrével kell szerződnöd: partnerdíj, arculati kialakítás és havi díj ellenében olcsóbban kapod az új autókat, de minden eladás után jutalékot kérnek.</span><button class="btn sm" data-pc="brands">Márkák és feltételek…</button></div>`;
 }
 
 function viewMoney() {
@@ -448,6 +499,10 @@ $('pbody').addEventListener('click', e => {
     if (a === 'office') confirmDlg('Iroda kialakítása', `Irodakonténer ${B.OFFICE_BUILD.seats} munkahellyel: ${eur(B.OFFICE_BUILD.cost)}, ${B.OFFICE_BUILD.days} nap.`, 'Megrendelem', () => res(B.buildOffice(id)));
     if (a === 'dealer') confirmDlg('Kereskedési engedély', `Engedély és ügyintézés: ${eur(B.DEALER_PERMIT.cost)}. Elbírálás 14–21 nap.`, 'Beadom', () => res(B.applyDealer(id)));
     if (a === 'hireOpen') openPC('jobs');
+    if (a === 'mechad') res(SV.postMechAd(id, $('mrole').value));
+    if (t.dataset.eq === 'permit') confirmDlg('Szerviz bejelentése', `${SV.PERMIT.name}: ${eur(SV.PERMIT.cost)}, utána ${eur(SV.PERMIT.monthly)}/hó.`, 'Intézem', () => res(SV.applyPermit(id)));
+    else if (t.dataset.eq) res(SV.buyEquip(id, t.dataset.eq));
+    if (t.dataset.fm) { const m = G.S.mechs.find(x => x.id === t.dataset.fm); confirmDlg('Elbocsátás', `${m.name} egy havi bért és járulékot kap végkielégítésként.`, 'Elbocsátom', () => res(SV.fireMech(t.dataset.fm))); }
     if (a === 'endlease') confirmDlg('Bérlet felmondása', 'A kauciót visszakapod. Biztosan felmondod?', 'Felmondom', () => { res(G.endLease(id)); ui.view = null; renderPanel(true); });
   }
 });
@@ -492,16 +547,28 @@ function shopDialog(id) {
   c.faults.forEach((f, i) => { if (f.known && !f.fixed && f.cost > 0) { const q = G.repairQuote(c, i); items.push({ key: `f${i}`, it: { type: 'fault', idx: i }, name: `Javítás: ${faultName(f)}`, ...q }); } });
   for (const k in COMPONENTS) { const q = G.refurbQuote(c, k); if (q) items.push({ key: `c${k}`, it: { type: 'comp', comp: k }, name: `Felújítás: ${COMPONENTS[k].name} (${c.comps[k]} → ${q.target})`, ...q }); }
   if (!items.length) { toast('Nincs mit javítani ezen az autón.', 'info'); return; }
-  modal(`<h2>Szerviz: ${esc(carName(c))}</h2><p class="hint">Válaszd ki a munkákat. Az ismeretlen hibákra a szerelő is rátalálhat.</p>
+  const own = SV.myWorkshops().filter(SV.ready);
+  const where = () => { const el = $('modalRoot').querySelector('#shopWhere'); return el ? el.value : 'ext'; };
+  const sum = () => {
+    const sel = [...$('modalRoot').querySelectorAll('input:checked')].map(i => items.find(x => x.key === i.value).it), w = where();
+    if (w === 'ext') return { text: `Összesen: ${eur(sel.reduce((s2, it) => s2 + items.find(x => x.it === it).cost, 40))}`, hint: '(szállítással)' };
+    const q = SV.ownQuote(w, c, sel);
+    return { text: `Alkatrész${q.transfer ? ' és szállítás' : ''}: ${eur(q.total)} · ${q.hours} munkaóra`, hint: q.missing.length ? `Hiányzik: ${q.missing.join(', ')}` : 'A munkát a szerelőid végzik.' };
+  };
+  const upd = () => { const r = sum(); $('shopSum').textContent = r.text; $('shopHint').textContent = r.hint; };
+  modal(`<h2>Szerviz: ${esc(carName(c))}</h2>
+  ${own.length ? `<label class="hint" for="shopWhere">Hol javítsák?</label><select id="shopWhere"><option value="ext">${esc(SHOP.name)} (külső szerviz)</option>${own.map(w => `<option value="${w}" selected>Saját műhely: ${esc(PROPERTIES[w].name)}</option>`).join('')}</select>` : ''}
+  <p class="hint">Válaszd ki a munkákat. Az ismeretlen hibákra a szerelő is rátalálhat. Az árak a külső szerviz árai.</p>
   <div>${items.map(x => `<label class="check"><input type="checkbox" value="${x.key}"><span>${esc(x.name)}<br><small class="muted">kb. ${x.hours} munkaóra</small></span><b>${eur(x.cost)}</b></label>`).join('')}</div>
-  <p><b id="shopSum">Összesen: ${eur(40)}</b> <span class="hint">(szállítással)</span></p>
+  <p><b id="shopSum"></b> <span class="hint" id="shopHint"></span></p>
   <div class="row" style="justify-content:flex-end"><button class="btn" data-a="no">Mégse</button><button class="btn main" data-a="go">Szervizbe küldöm</button></div>`, (a, close, root) => {
     if (a === 'no') return close();
-    const sel = [...root.querySelectorAll('input:checked')].map(i => items.find(x => x.key === i.value).it);
-    const r = G.sendToShop(id, sel); if (r.err) { toast(r.err, 'warn'); return; }
+    const sel = [...root.querySelectorAll('input:checked')].map(i => items.find(x => x.key === i.value).it), w = where();
+    const r = w === 'ext' ? G.sendToShop(id, sel) : SV.sendToOwn(w, id, sel); if (r.err) { toast(r.err, 'warn'); return; }
     close(); renderPanel(true);
   });
-  $('modalRoot').addEventListener('change', () => { const sum = [...$('modalRoot').querySelectorAll('input:checked')].reduce((s, i) => s + items.find(x => x.key === i.value).cost, 40); const el = $('shopSum'); if (el) el.textContent = `Összesen: ${eur(sum)}`; });
+  upd();
+  $('modalRoot').addEventListener('change', upd);
 }
 
 function gameOver() {
@@ -546,6 +613,7 @@ function viewStaff() {
   const S = G.S;
   const offices = B.officeProps();
   let html = `<h2>Csapat</h2>`;
+  if (S.mechs.length) html += `<h3>Szerelők</h3><div class="list">${S.mechs.map(m => `<button class="item" data-open-prop="${m.base}"><span class="t">${esc(m.name)}</span><span class="p">${eur(m.salary)}/hó</span><span class="s">${esc(SV.ROLES[m.role].name)} · ${esc(PROPERTIES[m.base].name)} · ${m.morale >= 45 ? 'elégedett' : 'elégedetlen'}</span></button>`).join('')}</div><h3>Iroda</h3>`;
   if (!offices.length) return html + `<p class="muted">Még nincs alkalmazottad. Ahhoz, hogy felvehess valakit, kell egy saját vagy bérelt telephely, rajta irodával. Ezt az Ingatlanok fülön intézheted.</p><button class="btn sm" data-t-go="props">Ingatlanok megnyitása</button>`;
   const total = offices.reduce((a, id) => a + B.seats(id), 0);
   html += `<p class="muted">${S.staff.length}/${total} munkahely foglalt. ${S.jobAd && S.jobAd.until > S.t ? `Álláshirdetésed fut: ${fmtDate(S.jobAd.until)}-ig.` : ''}</p><button class="btn sm" data-pc="jobs">Toborzás a számítógépen…</button>`;
@@ -606,26 +674,56 @@ function openPC(app = 'mail', mailId = null) {
     if (d.bank === 'apply') { const r = B.applyLoan(+root.querySelector('#loanAmt').value, +root.querySelector('#loanM').value); if (r.err) toast(r.err, 'warn'); else toast('Kérelem beadva. A bank e-mailben válaszol.', 'good'); }
     if (d.repay) confirmDlgInPc(() => { const r = B.repayLoan(d.repay); if (r.err) toast(r.err, 'warn'); });
     if (d.job === 'post') { const r = B.postJobAd(); if (r.err) toast(r.err, 'warn'); }
+    if (d.fr) { const sel = root.querySelector('#frProp'); const r = FR.apply(d.fr, sel ? sel.value : null); if (r.err) toast(r.err, 'warn'); else toast('Jelentkezés elküldve. Az importőr e-mailben válaszol.', 'good'); }
+    if (d.frq) { const r = FR.quitContract(d.frq); if (r.err) toast(r.err, 'warn'); }
+    if (d.ord) { const r = FR.order(d.ord, +(root.querySelector('#on_' + d.ord) || {}).value || 1); if (r.err) toast(r.err, 'warn'); else toast('Megrendelve.', 'good'); }
+    if (d.brand !== undefined) ui.pc.brand = d.brand || null;
     renderPC();
   });
   root.querySelector('.modal').addEventListener('input', e => { if (e.target.id === 'loanAmt' || e.target.id === 'loanM') loanPreview(); });
-  root.querySelector('.modal').addEventListener('change', e => { if (e.target.id === 'loanM') loanPreview(); });
+  root.querySelector('.modal').addEventListener('change', e => { if (e.target.id === 'loanM') loanPreview(); if (e.target.id === 'frProp') { ui.pc.frProp = e.target.value; renderPC(); } });
   root.querySelector('.modal').addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   renderPC();
 }
 function confirmDlgInPc(fn) { fn(); }
+function brandsApp() {
+  const S = G.S, sel = ui.pc.brand;
+  const salons = S.props.filter(p => PROPERTIES[p.id].showroom).map(p => p.id);
+  if (sel) {
+    const mk = MAKES[sel], tier = FR.TIERS[FR.tierOf(sel)], f = FR.contractOf(sel), live = f && f.state !== 'ended';
+    let h = `<button class="back" data-brand="">‹ Vissza a márkákhoz</button><h2>${esc(mk.name)} (${esc(mk.origin)}, ${tier.name})</h2><p class="hint">Importőr: ${esc(FR.importer(sel))}</p>`;
+    if (FR.DIRECT_ONLY.includes(sel)) return h + '<p class="muted">Ez a márka csak közvetlenül, online értékesít, kereskedőkkel nem szerződik.</p>';
+    h += `<div class="specs"><div><span>Egyszeri partnerdíj</span>${eur(tier.entry)}</div><div><span>Arculati kialakítás</span>${eur(tier.fitout)} · ${tier.fitDays} nap</div><div><span>Havi partnerdíj</span>${eur(tier.monthly)}</div><div><span>Kedvezmény a listaárból</span>${(tier.discount * 100).toFixed(1).replace('.', ',')}%</div><div><span>Jutalék eladásonként</span>${(tier.royalty * 100).toFixed(0)}% az eladási árból</div><div><span>Éves eladási cél</span>${tier.target} új autó</div></div>`;
+    if (f && f.state === 'open') {
+      h += `<h3>Új autó rendelése</h3><p class="hint">Szállítás 2–6 hét, a szalonba (${esc(PROPERTIES[f.prop].name)}, szabad hely: ${G.freeSlots(f.prop)}). Fizetés rendeléskor. Idén eladva: ${f.sold}/${tier.target}.</p>
+      ${FR.orderable(sel).map(m => `<div class="box"><b>${esc(mk.name)} ${esc(m.name)}</b><span class="hint">${esc(m.seg)} · listaár ${eur(m.price)} · a te árad ${eur(FR.dealerCost(m.id))} · haszon a listaáron, jutalék után kb. ${eur(m.price - FR.dealerCost(m.id) - Math.round(m.price * tier.royalty))}</span><div class="row"><input type="number" id="on_${m.id}" value="1" min="1" max="10" style="width:70px" inputmode="numeric" aria-label="Darab"><button class="btn sm main" data-ord="${m.id}">Megrendelem</button></div></div>`).join('')}
+      ${S.newOrders.filter(o => o.make === sel).length ? `<h3>Úton lévő rendelések</h3>${S.newOrders.filter(o => o.make === sel).map(o => `<div class="specs1">${esc(mk.name)} ${esc(MODEL[o.model].name)} · érkezik ${fmtDate(o.at)}</div>`).join('')}` : ''}
+      <button class="btn sm danger" data-frq="${sel}">Szerződés felmondása</button>`;
+      return h;
+    }
+    if (live) return h + `<p class="muted">${f.state === 'review' ? 'A jelentkezésedet vizsgálják.' : f.state === 'offer' ? 'A szerződésajánlat a leveleid között vár.' : `Az arculat épül, kész: ${fmtDate(f.at)}.`}</p>`;
+    h += `<h3>Feltételek</h3>`;
+    if (!salons.length) return h + `<p class="muted">Ehhez autószalon kell (Ingatlanok fül: a Váci úti vagy a Budaörsi úti szalon), kereskedési engedéllyel, értékesítőkkel és saját szervizzel.</p>${FR.requirements(sel, null).map(r => `<div class="specs1">${r.ok ? '✔' : '✘'} ${esc(r.text)}</div>`).join('')}`;
+    const pid = ui.pc.frProp && salons.includes(ui.pc.frProp) ? ui.pc.frProp : salons[0];
+    h += `<label class="hint" for="frProp">Telephely</label><select id="frProp">${salons.map(id => `<option value="${id}" ${id === pid ? 'selected' : ''}>${esc(PROPERTIES[id].name)}</option>`).join('')}</select>`;
+    h += FR.requirements(sel, pid).map(r => `<div class="specs1" style="color:${r.ok ? 'var(--good)' : 'var(--bad)'}">${r.ok ? '✔' : '✘'} ${esc(r.text)}</div>`).join('');
+    return h + `<button class="btn sm main" data-fr="${sel}">Jelentkezem partnernek</button>`;
+  }
+  return `<h2>Márkák</h2><p class="hint">Márkakereskedéshez sok pénz, autószalon, engedély, értékesítők és saját szerviz kell, és az importőr is jóvá kell hagyja. Cserébe az új autókat a listaár alatt kapod. Saját tőkéd most: ${eur(FR.equity())}.</p>
+  <div class="mails">${Object.entries(MAKES).map(([k, mk]) => { const f = FR.contractOf(k), t = FR.TIERS[FR.tierOf(k)]; return `<button class="mrow" data-brand="${k}"><span class="mf">${esc(mk.name)}</span><span class="mt">${f && f.state !== 'ended' ? { review: 'elbírálás', offer: 'ajánlat', fitout: 'épül', open: 'partner' }[f.state] : FR.DIRECT_ONLY.includes(k) ? 'nincs kereskedő' : eur(t.entry + t.fitout)}</span><span class="ms">${esc(mk.origin)} · ${t.name}</span></button>`; }).join('')}</div>`;
+}
 function loanPreview() { const a = +$('loanAmt').value, m = +$('loanM').value; const el = $('loanPrev'); if (el) el.textContent = a >= 1000 ? `Havi törlesztő kb. ${eur(B.annuity(a, B.loanRate(), m))}, összesen ${eur(B.annuity(a, B.loanRate(), m) * m)}.` : ''; }
 
 function renderPC() {
   const S = G.S, root = $('modalRoot').querySelector('.pc'); if (!root) return;
   const app = ui.pc.app, n = B.unread();
-  const apps = [['mail', `Levelezés${n ? ` (${n})` : ''}`], ['bank', 'Bank'], ['jobs', 'Toborzás']];
+  const apps = [['mail', `Levelezés${n ? ` (${n})` : ''}`], ['bank', 'Bank'], ['jobs', 'Toborzás'], ['brands', 'Márkák']];
   let body = '';
   if (app === 'mail') {
     const m = ui.pc.mail && B.getMail(ui.pc.mail);
     if (m) {
       body = `<button class="back" data-listback>‹ Vissza a levelekhez</button><h2>${esc(m.subject)}</h2><p class="hint">Feladó: ${esc(m.from)} · ${fmtDate(m.t)}</p><div class="mailbody">${m.body.map(l => `<p>${esc(l)}</p>`).join('')}</div>
-      ${m.actions.length && !m.done ? `<div class="box">${m.actions.some(a => a.input) ? `<label class="hint" for="mailIn">${esc(m.actions.find(a => a.input).inputLabel)}</label><input type="number" id="mailIn" value="${m.actions.find(a => a.input).input}" inputmode="numeric">` : ''}${m.actions.map(a => `<button class="btn sm ${a.a === 'hire' || a.a === 'buy' || a.a === 'loanyes' || a.a === 'raise' ? 'main' : ''}" data-ma="${a.a}" data-ref="${a.ref || ''}">${esc(a.label)}</button>`).join('')}</div>` : m.done && m.actions.length ? '<p class="hint">Erre a levélre már válaszoltál.</p>' : ''}`;
+      ${m.actions.length && !m.done ? `<div class="box">${m.actions.some(a => a.input) ? `<label class="hint" for="mailIn">${esc(m.actions.find(a => a.input).inputLabel)}</label><input type="number" id="mailIn" value="${m.actions.find(a => a.input).input}" inputmode="numeric">` : ''}${m.actions.map(a => `<button class="btn sm ${a.a === 'hire' || a.a === 'hiremech' || a.a === 'frYes' || a.a === 'buy' || a.a === 'loanyes' || a.a === 'raise' ? 'main' : ''}" data-ma="${a.a}" data-ref="${a.ref || ''}">${esc(a.label)}</button>`).join('')}</div>` : m.done && m.actions.length ? '<p class="hint">Erre a levélre már válaszoltál.</p>' : ''}`;
     } else {
       body = `<h2>Levelezés</h2><div class="mails">${S.mail.map(x => `<button class="mrow ${x.read ? '' : 'unread'}" data-mail="${x.id}"><span class="mf">${esc(x.from)}</span><span class="mt">${fmtDate(x.t)}</span><span class="ms">${esc(x.subject)}</span></button>`).join('') || '<p class="muted">Nincs levél.</p>'}</div>`;
     }
@@ -642,6 +740,7 @@ function renderPC() {
     ${S.jobAd && S.jobAd.until > S.t ? `<div class="box"><b>Álláshirdetés fut</b><span class="hint">Autóbeszerző és értékesítő · lejár: ${fmtDate(S.jobAd.until)}. A jelentkezések e-mailben jönnek.</span></div>` : `<div class="box"><b>Autóbeszerző és értékesítő</b><span class="hint">Jó áron megvehető autókat keres, megnézi és lealkudja őket, eladáskor tárgyal a vevőkkel. Hirdetés ${B.JOB_AD.days} napra: ${eur(B.JOB_AD.cost)}. Bér mellett 13% munkáltatói járulék is fizetendő.</span><button class="btn sm main" data-job="post" ${free ? '' : 'disabled'}>Álláshirdetés feladása</button>${free ? '' : '<span class="hint">Nincs szabad munkahely.</span>'}</div>`}
     <h3>Beérkezett jelentkezések (${open.length})</h3>${open.map(m => { const c = m.data.cand; return `<button class="mrow ${m.read ? '' : 'unread'}" data-app="mail" data-mail="${m.id}"><span class="mf">${esc(c.name)}, ${c.age}</span><span class="mt">${eur(c.demand)}/hó</span><span class="ms">${c.junior ? 'Pályakezdő' : `${c.exp} év tapasztalat, ${c.roleExp} év hasonló munkakörben`}</span></button>`; }).join('') || '<p class="muted">Még nincs jelentkező.</p>'}`}`;
   }
+  else if (app === 'brands') body = brandsApp();
   root.innerHTML = `<div class="pcbar"><b>Számítógép</b><span class="hint">${esc(S.company)}</span><button class="btn sm" data-close>Bezárás</button></div><div class="pcwrap"><nav class="pcapps">${apps.map(([k, n]) => `<button class="${app === k ? 'on' : ''}" data-app="${k}">${n}</button>`).join('')}</nav><div class="pcmain">${body}</div></div>`;
   if (app === 'bank') loanPreview();
 }

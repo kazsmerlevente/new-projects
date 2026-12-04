@@ -37,6 +37,7 @@ export function overall(comps) {
 // Faults count fully if known; unknown faults are what a buyer cannot see.
 export function value(car, nowYear, { includeHidden = false } = {}) {
   const m = modelOf(car), age = ageOf(car, nowYear);
+  if (car.isNew) return m.price; // a new car from a franchise dealer sells at list price
   let v = baseValue(m, car.year, nowYear);
   const expected = Math.max(1, age) * 15000;
   const odo = car.km;

@@ -13,6 +13,7 @@ export function initMap(cont, layer, pick, geo) {
   if (layer) layer.style.display = 'none';
   mapCanvas = document.createElement('canvas'); mapCanvas.className = 'map2d'; container.appendChild(mapCanvas);
   if (geo) MAP.useData(geo.base, geo.roads, geo.bld);
+  if (geo && geo.hu) MAP.useCountry(geo.hu.hu, geo.hu.roads, geo.hu.index);
   MAP.init(mapCanvas, pick);
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));

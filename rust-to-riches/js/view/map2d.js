@@ -1,4 +1,4 @@
-// Top-down 2D map of Budapest drawn from OpenStreetMap data (© OpenStreetMap contributors, ODbL).
+// Top-down 2D map of Hungary, with Budapest in full detail, drawn from OpenStreetMap data (© OpenStreetMap contributors, ODbL).
 // Static layers are rendered into cached tiles; markers, routes and labels are drawn on top every frame.
 // World coordinates here are metres (game units × 100): x east, z south.
 import { along, route } from '../sim/world.js';
@@ -10,17 +10,20 @@ const C = {
   land: '#f1eee8', res: '#ebe6de', ind: '#e4dfe6', com: '#efe3df', rail: '#e2dedb',
   park: '#cde8b8', wood: '#b9d8a3', grass: '#d6ecc4', pitch: '#bfe2c4', cemetery: '#cadcc1', farm: '#efeddb',
   water: '#a7d0ef', waterEdge: '#8fbfe6', bld: '#ddd5ca', bldEdge: '#cbc1b4', dist: '#9c8cc0',
+  outside: '#dedbd5', urban: '#e8e2d8', border: '#8a6fae', county: '#a99bc4',
 };
 const ROAD = [ // casing, fill, width (m), min px (device), visible up to level
   ['#d08a2c', '#f6bd5f', 24, 3.2, 9], ['#d59a45', '#f9d17f', 19, 2.8, 9], ['#d3b26a', '#fde3a0', 16, 2.4, 9], ['#c9c1b3', '#ffffff', 13, 2.0, 7],
   ['#cdc6b9', '#ffffff', 11, 1.6, 6], ['#d3ccc0', '#ffffff', 8, 1.1, 5], ['#d8d2c8', '#fbfaf7', 4.5, 0.8, 2], ['#d8d2c8', '#f5f1ea', 4, 0.7, 2],
 ];
 
-let D = null;          // decoded map data
+let D = null;          // decoded map data (Budapest)
+let DC = null;         // the rest of the country
 let cv, ctx, dpr = 1, W = 0, H = 0, onPick = null;
 const view = { x: 1200, z: 600, mpp: 6 };       // metres per CSS pixel
 let anim = null, tiles = new Map(), tileQueue = [], labelCache = null, viewKey = '';
-const bldChunks = new Map();
+const bldChunks = new Map(), cChunks = new Map();
+const MAXLV = 13;
 
 // ---------- data ----------
 function decodePolys(list) { // [[ring, hole...]...] delta-encoded -> {rings:[Float32Array], bb}
@@ -52,6 +55,58 @@ export function useData(baseJson, roads, bldIndex) {
   };
 }
 
+const decodeLine = r => { const a = new Float32Array(r.length); let x = 0, z = 0; for (let i = 0; i < r.length; i += 2) { x += r[i]; z += r[i + 1]; a[i] = x; a[i + 1] = z; } return a; };
+const lineBB = a => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < a.length; i += 2) { x0 = Math.min(x0, a[i]); x1 = Math.max(x1, a[i]); z0 = Math.min(z0, a[i + 1]); z1 = Math.max(z1, a[i + 1]); } return [x0, z0, x1, z1]; };
+export function useCountry(hu, roads, index) {
+  const nN = roads.nodes.length / 2, nx = new Float32Array(nN), nz = new Float32Array(nN);
+  for (let i = 0, x = 0, z = 0; i < nN; i++) { x += roads.nodes[2 * i]; z += roads.nodes[2 * i + 1]; nx[i] = x; nz[i] = z; }
+  const edges = roads.edges.map(e => {
+    const n = 2 + e[6].length / 2, a = new Float32Array(n * 2); a[0] = nx[e[0]]; a[1] = nz[e[0]];
+    let x = a[0], z = a[1];
+    for (let i = 0; i < e[6].length; i += 2) { x += e[6][i]; z += e[6][i + 1]; a[2 + i] = x; a[3 + i] = z; }
+    a[n * 2 - 2] = nx[e[1]]; a[n * 2 - 1] = nz[e[1]];
+    return { pts: a, cls: e[2], name: roads.names[e[3]], flags: e[4], len: e[5], bb: lineBB(a) };
+  });
+  const CELL = 5000, grid = new Map();
+  edges.forEach((e, i) => { for (let gx = Math.floor(e.bb[0] / CELL); gx <= Math.floor(e.bb[2] / CELL); gx++) for (let gz = Math.floor(e.bb[1] / CELL); gz <= Math.floor(e.bb[3] / CELL); gz++) { const k = gx * 1000 + gz; (grid.get(k) || grid.set(k, []).get(k)).push(i); } });
+  DC = {
+    bbox: hu.bbox, border: decodePolys(hu.border), counties: hu.counties.map(c => ({ ...c, polys: decodePolys(c.poly) })),
+    water: decodePolys(hu.water), forest: decodePolys(hu.forest), urban: decodePolys(hu.urban),
+    rivers: hu.rivers.map(([big, name, r]) => { const pts = decodeLine(r); return { big, name, pts, bb: lineBB(pts) }; }),
+    rail: hu.rail.map(r => { const pts = decodeLine(r); return { pts, bb: lineBB(pts) }; }),
+    places: hu.places, edges, grid, CELL, index,
+  };
+  tiles.clear(); tileQueue = []; labelCache = null;
+}
+const inBP = bb => D && bb[0] >= D.bbox[0] && bb[2] <= D.bbox[2] && bb[1] >= D.bbox[1] && bb[3] <= D.bbox[3];
+// 30 km packs, each holding the street and building chunks inside it
+const packs = new Map();
+const packFor = (a, b) => { const k = a + '_' + b; if (!packs.has(k)) packs.set(k, fetch(base + 'hu/pk/' + k + '.json').then(r => r.json())); return packs.get(k); };
+// town streets (10 km chunks) and buildings (5 km chunks) outside Budapest
+function cChunk(kind, i, j) {
+  const key = kind + i + '_' + j;
+  if (cChunks.has(key)) return cChunks.get(key);
+  const entry = { ready: false, list: [] }; cChunks.set(key, entry);
+  const has = (kind === 'st' ? DC.index.stChunks : DC.index.bldChunks).some(c => c[0] === i && c[1] === j);
+  if (!has) { entry.ready = true; return entry; }
+  const done = () => { entry.ready = true; for (const [k, t] of tiles) if (t.missing && t.missing.includes(key)) tiles.delete(k); labelCache = null; };
+  const ch = kind === 'st' ? DC.index.st : DC.index.bld, P = DC.index.pack;
+  packFor(Math.floor(i * ch / P), Math.floor(j * ch / P)).then(pk => {
+    const k = i + '_' + j;
+    if (kind === 'st') {
+      const js = pk.st[k];
+      if (js) for (const l of js.lines) { const pts = decodeLine(l.slice(1)); entry.list.push({ name: js.names[l[0]], pts, bb: lineBB(pts), cls: 5, len: 0 }); }
+    } else if (pk.bld[k]) {
+      const bin = atob(pk.bld[k]), u8 = new Uint8Array(bin.length);
+      for (let q = 0; q < bin.length; q++) u8[q] = bin.charCodeAt(q);
+      const a = new Int16Array(u8.buffer), ox = i * DC.index.bld, oz = j * DC.index.bld, cnt = a[0]; let p = 1;
+      for (let b = 0; b < cnt; b++) { const n = a[p++], pts = new Float32Array(n * 2); let x = 0, z = 0; for (let q = 0; q < n; q++) { x += a[p++]; z += a[p++]; pts[2 * q] = ox + x; pts[2 * q + 1] = oz + z; } entry.list.push(pts); }
+    }
+    done();
+  }).catch(done);
+  return entry;
+}
+
 // buildings: one binary file per 3 km chunk, fetched when a tile needs it
 function chunkFor(i, j) {
   const key = i + '_' + j;
@@ -70,7 +125,7 @@ function chunkFor(i, j) {
 }
 
 // ---------- tile rendering ----------
-const lvlOf = mpp => Math.max(0, Math.min(9, Math.ceil(Math.log2(mpp / dpr * 4) - 1e-6)));
+const lvlOf = mpp => Math.max(0, Math.min(MAXLV, Math.ceil(Math.log2(mpp / dpr * 4) - 1e-6)));
 const mppOfLvl = lv => Math.pow(2, lv) / 4;    // metres per device pixel
 function drawTile(lv, tx, tz) {
   const m = mppOfLvl(lv), x0 = tx * TS * m, z0 = tz * TS * m, x1 = x0 + TS * m, z1 = z0 + TS * m;
@@ -80,14 +135,35 @@ function drawTile(lv, tx, tz) {
   const tooSmall = bb => (bb[2] - bb[0]) / m < 1.2 && (bb[3] - bb[1]) / m < 1.2;
   const ring = a => { g.moveTo((a[0] - x0) / m, (a[1] - z0) / m); for (let i = 2; i < a.length; i += 2) g.lineTo((a[i] - x0) / m, (a[i + 1] - z0) / m); g.closePath(); };
   const fillPolys = (list, col, edge) => { g.fillStyle = col; g.beginPath(); for (const p of list) if (inBox(p.bb) && !tooSmall(p.bb)) for (const r of p.rings) ring(r); g.fill('evenodd'); if (edge) { g.strokeStyle = edge; g.lineWidth = 1; g.stroke(); } };
-  g.fillStyle = C.land; g.fillRect(0, 0, TS, TS);
+  const strokeLines = (list, col, wpx) => { g.strokeStyle = col; g.lineWidth = wpx; g.beginPath(); for (const r of list) { if (!inBox(r.bb)) continue; const a = r.pts; g.moveTo((a[0] - x0) / m, (a[1] - z0) / m); for (let i = 2; i < a.length; i += 2) g.lineTo((a[i] - x0) / m, (a[i + 1] - z0) / m); } g.stroke(); };
+  const missing = [];
+  const bpTile = inBox(D.bbox);
+  if (DC) {
+    g.fillStyle = C.outside; g.fillRect(0, 0, TS, TS);
+    g.fillStyle = C.land; g.beginPath(); for (const p of DC.border) if (inBox(p.bb)) for (const r of p.rings) ring(r); g.fill('evenodd');
+    fillPolys(DC.forest, C.wood);
+    fillPolys(DC.urban, lv >= 8 ? '#e2d9cb' : C.urban);
+    fillPolys(DC.water, C.water);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    strokeLines(DC.rivers.filter(r => r.big || lv <= 8), C.water, lv >= 11 ? 1.2 : lv >= 8 ? 1.8 : Math.max(2, 40 / m));
+    if (lv <= 4) { // buildings of towns
+      const BC = DC.index.bld;
+      for (let i = Math.floor(x0 / BC); i <= Math.floor(x1 / BC); i++) for (let j = Math.floor(z0 / BC); j <= Math.floor(z1 / BC); j++) {
+        const ch = cChunk('bld', i, j); if (!ch.ready) { missing.push('bld' + i + '_' + j); continue; }
+        g.beginPath(); for (const a of ch.list) { if (a[0] < x0 - 200 || a[0] > x1 + 200 || a[1] < z0 - 200 || a[1] > z1 + 200) continue; ring(a); }
+        g.fillStyle = C.bld; g.fill(); if (lv <= 2) { g.strokeStyle = C.bldEdge; g.lineWidth = 1; g.stroke(); }
+      }
+    }
+    if (lv >= 5 && lv <= 10) { g.setLineDash([5, 4]); strokeLines(DC.rail, '#a39d97', 1.2); g.setLineDash([]); }
+  } else { g.fillStyle = C.land; g.fillRect(0, 0, TS, TS); }
+  if (bpTile) {
   for (const [k, list] of D.land) fillPolys(list, C[k] || C.res);
   for (const [k, list] of D.green) if (k !== 'park' && k !== 'pitch') fillPolys(list, C[k] || C.grass);
   for (const [k, list] of D.green) if (k === 'park' || k === 'pitch') fillPolys(list, C[k]);
   fillPolys(D.water, C.water, lv <= 4 ? C.waterEdge : null);
+  }
   // buildings
-  const missing = [];
-  if (lv <= 4) {
+  if (lv <= 4 && bpTile) {
     const CH = D.bld.chunk;
     for (let i = Math.floor((x0 - D.bld.x0) / CH); i <= Math.floor((x1 - D.bld.x0) / CH); i++) for (let j = Math.floor((z0 - D.bld.z0) / CH); j <= Math.floor((z1 - D.bld.z0) / CH); j++) {
       const ch = chunkFor(i, j); if (!ch.ready) { missing.push(i + '_' + j); continue; }
@@ -98,13 +174,40 @@ function drawTile(lv, tx, tz) {
     }
   }
   // rail
-  if (lv <= 7) {
+  if (lv <= 7 && bpTile) {
     g.setLineDash(lv <= 3 ? [6, 5] : []); g.lineCap = 'butt';
     for (const r of D.rail) { if (r.t === 1 && lv > 4) continue; g.strokeStyle = r.t ? '#b9a9a0' : '#a39d97'; g.lineWidth = r.t ? 1 : Math.max(1.2, 4 / m); g.beginPath(); const a = r.pts; g.moveTo(...P(a[0], a[1])); for (let i = 2; i < a.length; i += 2) g.lineTo(...P(a[i], a[i + 1])); g.stroke(); }
     g.setLineDash([]);
   }
+  // roads of the country: towns' streets when zoomed in, the national network always
+  if (DC) {
+    const list = [[], [], [], [], [], []];
+    if (lv <= 5) {
+      const SC = DC.index.st;
+      for (let i = Math.floor(x0 / SC); i <= Math.floor(x1 / SC); i++) for (let j = Math.floor(z0 / SC); j <= Math.floor(z1 / SC); j++) {
+        const ch = cChunk('st', i, j); if (!ch.ready) { missing.push('st' + i + '_' + j); continue; }
+        for (const e of ch.list) if (inBox(e.bb)) list[5].push(e);
+      }
+    }
+    const seen = new Set();
+    for (let gx = Math.floor(x0 / DC.CELL); gx <= Math.floor(x1 / DC.CELL); gx++) for (let gz = Math.floor(z0 / DC.CELL); gz <= Math.floor(z1 / DC.CELL); gz++) for (const i of DC.grid.get(gx * 1000 + gz) || []) {
+      if (seen.has(i)) continue; seen.add(i); const e = DC.edges[i];
+      if (!inBox(e.bb) || (lv <= 9 && inBP(e.bb))) continue;
+      if ((e.cls === 3 && lv > 11) || (e.cls === 4 && lv > 9) || (e.cls === 2 && lv > 12)) continue;
+      list[e.cls].push(e);
+    }
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    const k2 = lv >= 10 ? 0.55 : lv >= 8 ? 0.8 : 1;
+    const st = (l, cls, casing) => { if (!l.length) return; const R = ROAD[cls], wpx = Math.max(R[3] * k2, R[2] / m); g.strokeStyle = casing ? R[0] : R[1]; g.lineWidth = casing ? wpx + Math.max(1, wpx * 0.25) : wpx; g.beginPath(); for (const e of l) { const a = e.pts; g.moveTo((a[0] - x0) / m, (a[1] - z0) / m); for (let i = 2; i < a.length; i += 2) g.lineTo((a[i] - x0) / m, (a[i + 1] - z0) / m); } g.stroke(); };
+    for (let k = 5; k >= 0; k--) if (lv <= 9 || k <= 2) st(list[k], k, true);
+    for (let k = 5; k >= 0; k--) st(list[k], k, false);
+    // county and country borders
+    if (lv >= 9) { g.strokeStyle = C.county; g.setLineDash([6, 5]); g.lineWidth = 1.2; g.beginPath(); for (const c of DC.counties) for (const p of c.polys) if (inBox(p.bb)) for (const r of p.rings) ring(r); g.stroke(); g.setLineDash([]); }
+    g.strokeStyle = C.border; g.lineWidth = lv >= 9 ? 2.2 : 3; g.globalAlpha = 0.8; g.beginPath(); for (const p of DC.border) if (inBox(p.bb)) for (const r of p.rings) ring(r); g.stroke(); g.globalAlpha = 1;
+  }
   // roads: casings then fills, minor first; bridges last with a darker casing
   const ids = new Set(), CELL = D.CELL;
+  if (bpTile && lv <= 9)
   for (let gx = Math.floor((x0 - 50) / CELL); gx <= Math.floor((x1 + 50) / CELL); gx++) for (let gz = Math.floor((z0 - 50) / CELL); gz <= Math.floor((z1 + 50) / CELL); gz++) for (const i of D.grid.get(gx * 1000 + gz) || []) ids.add(i);
   const byCls = [[], [], [], [], [], [], [], []], bridges = [];
   for (const i of ids) { const e = D.edges[i]; if (ROAD[e.cls][4] < lv) continue; if (e.flags & 2 && lv > 3) continue; (e.flags & 1 ? bridges : byCls[e.cls]).push(e); }
@@ -119,7 +222,7 @@ function drawTile(lv, tx, tz) {
   const bc = [[], [], [], [], [], [], [], []]; for (const e of bridges) bc[e.cls].push(e);
   for (let k = 7; k >= 0; k--) if (bc[k].length) { const R = ROAD[k], wpx = Math.max(R[3], R[2] / m); g.strokeStyle = '#7c776f'; g.lineWidth = wpx + 3; g.lineCap = 'butt'; g.beginPath(); for (const e of bc[k]) { const a = e.pts; g.moveTo(...P(a[0], a[1])); for (let i = 2; i < a.length; i += 2) g.lineTo(...P(a[i], a[i + 1])); } g.stroke(); g.lineCap = 'round'; stroke(bc[k], k, false); }
   // district borders at city scale
-  if (lv >= 5) { g.strokeStyle = C.dist; g.setLineDash([7, 5]); g.lineWidth = 1.5; g.globalAlpha = 0.7; g.beginPath(); for (const d of D.districts) for (const p of d.polys) if (inBox(p.bb)) for (const r of p.rings) ring(r); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }
+  if (lv >= 5 && lv <= 9 && bpTile) { g.strokeStyle = C.dist; g.setLineDash([7, 5]); g.lineWidth = 1.5; g.globalAlpha = 0.7; g.beginPath(); for (const d of D.districts) for (const p of d.polys) if (inBox(p.bb)) for (const r of p.rings) ring(r); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; }
   return { c, missing: missing.length ? missing : null };
 }
 function tile(lv, tx, tz) {
@@ -141,7 +244,8 @@ function pumpTiles(budget = 12) {
 export const toScreen = (x, z) => [(x - view.x) / view.mpp + W / 2, (z - view.z) / view.mpp + H / 2];
 export const toWorld = (sx, sy) => [(sx - W / 2) * view.mpp + view.x, (sy - H / 2) * view.mpp + view.z];
 export function focus(x, z, mpp) { anim = { x0: view.x, z0: view.z, m0: view.mpp, x1: x, z1: z, m1: mpp || view.mpp, t0: performance.now(), d: 650 }; }
-const clampView = () => { view.mpp = Math.max(0.35, Math.min(60, view.mpp)); const b = D ? D.bbox : [-12000, -14000, 22000, 18000]; view.x = Math.max(b[0], Math.min(b[2], view.x)); view.z = Math.max(b[1], Math.min(b[3], view.z)); };
+const MAXMPP = () => DC ? 2500 : 60;
+const clampView = () => { view.mpp = Math.max(0.35, Math.min(MAXMPP(), view.mpp)); const b = DC ? DC.bbox : D ? D.bbox : [-12000, -14000, 22000, 18000]; view.x = Math.max(b[0], Math.min(b[2], view.x)); view.z = Math.max(b[1], Math.min(b[3], view.z)); };
 
 export function init(canvas, pick) {
   cv = canvas; ctx = cv.getContext('2d'); onPick = pick;
@@ -166,7 +270,7 @@ export function init(canvas, pick) {
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); pinch = null; });
   cv.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(); anim = null; zoomAt(e.clientX - r.left, e.clientY - r.top, view.mpp * Math.pow(1.0018, e.deltaY)); clampView(); }, { passive: false });
 }
-function zoomAt(sx, sy, mpp) { const [wx, wz] = toWorld(sx, sy); view.mpp = Math.max(0.35, Math.min(60, mpp)); view.x = wx - (sx - W / 2) * view.mpp; view.z = wz - (sy - H / 2) * view.mpp; }
+function zoomAt(sx, sy, mpp) { const [wx, wz] = toWorld(sx, sy); view.mpp = Math.max(0.35, Math.min(MAXMPP(), mpp)); view.x = wx - (sx - W / 2) * view.mpp; view.z = wz - (sy - H / 2) * view.mpp; }
 export const getView = () => ({ ...view });
 
 // ---------- markers ----------
@@ -233,7 +337,8 @@ export function frame(night, now) {
   };
   g.fillStyle = C.land; g.fillRect(0, 0, cv.width, cv.height);
   g.imageSmoothingEnabled = true;
-  if (!draw(lv, false)) { for (let L2 = Math.min(9, lv + 1); L2 <= Math.min(9, lv + 3); L2++) if (draw(L2, L2 === Math.min(9, lv + 2))) break; draw(lv, true); }
+  g.fillStyle = DC ? C.outside : C.land; g.fillRect(0, 0, cv.width, cv.height);
+  if (!draw(lv, false)) { for (let L2 = Math.min(MAXLV, lv + 1); L2 <= Math.min(MAXLV, lv + 3); L2++) if (draw(L2, L2 === Math.min(MAXLV, lv + 2))) break; draw(lv, true); }
   pumpTiles();
   if (night > 0) { g.fillStyle = `rgba(14,22,52,${night * 0.38})`; g.fillRect(0, 0, cv.width, cv.height); }
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -260,6 +365,7 @@ function labels(g) {
   for (const L of labelCache) {
     const [sx, sy] = toScreen(L.x, L.z);
     g.save(); g.translate(sx, sy); if (L.rot) g.rotate(L.rot);
+    if (L.dot) { g.fillStyle = '#4b4740'; g.beginPath(); g.arc(0, 0, 2.6, 0, 7); g.fill(); g.translate(0, -11); }
     g.font = L.font; g.lineWidth = L.halo; g.strokeStyle = L.haloCol || 'rgba(255,255,255,.92)'; g.lineJoin = 'round'; g.strokeText(L.text, 0, 0); g.fillStyle = L.col; g.fillText(L.text, 0, 0);
     g.restore();
   }
@@ -271,6 +377,26 @@ function layoutLabels() {
   const meas = (font, t) => { ctx.font = font; return ctx.measureText(t).width; };
   // reserve marker spots
   for (const m of marks) { const [sx, sy] = toScreen(m.x, m.z); boxes.push([sx - m.r, sy - m.r * 1.6, sx + m.r, sy + m.r]); }
+  if (DC) {
+    if (mp > 14) { const font = `800 ${mp > 300 ? 15 : 18}px Barlow, Arial, sans-serif`, [sx, sy] = toScreen(1000, -500); if (free(sx, sy, meas(font, 'Budapest'), 20)) out.push({ x: 1000, z: -500, text: 'Budapest', font, col: '#2c2a3e', halo: 4 }); }
+    if (mp > 260) for (const c of DC.counties) { if (c.name === 'Budapest') continue; const text = c.name.replace(' vármegye', '').replace(' megye', ''), font = 'italic 600 12px Barlow, Arial, sans-serif'; const [sx, sy] = toScreen(c.x, c.z); if (free(sx, sy, meas(font, text), 14)) out.push({ x: c.x, z: c.z, text, font, col: '#7a6aa0', halo: 3 }); }
+    const minPop = mp > 700 ? 60000 : mp > 300 ? 20000 : mp > 120 ? 7000 : mp > 50 ? 2500 : mp > 20 ? 600 : 0;
+    for (const [x, z, name, kind, pop] of DC.places) {
+      if (x < x0 || x > x1 || z < z0 || z > z1) continue;
+      const p2 = pop || (kind === 'city' ? 40000 : kind === 'town' ? 8000 : 900); if (p2 < minPop) continue;
+      if (D && x > D.bbox[0] && x < D.bbox[2] && z > D.bbox[1] && z < D.bbox[3] && mp < 40) continue;
+      const big = p2 > 90000 ? 16 : p2 > 25000 ? 14 : p2 > 6000 ? 12.5 : 11.5;
+      const font = `${p2 > 25000 ? 800 : 600} ${big}px Barlow, Arial, sans-serif`;
+      const [sx, sy] = toScreen(x, z); if (free(sx, sy, meas(font, name), big + 2)) out.push({ x, z, text: name, font, col: p2 > 25000 ? '#2c2a3e' : '#4b4740', halo: 3.5, dot: mp > 20 });
+    }
+    if (mp < 5) { // street names of towns
+      const SC = DC.index.st, cand = [];
+      for (let i = Math.floor(x0 / SC); i <= Math.floor(x1 / SC); i++) for (let j = Math.floor(z0 / SC); j <= Math.floor(z1 / SC); j++) { const ch = cChunks.get('st' + i + '_' + j); if (ch && ch.ready) for (const e of ch.list) if (e.name && !(e.bb[2] < x0 || e.bb[0] > x1 || e.bb[3] < z0 || e.bb[1] > z1)) cand.push(e); }
+      streetLabels(cand, out, free, meas, mp, x0, z0, x1, z1);
+    }
+  }
+  const bpView = !(x1 < D.bbox[0] || x0 > D.bbox[2] || z1 < D.bbox[1] || z0 > D.bbox[3]);
+  if (!bpView || mp > 60) return out;
   if (mp > 9) for (const d of D.districts) {
     const text = d.name.replace(' kerület', '. ker.').replace('.. ', '. '), font = `700 ${mp > 25 ? 12 : 14}px Barlow, Arial, sans-serif`;
     const [sx, sy] = toScreen(d.x, d.z); if (free(sx, sy, meas(font, text), 16)) out.push({ x: d.x, z: d.z, text, font, col: '#5b4b86', halo: 4 });
@@ -289,7 +415,13 @@ function layoutLabels() {
       if (e.cls === 5 && mp > 2.2) continue; if (e.cls === 4 && mp > 4) continue;
       cand.push(e);
     }
-    cand.sort((a, b) => a.cls - b.cls || b.len - a.len);
+    streetLabels(cand, out, free, meas, mp, x0, z0, x1, z1);
+  }
+  return out;
+}
+
+function streetLabels(cand, out, free, meas, mp, x0, z0, x1, z1) {
+  cand.sort((a, b) => a.cls - b.cls || b.len - a.len);
     const used = new Map();
     for (const e of cand.slice(0, 600)) {
       if ((used.get(e.name) || 0) >= 2) continue;
@@ -306,8 +438,6 @@ function layoutLabels() {
       used.set(e.name, (used.get(e.name) || 0) + 1);
       out.push({ x: mx, z: mz, rot, text: e.name, font, col: '#3e3b37', halo: 3 });
     }
-  }
-  return out;
 }
 
 const routeCache = new Map();

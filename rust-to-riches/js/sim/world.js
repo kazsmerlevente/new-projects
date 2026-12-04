@@ -69,13 +69,13 @@ export function setRoadNet(roads, districts) {
     if (cls[i] !== 5 || deg[i] === 0) continue;
     for (const d of polys) { const [x0, z0, x1, z1] = d.bb; if (nx[i] < x0 || nx[i] > x1 || nz[i] < z0 || nz[i] > z1) continue; if (d.rings.some(r => inRing(nx[i], nz[i], r))) { (homes[d.n] ||= []).push(i); break; } }
   }
-  NET = { nN, nx, nz, cls, start, to, eid, w, grid, CELL, edges: E, names: roads.names, homes, polys, cache: new Map(),
+  NET = { nN, nx, nz, cls, start, to, eid, w, grid, CELL, edges: E, names: roads.names, homes, polys, cache: new Map(), vmax: 25,
     dist: new Float64Array(nN), prev: new Int32Array(nN), stamp: new Uint32Array(nN), run: 0 };
   return NET;
 }
 
-function nearestNode(x, z) { // metres
-  const { grid, CELL, nx, nz } = NET; let best = -1, bd = Infinity, found = -1;
+function nearestNode(x, z, N = NET) { // metres
+  const { grid, CELL, nx, nz } = N; let best = -1, bd = Infinity, found = -1;
   const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
   for (let r = 0; r < 12; r++) {
     for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
@@ -89,8 +89,8 @@ function nearestNode(x, z) { // metres
 }
 
 // Dijkstra by travel time. Returns the list of signed edge ids, or null.
-function shortest(a, b) {
-  const N = NET; N.run++; const { start, to, eid, w, dist, prev, stamp, nx, nz } = N, run = N.run;
+function shortest(a, b, N = NET) {
+  N.run++; const { start, to, eid, w, dist, prev, stamp, nx, nz } = N, run = N.run;
   const heap = [], hk = [];
   const push = (n, d) => { heap.push(n); hk.push(d); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= hk[i]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; [hk[p], hk[i]] = [hk[i], hk[p]]; i = p; } };
   const pop = () => { const n = heap[0], last = heap.pop(), lk = hk.pop(); if (heap.length) { heap[0] = last; hk[0] = lk; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && hk[l] < hk[m]) m = l; if (r < heap.length && hk[r] < hk[m]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; [hk[m], hk[i]] = [hk[i], hk[m]]; i = m; } } return n; };
@@ -101,19 +101,19 @@ function shortest(a, b) {
     const du = dist[u];
     for (let p = start[u]; p < start[u + 1]; p++) {
       const v = to[p], nd = du + w[p];
-      if (stamp[v] !== run || nd < dist[v]) { stamp[v] = run; dist[v] = nd; prev[v] = p; push(v, nd + Math.hypot(nx[v] - bx, nz[v] - bz) / 25); }
+      if (stamp[v] !== run || nd < dist[v]) { stamp[v] = run; dist[v] = nd; prev[v] = p; push(v, nd + Math.hypot(nx[v] - bx, nz[v] - bz) / N.vmax); }
     }
   }
   if (stamp[b] !== run) return null;
   const path = []; let v = b;
-  while (v !== a) { const p = prev[v]; path.push(eid[p]); const e = NET.edges[eid[p] >= 0 ? eid[p] : -eid[p] - 1]; v = eid[p] >= 0 ? e[0] : e[1]; }
+  while (v !== a) { const p = prev[v]; path.push(eid[p]); const e = N.edges[eid[p] >= 0 ? eid[p] : -eid[p] - 1]; v = eid[p] >= 0 ? e[0] : e[1]; }
   return path.reverse();
 }
-function edgePts(k) { // metres, from e[0] to e[1]
-  const e = NET.edges[k], pts = [[NET.nx[e[0]], NET.nz[e[0]]]];
+function edgePts(k, N = NET) { // metres, from e[0] to e[1]
+  const e = N.edges[k], pts = [[N.nx[e[0]], N.nz[e[0]]]];
   let x = pts[0][0], z = pts[0][1]; const g = e[6];
   for (let i = 0; i < g.length; i += 2) { x += g[i]; z += g[i + 1]; pts.push([x, z]); }
-  pts.push([NET.nx[e[1]], NET.nz[e[1]]]);
+  pts.push([N.nx[e[1]], N.nz[e[1]]]);
   return pts;
 }
 function simplify(pts, tol) { // Douglas-Peucker on {x,z}
@@ -131,6 +131,7 @@ function simplify(pts, tol) { // Douglas-Peucker on {x,z}
 
 // Route between two points (map units). Returns { pts, km, bridge }.
 export function route(a, b) {
+  if (CNET && !(inBudapest(a) && inBudapest(b) && NET)) { const r = countryRoute(a, b); if (r) return r; }
   if (NET) {
     const na = nearestNode(a.x * 100, a.z * 100), nb = nearestNode(b.x * 100, b.z * 100);
     if (na >= 0 && nb >= 0) {
@@ -160,6 +161,75 @@ export function route(a, b) {
   }
   const pts = [{ x: a.x, z: a.z }, { x: b.x, z: b.z }];
   return { pts, km: Math.max(0.5, Math.hypot(a.x - b.x, a.z - b.z) * 0.1 * 1.35), bridge: null };
+}
+
+// ---------- the whole country ----------
+// The detailed Budapest network covers this box (map units); anything leaving it is routed on the national network.
+const BP = { x0: -101.2, z0: -129.9, x1: 214.7, z1: 168.6 };
+export const inBudapest = p => p.x >= BP.x0 && p.x <= BP.x1 && p.z >= BP.z0 && p.z <= BP.z1;
+const CSPEED = [115, 85, 70, 62, 52]; // km/h on national roads by class (towns on the way included)
+let CNET = null, PLACES = [];
+export const hasCountry = () => !!CNET;
+export function setCountryNet(roads, places) {
+  const nN = roads.nodes.length / 2, nx = new Float64Array(nN), nz = new Float64Array(nN);
+  for (let i = 0, x = 0, z = 0; i < nN; i++) { x += roads.nodes[2 * i]; z += roads.nodes[2 * i + 1]; nx[i] = x; nz[i] = z; }
+  const E = roads.edges, deg = new Uint32Array(nN + 1);
+  for (const e of E) { deg[e[0]]++; if (!(e[4] & 4)) deg[e[1]]++; }
+  const start = new Uint32Array(nN + 1); for (let i = 0; i < nN; i++) start[i + 1] = start[i] + deg[i];
+  const fill = start.slice(0, nN), to = new Uint32Array(start[nN]), eid = new Int32Array(start[nN]), w = new Float32Array(start[nN]);
+  E.forEach((e, k) => {
+    const t = Math.max(1, e[5]) / (CSPEED[e[2]] / 3.6);
+    let p = fill[e[0]]++; to[p] = e[1]; eid[p] = k; w[p] = t;
+    if (!(e[4] & 4)) { p = fill[e[1]]++; to[p] = e[0]; eid[p] = -k - 1; w[p] = t; }
+  });
+  const CELL = 1500, grid = new Map();
+  for (let i = 0; i < nN; i++) if (deg[i] > 0) { const k = Math.floor(nx[i] / CELL) * 100000 + Math.floor(nz[i] / CELL); (grid.get(k) || grid.set(k, []).get(k)).push(i); }
+  CNET = { nN, nx, nz, start, to, eid, w, grid, CELL, edges: E, names: roads.names, cache: new Map(), vmax: 32,
+    dist: new Float64Array(nN), prev: new Int32Array(nN), stamp: new Uint32Array(nN), run: 0 };
+  PLACES = (places || []).filter(p => !inBudapest({ x: p[0] / 100, z: p[1] / 100 })).map(([x, z, name, kind, pop]) => ({ x: x / 100, z: z / 100, name, kind, pop: pop || (kind === 'city' ? 40000 : kind === 'town' ? 8000 : 900) }));
+  return CNET;
+}
+function countryRoute(a, b) {
+  const N = CNET, na = nearestNode(a.x * 100, a.z * 100, N), nb = nearestNode(b.x * 100, b.z * 100, N);
+  if (na < 0 || nb < 0) return null;
+  const key = na + '|' + nb;
+  let r = N.cache.get(key);
+  if (!r) {
+    const path = na === nb ? [] : shortest(na, nb, N); if (!path) return null;
+    let pts = [{ x: N.nx[na] / 100, z: N.nz[na] / 100 }], m = 0, roads = new Map();
+    for (const s of path) {
+      const k = s >= 0 ? s : -s - 1, e = N.edges[k]; let ep = edgePts(k, N); if (s < 0) ep = ep.reverse();
+      for (let i = 1; i < ep.length; i++) pts.push({ x: ep[i][0] / 100, z: ep[i][1] / 100 });
+      m += e[5]; if (e[2] <= 2) { const nm = N.names[e[3]]; if (nm) roads.set(nm, (roads.get(nm) || 0) + e[5]); }
+    }
+    const via = [...roads.entries()].sort((x, y) => y[1] - x[1]).slice(0, 2).map(x => x[0]);
+    r = { pts: simplify(pts, 0.4), m, via };
+    N.cache.set(key, r); if (N.cache.size > 200) N.cache.delete(N.cache.keys().next().value);
+  }
+  const first = r.pts[0], last = r.pts[r.pts.length - 1];
+  const extra = Math.hypot(first.x - a.x, first.z - a.z) + Math.hypot(last.x - b.x, last.z - b.z);
+  return { pts: [{ x: a.x, z: a.z }, ...r.pts, { x: b.x, z: b.z }], km: Math.max(0.3, (r.m / 100 + extra * 1.3) * 0.1), bridge: null, via: r.via };
+}
+// Settlements outside Budapest (map units, population).
+export const places = () => PLACES;
+export function townAt(x, z) {
+  let best = null, bd = Infinity;
+  for (const p of PLACES) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; best = p; } }
+  return best;
+}
+// A spot in a settlement: a point on a road near its centre.
+export function spotInTown(p, rnd) {
+  const r = (p.pop > 50000 ? 25 : p.pop > 10000 ? 12 : 5) * Math.sqrt(rnd()), a = rnd() * Math.PI * 2;
+  const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+  if (CNET) { const n = nearestNode(x * 100, z * 100, CNET); if (n >= 0 && Math.hypot(CNET.nx[n] / 100 - x, CNET.nz[n] / 100 - z) < 12) return { x: +((CNET.nx[n] / 100 + x) / 2).toFixed(2), z: +((CNET.nz[n] / 100 + z) / 2).toFixed(2) }; }
+  return { x: +x.toFixed(2), z: +z.toFixed(2) };
+}
+// Name of a national road near a point (for addresses outside Budapest).
+export function roadNameAt(x, z) {
+  if (!CNET) return '';
+  const n = nearestNode(x * 100, z * 100, CNET); if (n < 0) return '';
+  for (let p = CNET.start[n]; p < CNET.start[n + 1]; p++) { const s = CNET.eid[p], e = CNET.edges[s >= 0 ? s : -s - 1], nm = CNET.names[e[3]]; if (nm && !/^(\d|M\d)/.test(nm)) return nm.replace(/ \(.*\)$/, ''); }
+  return '';
 }
 
 // A random street address in a district.
@@ -201,10 +271,13 @@ export function along(pts, t) {
 }
 
 // Transport modes: speed km/h, fixed wait in minutes, cost per trip / per km.
+// far: speed outside the city; longKm/longPerKm: intercity train or coach instead of the city's public transport.
 export const MODES = {
-  car: { name: 'Saját autóval', kmh: 26, wait: 5, fixed: 0, perKm: 0.13 },
-  bkv: { name: 'Tömegközlekedéssel', kmh: 15, wait: 12, fixed: 1.2, perKm: 0 },
-  taxi: { name: 'Taxival', kmh: 28, wait: 10, fixed: 3.5, perKm: 1.05 },
+  car: { name: 'Saját autóval', kmh: 26, far: 78, wait: 5, fixed: 0, perKm: 0.13 },
+  bkv: { name: 'Tömegközlekedéssel', farName: 'Vonattal, busszal', kmh: 15, far: 48, wait: 12, farWait: 35, fixed: 1.2, perKm: 0, longPerKm: 0.045 },
+  taxi: { name: 'Taxival', kmh: 28, far: 80, wait: 10, fixed: 3.5, perKm: 1.05 },
 };
-export const tripMinutes = (km, mode) => Math.round(MODES[mode].wait + km / MODES[mode].kmh * 60);
-export const tripCost = (km, mode) => +(MODES[mode].fixed + km * MODES[mode].perKm).toFixed(2);
+const CITY_KM = 14;
+export const tripMinutes = (km, mode) => { const M = MODES[mode], city = Math.min(km, CITY_KM), rest = km - city; return Math.round((rest > 0 && M.farWait ? M.farWait : M.wait) + city / M.kmh * 60 + rest / M.far * 60); };
+export const tripCost = (km, mode) => { const M = MODES[mode]; return +(M.fixed + km * M.perKm + (M.longPerKm && km > CITY_KM ? (km - CITY_KM) * M.longPerKm : 0)).toFixed(2); };
+export const modeName = (mode, km) => km > CITY_KM && MODES[mode].farName ? MODES[mode].farName : MODES[mode].name;

@@ -226,7 +226,7 @@ function dailySearch(e) {
   const lines = ['Szia! Ezeket találtam ma, szerintem jó áron vannak:'];
   const actions = [];
   for (const { l, est } of picks) {
-    lines.push(`• ${carName(l.car)} (${l.car.year}, ${l.car.km.toLocaleString('hu-HU')} km, ${l.district} ker.): ${eur(l.ask)}. Szerintem kb. ${eur(est)} lehet az értéke.`);
+    lines.push(`• ${carName(l.car)} (${l.car.year}, ${l.car.km.toLocaleString('hu-HU')} km, ${G.whereShort(l)}): ${eur(l.ask)}. Szerintem kb. ${eur(est)} lehet az értéke.`);
     actions.push({ a: 'view', label: `Megnézem neked: ${carName(l.car)}`, ref: l.id }, { a: 'open', label: `Magam nézem meg: ${carName(l.car)}`, ref: l.id });
   }
   lines.push('Ha szeretnéd, elmegyek és megnézem őket, alkuszom is. Megvenni csak akkor veszem meg, ha szólsz.', e.name);
@@ -257,7 +257,7 @@ function report(e, l) {
   l.reservedUntil = S().t + 36 * HOUR;
   e.stats.viewed++;
   const est = estimate(e, l);
-  const lines = [`Megnéztem: ${carName(c)} (${c.year}, ${c.km.toLocaleString('hu-HU')} km), ${l.seller.name}, ${l.district} kerület.`,
+  const lines = [`Megnéztem: ${carName(c)} (${c.year}, ${c.km.toLocaleString('hu-HU')} km), ${l.seller.name}, ${l.town || l.district + ' kerület'}.`,
     `Szerintem az állapota ${condLabel(overall(c.comps))}.`,
     known.length ? 'Ezeket a hibákat láttam rajta:' : 'Hibát nem láttam rajta.', ...known.map(f => `• ${faultName(f)} (javítás kb. ${eur(f.cost)})`),
     `A hirdetési ár ${eur(l.ask)} volt, lealkudtam ${eur(deal)}-ra. Szerintem kb. ${eur(est)} az értéke.`,
@@ -440,6 +440,7 @@ export function repayLoan(id) {
 }
 
 // One entry point for buttons inside e-mails.
+export const mailHandlers = {};
 export function mailAction(id, a, ref, input) {
   const m = getMail(id); if (!m) return { err: 'Nem található.' };
   switch (a) {
@@ -453,5 +454,6 @@ export function mailAction(id, a, ref, input) {
     case 'raise': return answerRaise(id, true);
     case 'noraise': return answerRaise(id, false);
   }
+  if (mailHandlers[a]) return mailHandlers[a](id, input, ref);
   return { err: 'Ismeretlen művelet.' };
 }
