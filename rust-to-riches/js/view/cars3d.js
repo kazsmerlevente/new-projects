@@ -820,6 +820,7 @@ function mats() {
   shared.caliper = new THREE.MeshStandardMaterial({ color: '#2a2c30', roughness: 0.5, metalness: 0.4 });
   shared.caliperRed = new THREE.MeshStandardMaterial({ color: '#a3161c', roughness: 0.35, metalness: 0.2 });
   shared.barrel = new THREE.MeshStandardMaterial({ color: '#4a4d52', roughness: 0.5, metalness: 0.7, side: THREE.BackSide });
+  shared.wellIn = new THREE.MeshStandardMaterial({ color: '#08090a', roughness: 0.95, side: THREE.BackSide });
   shared.chrome = new THREE.MeshStandardMaterial({ color: '#e6e9ed', roughness: 0.08, metalness: 1 });
   shared.shadow = new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: 0.42, depthWrite: false, alphaMap: shadowTex() });
   for (const m of Object.values(shared)) m.userData.shared = true;
@@ -893,8 +894,8 @@ export function buildCar(car, opts = {}) {
   // wheel wells
   const plain = new THREE.MeshStandardMaterial({ color: hexOf(car.color), roughness: 0.35, metalness: metallic ? 0.5 : 0.1 });
   for (const xa of [S.xaf, S.xar]) {
-    const well = new THREE.Mesh(cached(`well|${S.r.toFixed(3)}|${S.hw.toFixed(3)}`, () => new THREE.CylinderGeometry(S.r + 0.06, S.r + 0.06, S.hw * 2 - 0.1, 24, 1, true, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2)), m.liner);
-    well.material = m.liner; well.position.set(xa, S.r, 0); g.add(well);
+    const well = new THREE.Mesh(cached(`well|${S.r.toFixed(3)}|${S.hw.toFixed(3)}`, () => new THREE.CylinderGeometry(S.r + 0.06, S.r + 0.06, S.hw * 2 - 0.1, 24, 1, true, Math.PI / 2, Math.PI).rotateX(Math.PI / 2)), m.wellIn);
+    well.position.set(xa, S.r, 0); g.add(well); // the upper half only, seen from inside: nothing hangs below the wheels
   }
   // mirrors, wipers, aerial, rails, exhaust
   const mirrorBody = cached('mirror', () => new THREE.SphereGeometry(1, 16, 10));
