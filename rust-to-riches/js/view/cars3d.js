@@ -168,14 +168,15 @@ export function carShape(car, year) {
   // without generation data, older cars are scaled down a little from today's size
   const k = gen ? 1 : [0.95, 0.98, 1][era];
   const L = s[0] * k, W = s[1] * (gen || era ? 1 : 0.96), H = s[2] * (gen || era ? 1 : 1.01), wb = s[3] * k;
-  const r = s[4] - [0.025, 0.01, 0][era] - (gen ? clamp((base[3] - s[3]) * 0.06, 0, 0.03) : 0);
+  const r = s[4] + (body === 'wagon' ? [0, 0.006, 0.015][era] : 0) - [0.025, 0.01, 0][era] - (gen ? clamp((base[3] - s[3]) * 0.06, 0, 0.03) : 0);
   const hw = W / 2 - 0.015, xf = L / 2, xr = -L / 2, ohF = (L - wb) * 0.54, xaf = xf - ohF, xar = xaf - wb;
   const gc = suv ? 0.2 : 0.135, small = L < 4.1;
-  let belt = [0.86, 0.93, 0.97][era] + (suv ? 0.16 : 0) + (small ? 0.02 : 0) + (t === 'pickup' ? 0.04 : 0) + (G.belt || 0);
+  let belt = [0.86, 0.93, 0.97][era] + (suv ? 0.16 : 0) + (small ? 0.02 : 0) + (t === 'pickup' ? 0.04 : 0) + (body === 'wagon' ? [0, 0.03, 0.055][era] : 0) + (G.belt || 0); // newer estates: a high waist, a slim glasshouse
   belt = Math.min(belt, H - 0.43);
-  const hoodF = [0.72, 0.79, 0.83][era] + (suv ? 0.16 : 0) + (small ? 0.03 : 0) + (t === 'pickup' ? 0.09 : 0) + (G.hood || 0); // pickups: a tall, blunt nose
+  const wagB = body === 'wagon';
+  const hoodF = [0.72, 0.79, 0.83][era] + (wagB ? [0, 0.01, 0.025][era] : 0) + (suv ? 0.16 : 0) + (small ? 0.03 : 0) + (t === 'pickup' ? 0.09 : 0) + (G.hood || 0); // pickups: a tall, blunt nose
   const rake = ((G.rake || [33, 29, 26][era] + (suv ? 5 : 0) + (small ? 3 : 0)) * Math.PI) / 180;
-  const xw0 = xaf - [0.32, 0.17, 0.12][era] + (small ? 0.1 : 0) + (G.aw || 0), xw1 = xw0 - (H - belt - 0.03) / Math.tan(rake);
+  const xw0 = xaf - [0.32, 0.17, 0.12][era] - (wagB ? [0, 0.05, 0.11][era] : 0) + (small ? 0.1 : 0) + (G.aw || 0), xw1 = xw0 - (H - belt - 0.03) / Math.tan(rake);
   const fast = body === 'fast' || body === 'coupe' || (!G.body && FAST.has(model.id));
   const nose = hoodF - (era === 0 ? 0.08 : 0.085) + (G.nose || 0);
   // rd: how rounded the body is (0 = crisp, 1 = soft like a Golf V-VIII): rounder corners seen from above, sides that tuck in
@@ -222,13 +223,13 @@ export function carShape(car, year) {
     // estates: the roof falls a little toward the back and the tailgate leans forward (more on newer cars), so they do not
     // read as vans; suvs and mpvs stay upright
     const wag = body === 'wagon';
-    xr1 = xr + (G.tail || (wag ? [0.3, 0.38, 0.42][era] : 0.3));
+    xr1 = xr + (G.tail || (wag ? [0.3, 0.42, 0.52][era] : 0.3));
     // the roof is one clean arc that falls a little toward the back; the tailgate runs straight down to the lamps
-    const df = 0.02, dr = (suv ? 0.035 : wag ? [0.05, 0.065, 0.08][era] : 0.05) + 0.025 * rd, q = Math.sqrt(dr / df), xp = (xr1 + q * xw1) / (1 + q), kq = df / ((xw1 - xp) * (xw1 - xp));
+    const df = 0.02, dr = (suv ? 0.035 : wag ? [0.05, 0.075, 0.1][era] : 0.05) + 0.025 * rd, q = Math.sqrt(dr / df), xp = (xr1 + q * xw1) / (1 + q), kq = df / ((xw1 - xp) * (xw1 - xp));
     for (const u of [0.15, 0.3, 0.45, 0.6, 0.75, 0.88]) { const x = lerp(xw1, xr1, u); P.push([x, H - kq * (x - xp) * (x - xp)]); }
     const gx = xr + Math.min(0.1, (G.tail || 0.3) - 0.08), gy = belt + 0.05;
     P.push([xr1, H - dr], [lerp(xr1, gx, 0.5), lerp(H - dr, gy, 0.5)], [gx, gy], [xr + 0.03, belt - 0.05], [xr, belt - 0.3]);
-    xCs = xr + (suv ? 0.42 : wag ? (G.tail || [0.3, 0.38, 0.42][era]) + 0.05 : 0.33);
+    xCs = xr + (suv ? 0.42 : wag ? (G.tail || [0.3, 0.42, 0.52][era]) + 0.05 : 0.33);
   }
   P.sort((a, b) => a[0] - b[0]);
   const top = pchip(P);
@@ -909,7 +910,8 @@ export function buildCar(car, opts = {}) {
   if (S.t !== 'sedan' && S.t !== 'pickup' && !S.fast) { const w = new THREE.Mesh(cached('rwiper', () => new THREE.BoxGeometry(0.02, 0.012, 0.36)), m.trim); const wx = S.xr + 0.14, sl = Math.atan2(S.top(wx + 0.06) - S.top(wx - 0.06), 0.12); w.position.set(wx, S.top(wx) + 0.012, 0.05); w.rotation.set(0.7, 0, sl); g.add(w); } // the rear wiper lies on the tailgate glass
   if (S.era === 2) { const fin = new THREE.Mesh(mirrorBody, S.model.make === 'teslo' ? m.glass : plain); fin.scale.set(0.1, 0.045, 0.03); fin.position.set(S.xr1 + 0.3, S.top(S.xr1 + 0.3) + 0.012, 0); g.add(fin); }
   else { const ant = new THREE.Mesh(cached('ant', () => new THREE.CylinderGeometry(0.003, 0.004, 0.42, 5)), m.trim); ant.position.set(S.xr1 + 0.15, S.H + 0.17, 0); ant.rotation.z = 0.45; g.add(ant); }
-  if (((S.suv && S.t !== 'pickup') || S.t === 'wagon') && S.era > 0) for (const s of [-1, 1]) {
+  const railP = S.t === 'pickup' ? 0 : S.suv ? (S.era ? 0.85 : 0.6) : S.model.body === 'mpv' ? 0.35 : S.t === 'wagon' ? [0.6, 0.55, 0.4][S.era] : 0; // not every car has roof rails
+  if (rng('rails' + car.id)() < railP) for (const s of [-1, 1]) {
     const len = (S.xw1 - S.xr1) * 0.72, rail = new THREE.Mesh(cached(`rail|${len.toFixed(2)}`, () => new THREE.BoxGeometry(len, 0.035, 0.035)), S.model.make === 'bavarra' || S.model.make === 'audex' ? m.chrome : m.trim);
     const xm = (S.xw1 + S.xr1) / 2 - 0.02, sec = section(S, xm), x0 = xm - len / 2, x1 = xm + len / 2; const ry = x => { const e = section(S, x).ey; return e + 0.29 * (S.top(x) - e) + 0.012; }; rail.position.set(xm, (ry(x0) + ry(x1)) / 2, s * sec.wr * 0.84); rail.rotation.z = Math.atan2(ry(x1) - ry(x0), len); g.add(rail); // follows the roof line, sitting on its curved edge
   }
