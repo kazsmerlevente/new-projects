@@ -160,6 +160,7 @@ export function sendToOwn(wsId, carId, items) {
     if (w.type === 'comp') w.target = G.refurbQuote(c, w.comp).target;
     return w;
   });
+  c.booking = null; // the own workshop takes it instead of the outside shop
   c.place = { kind: 'shop', ws: wsId, until: 9e15, back: c.place.id, work, since: S().t };
   if (c.id === S().player.carId) G.log('A saját autód a műhelyben van, addig tömegközlekedéssel jársz.', 'warn');
   G.log(`${carName(c)} bekerült a saját műhelyedbe (${q.hours} munkaóra).`);

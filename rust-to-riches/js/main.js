@@ -384,7 +384,7 @@ function viewListing(id) {
 
 function carStatus(c) {
   const S = G.S, pl = c.place;
-  if (pl.kind === 'prop') return `${PROPERTIES[pl.id].name}`;
+  if (pl.kind === 'prop') return `${PROPERTIES[pl.id].name}${c.booking ? `, szervizidőpont: ${fmtDate(c.booking.at)}` : ''}`;
   if (pl.kind === 'shop' && pl.ws) return `Saját műhelyben (${PROPERTIES[pl.ws].name}), ${Math.round(SV.jobProgress(c) * 100)}% kész`;
   if (pl.kind === 'shop') return `Szervizben, kész: ${fmtDate(pl.until)}`;
   if (pl.kind === 'transit') return `Tréleren, érkezik: ${fmtDate(pl.until)}`;
@@ -420,7 +420,8 @@ function viewCar(id) {
       <div class="row"><input type="number" id="askIn" value="${suggested}" style="flex:1" inputmode="numeric" aria-label="Eladási ár"><button class="btn sm main" data-a="list">${G.prop(c.place.id) && G.prop(c.place.id).dealer === 'open' ? 'Kiállítom a kereskedésben (ingyen)' : `Meghirdetem (${AD_FEE} €)`}</button></div>
       <span class="hint">Becsült piaci érték: ${eur(val)}. Magasabb árnál kevesebb vevő jelentkezik, de alkudni mindig fognak.</span>
       <button class="btn sm" data-a="trader">Azonnal eladom felvásárlónak: ${eur(G.traderPrice(c))}</button></div>`;
-    act += `<div class="box"><b>Javítás és felújítás</b><div class="row"><button class="btn sm" data-a="shop">Szervizbe viszem…</button><button class="btn sm" data-a="detail" ${c.detailed ? 'disabled' : ''}>${c.detailed ? 'Már kitakarítottad' : 'Kitakarítom magam (4 óra, 25 €)'}</button></div><span class="hint">Szerviz: ${esc(SHOP.name)}, ${SHOP.d} ker. Hétköznap 8–17, szombaton 8–12. Elszállítják és visszahozzák (40 €).</span></div>`;
+    if (c.booking) act += `<div class="box"><b>Szervizidőpont: ${fmtDate(c.booking.at)}</b><span class="hint">Akkor jönnek érte, és akkor kell fizetni. Ha addig meghirdeted vagy elviszed máshová, az időpont elmarad.</span><button class="btn sm danger" data-a="unbook">Időpont lemondása</button></div>`;
+    act += `<div class="box"><b>Javítás és felújítás</b><div class="row"><button class="btn sm" data-a="shop">Szervizbe viszem…</button><button class="btn sm" data-a="detail" ${c.detailed ? 'disabled' : ''}>${c.detailed ? 'Már kitakarítottad' : 'Kitakarítom magam (4 óra, 25 €)'}</button></div><span class="hint">Szerviz: ${esc(SHOP.name)}, ${SHOP.d} ker. Hétköznap 8–17, szombaton 8–12. Elszállítják és visszahozzák (40 €). Első szabad időpont: ${fmtDate(G.shopDate())}.</span></div>`;
     if (c.id !== S.player.carId) act += `<button class="btn sm" data-a="personal">Mostantól ezzel járok</button>`;
   }
   const profit = val - invest;
@@ -605,6 +606,7 @@ $('pbody').addEventListener('click', e => {
     if (a === 'dismantle') confirmDlg('Bontás', `${G.dismantleHours(c)} óra munka, ezalatt nem mehetsz sehová. Az ép alkatrészeket egyenként meghirdeted, a kaszni a vasátvevőé.`, 'Szétszedem', () => { const r = G.dismantle(id); if (r.err) toast(r.err, 'warn'); else { ui.view = null; renderPanel(true); } });
     if (a === 'personal') res(G.setPersonal(id));
     if (a === 'shop') shopDialog(id);
+    if (a === 'unbook') res(G.cancelBooking(id));
     if (t.dataset.offer) {
       const [k, oid] = t.dataset.offer.split(':');
       if (k === 'acc') { res(G.acceptOffer(id, oid)); ui.view = null; renderPanel(true); }
@@ -672,7 +674,7 @@ function shopDialog(id) {
   const where = () => { const el = $('modalRoot').querySelector('#shopWhere'); return el ? el.value : 'ext'; };
   const sum = () => {
     const sel = [...$('modalRoot').querySelectorAll('input:checked')].map(i => items.find(x => x.key === i.value).it), w = where();
-    if (w === 'ext') return { text: `Összesen: ${eur(sel.reduce((s2, it) => s2 + items.find(x => x.it === it).cost, 40))}`, hint: '(szállítással)' };
+    if (w === 'ext') return { text: `Összesen: ${eur(sel.reduce((s2, it) => s2 + items.find(x => x.it === it).cost, 40))}`, hint: `(szállítással). Első szabad időpont: ${fmtDate(G.shopDate())}, akkor jönnek az autóért és akkor fizetsz.` };
     const q = SV.ownQuote(w, c, sel);
     return { text: `Alkatrész${q.transfer ? ' és szállítás' : ''}: ${eur(q.total)} · ${q.hours} munkaóra`, hint: q.missing.length ? `Hiányzik: ${q.missing.join(', ')}` : 'A munkát a szerelőid végzik.' };
   };
@@ -682,7 +684,7 @@ function shopDialog(id) {
   <p class="hint">Válaszd ki a munkákat. Az ismeretlen hibákra a szerelő is rátalálhat. Az árak a külső szerviz árai.</p>
   <div>${items.map(x => `<label class="check"><input type="checkbox" value="${x.key}"><span>${esc(x.name)}<br><small class="muted">kb. ${x.hours} munkaóra</small></span><b>${eur(x.cost)}</b></label>`).join('')}</div>
   <p><b id="shopSum"></b> <span class="hint" id="shopHint"></span></p>
-  <div class="row" style="justify-content:flex-end"><button class="btn" data-a="no">Mégse</button><button class="btn main" data-a="go">Szervizbe küldöm</button></div>`, (a, close, root) => {
+  <div class="row" style="justify-content:flex-end"><button class="btn" data-a="no">Mégse</button><button class="btn main" data-a="go">Megrendelem</button></div>`, (a, close, root) => {
     if (a === 'no') return close();
     const sel = [...root.querySelectorAll('input:checked')].map(i => items.find(x => x.key === i.value).it), w = where();
     const r = w === 'ext' ? G.sendToShop(id, sel) : SV.sendToOwn(w, id, sel); if (r.err) { toast(r.err, 'warn'); return; }

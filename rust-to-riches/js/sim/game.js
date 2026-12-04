@@ -430,25 +430,50 @@ function canWorkOn(c) {
   return null;
 }
 
-// items: [{type:'fault', idx}|{type:'comp', comp}]
-export function sendToShop(carId, items) {
-  const c = car(carId); const why = canWorkOn(c); if (why) return { err: why };
-  if (!items.length) return { err: 'Válassz legalább egy munkát.' };
+// The outside shop is booked up: the first free date is usually three days out, in busy weeks a whole week.
+export const SHOP_PICKUP = 40;
+export function shopDate() {
+  const d = new Date(S.t); d.setDate(d.getDate() + (S.shopWait || 3)); d.setHours(8, 0, 0, 0);
+  if (d.getDay() === 0) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+function shopWork(c, items) {
   let cost = 0, hours = 0; const work = [];
   for (const it of items) {
-    if (it.type === 'fault') { const q = repairQuote(c, it.idx); cost += q.cost; hours += q.hours; work.push(it); }
+    if (it.type === 'fault') { const f = c.faults[it.idx]; if (!f || f.fixed) continue; const q = repairQuote(c, it.idx); cost += q.cost; hours += q.hours; work.push(it); }
     else { const q = refurbQuote(c, it.comp); if (q) { cost += q.cost; hours += q.hours; work.push({ ...it, target: q.target }); } }
   }
-  const pickup = 40;
-  if (S.money < cost + pickup) return { err: `Nincs elég pénzed (${eur(cost + pickup)} kellene).` };
-  pay(cost + pickup, `Szerviz: ${carName(c)} (${work.length} tétel, szállítással)`); c.spent = (c.spent || 0) + cost + pickup;
-  const back = c.place.id;
-  const until = addWorkHours(S.t + 2 * HOUR, hours);
-  c.place = { kind: 'shop', until, back, work };
-  if (c.id === S.player.carId) log('Figyelem: a saját autód szervizben van, addig tömegközlekedéssel jársz.', 'warn');
-  log(`${carName(c)} szervizbe került. Elkészül: ${fmtDate(until)}.`);
+  return { cost, hours, work };
+}
+// items: [{type:'fault', idx}|{type:'comp', comp}]. Books the first free date; the shop collects the car then and
+// is paid when it collects it.
+export function sendToShop(carId, items) {
+  const c = car(carId); const why = canWorkOn(c); if (why) return { err: why };
+  if (c.booking) return { err: `Erre az autóra már van szervizidőpontod: ${fmtDate(c.booking.at)}.` };
+  if (!items.length) return { err: 'Válassz legalább egy munkát.' };
+  const { cost, work } = shopWork(c, items), at = shopDate();
+  c.booking = { at, items: work.map(w => (w.type === 'fault' ? { type: 'fault', idx: w.idx } : { type: 'comp', comp: w.comp })) };
+  log(`Szervizidőpont: ${fmtDate(at)}, ${carName(c)}. Akkor jönnek érte; a javítás (kb. ${eur(cost + SHOP_PICKUP)} szállítással) akkor fizetendő.`);
   emit('cars');
-  return { ok: true, until };
+  return { ok: true, at };
+}
+export function cancelBooking(carId) { const c = car(carId); if (c && c.booking) { c.booking = null; log(`Lemondtad a szervizidőpontot: ${carName(c)}.`); emit('cars'); } return { ok: true }; }
+function startShop(c) {
+  const b = c.booking;
+  if (c.place.kind === 'transit') return; // they wait until it arrives
+  c.booking = null;
+  const drop = why => log(`Elmaradt a szervizidőpont (${carName(c)}): ${why}`, 'warn', { open: { car: c.id } });
+  if (c.place.kind !== 'prop') return drop('az autó nem volt a helyén.');
+  if (saleOf(c.id)) return drop('az autó meg van hirdetve.');
+  const { cost, hours, work } = shopWork(c, b.items);
+  if (!work.length) return drop('már nincs rajta elvégezni való munka.');
+  if (S.money < cost + SHOP_PICKUP) return drop(`nem volt elég pénzed (${eur(cost + SHOP_PICKUP)} kellett volna).`);
+  pay(cost + SHOP_PICKUP, `Szerviz: ${carName(c)} (${work.length} tétel, szállítással)`); c.spent = (c.spent || 0) + cost + SHOP_PICKUP;
+  const until = addWorkHours(S.t + HOUR, hours);
+  c.place = { kind: 'shop', until, back: c.place.id, work };
+  if (c.id === S.player.carId) log('Figyelem: a saját autód szervizben van, addig tömegközlekedéssel jársz.', 'warn');
+  log(`Elvitték szervizbe: ${carName(c)}. Elkészül: ${fmtDate(until)}.`, 'info', { open: { car: c.id } });
+  emit('cars');
 }
 
 function finishShop(c) {
@@ -763,6 +788,8 @@ function daily() {
     if (rnd() < 0.15) c.comps.gumi = Math.max(5, c.comps.gumi - 1);
   }
   sellParts();
+  // how booked up the outside shop is
+  S.shopWait = rnd() < 0.2 ? 7 : 3;
   hooks.daily.forEach(f => f());
   save();
 }
@@ -801,6 +828,7 @@ export function advance(minutes) {
     for (const c of S.cars) {
       if (c.place.kind === 'transit' && c.place.until <= S.t) { c.place = { kind: 'prop', id: c.place.to }; log(`A tréler leszállította: ${carName(c)}.`, 'good', { open: { car: c.id } }); emit('cars'); if (hiddenFaults(c).length && rnd() < 0.2) revealRandom(c, 'Lerakodáskor'); }
       if (c.place.kind === 'shop' && c.place.until <= S.t) { finishShop(c); emit('cars'); }
+      if (c.booking && c.booking.at <= S.t) startShop(c);
     }
     if (S.t === nextHour) {
       const d0 = new Date(t0), d1 = new Date(S.t);

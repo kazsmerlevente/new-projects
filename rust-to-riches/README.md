@@ -92,6 +92,7 @@ Országos adatok újragenerálása: `python3 tools/map/build_country.py hungary.
 - Autófotók: a fotóstúdió 45°-os elölnézetből fényképez (mint egy hirdetésfotó), az oldalsó ablakok már nem tükröződnek fehérre.
 
 ### v0.7: törött és hibás autók
+- Külső szerviz időpontra: az első szabad időpont általában 3 nap múlva van, zsúfolt heteken (minden nap 20% eséllyel) 7 nap múlva. Az időpontot a szervizablakban és az autó lapján is látni. A szerviz akkor viszi el az autót, és akkor kell fizetni. Ha addig meghirdeted, eladod vagy a saját műhelyedbe viszed, az időpont elmarad; le is mondható.
 - A piacon a hirdetések kb. hatoda sérült vagy nagy hibás autó: törött (kisebb vagy nagyobb törés elöl, hátul vagy oldalt), totálkáros, motorhibás vagy váltóhibás. A hirdetés első mondata megmondja, mi a baja, a listán címke jelzi, a részletes keresőben pedig szűrni lehet rá (csak ép / csak sérült / törött / totálkáros / motor- vagy váltóhibás).
 - Törésmodell (`js/data/catalog.js` FAULTS, `special`): zónánként három fokozat (lökhárító és karcok → törött eleje/hátulja/ajtók → roncsolódott eleje, hátulja vagy oldala). Súlyos töréshez gyakran járul kioldott légzsák, baleseti futóműsérülés és rejtett alvázsérülés (ez utóbbi csak átvizsgálással derül ki). Totálkáros az autó, ha a javítás többe kerülne az ép értékének 70%-ánál: javítás után is kb. 15%-kal kevesebbet ér, mint ép társai.
 - A rossz motor (motorcsere) és a rossz váltó (váltócsere, automatánál drágább) a súlyos törésekhez hasonlóan nem menetképessé teszi az autót: csak trélerrel lehet elvinni, és nem lehet vele járni.
