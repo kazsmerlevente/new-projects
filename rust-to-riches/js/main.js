@@ -268,6 +268,7 @@ const COND_STEPS = [['rossz', 0], ['gyenge', 40], ['átlagos', 55], ['jó', 70],
 const BODY_KEY = b => (b === 'fast' ? 'hatch' : b);
 const BODIES = [['hatch', 'ferdehátú'], ['sedan', 'szedán'], ['wagon', 'kombi'], ['suv', 'SUV'], ['mpv', 'egyterű'], ['coupe', 'kupé'], ['van', 'kisbusz'], ['pickup', 'pickup']];
 const SORTS = [['posted', 'Feladás ideje', 'desc'], ['ask', 'Ár', 'asc'], ['year', 'Évjárat', 'desc'], ['km', 'Kilométer', 'asc'], ['cond', 'Állapot (hirdetés szerint)', 'desc'], ['dist', 'Távolság', 'asc'], ['name', 'Név (ABC)', 'asc'], ['value', 'Ár a piaci értékhez képest', 'asc']];
+const SEGS = [['small', 'kisautó', /kisautó|kis SUV|roadster/], ['compact', 'kompakt', /kompakt/], ['mid', 'közép / felső / nagy', /közép|felső|nagy/], ['lux', 'luxus', /luxus/], ['prem', 'prémium', /prémium/], ['sport', 'sportos', /sport|roadster/]]; // the catalog's many segments in a few groups
 const num = v => (v === '' || v == null ? null : +v);
 function marketRows() {
   const S = G.S, f = ui.f, p = G.playerPos(), now = S.t;
@@ -281,7 +282,7 @@ function marketRows() {
     if (f.body.length && !f.body.includes(BODY_KEY(bodyOf(c, m.body).body))) return false;
     if (f.fuel.length && !f.fuel.includes(c.fuel)) return false;
     if (f.gear.length && !f.gear.includes(c.gearbox)) return false;
-    if (f.seg.length && !f.seg.includes(m.seg)) return false;
+    if (f.seg.length && !SEGS.some(([k, , re]) => f.seg.includes(k) && re.test(m.seg))) return false;
     if (f.seller === 'dealer' && !l.seller.dealer) return false;
     if (f.seller === 'private' && l.seller.dealer) return false;
     if (f.urgent && !l.urgent) return false;
@@ -310,21 +311,20 @@ function viewMarket() {
   const makes = Object.entries(MAKES).sort((a, b) => a[1].name.localeCompare(b[1].name, 'hu')).map(([k, m]) => [k, m.name]);
   const models = f.make ? Object.values(MODEL).filter(m => m.make === f.make).map(m => [m.id, m.name]) : [];
   const fuels = [...new Set(S.listings.map(l => l.car.fuel))].sort().map(x => [x, x]);
-  const segs = [...new Set(Object.values(MODEL).map(m => m.seg))].sort((a, b) => a.localeCompare(b, 'hu')).map(x => [x, x]);
   const ys = S.listings.map(l => l.car.year), y0 = ys.length ? Math.min(...ys) : 1995, y1 = ys.length ? Math.max(...ys) : G.nowYear();
   const so = SORTS.find(x => x[0] === f.sort) || SORTS[0];
   const adv = `<div class="adv">
     <div class="two"><label>Márka<select data-f="make">${opt(makes, f.make, 'Összes márka')}</select></label>
     <label>Típus<select data-f="model" ${f.make ? '' : 'disabled'}>${opt(models, f.model, f.make ? 'Összes típus' : 'Előbb válassz márkát')}</select></label></div>
     <b>Karosszéria</b>${chips('body', BODIES)}
-    <b>Kategória</b>${chips('seg', segs)}
+    <b>Kategória</b>${chips('seg', SEGS)}
     <b>Üzemanyag</b>${chips('fuel', fuels)}
     <b>Váltó</b>${chips('gear', [['manuális', 'manuális'], ['automata', 'automata']])}
     ${range('Évjárat', 'yMin', 'yMax', '', 1, [y0, y1])}
-    ${range('Ár', 'pMin', 'pMax', '€', 100, ['0', 'bármennyi'])}
-    ${range('Kilométer', 'kmMin', 'kmMax', 'km', 1000, ['0', 'bármennyi'])}
+    ${range('Ár', 'pMin', 'pMax', '€', 100, ['min', 'max'])}
+    ${range('Kilométer', 'kmMin', 'kmMax', 'km', 1000, ['min', 'max'])}
     <div class="rng"><span>Állapot</span><select data-f="cMin" aria-label="Állapot legalább">${opt(COND_STEPS.map(([t, v]) => [v, t]), f.cMin, 'bármilyen')}</select><i>–</i><select data-f="cMax" aria-label="Állapot legfeljebb">${opt(COND_STEPS.map(([t, v]) => [v, t]), f.cMax, 'bármilyen')}</select><em></em></div>
-    <div class="rng one"><span>Távolság</span><input type="number" data-f="dMax" value="${esc(f.dMax)}" placeholder="bármennyi" step="5" min="0" inputmode="numeric" aria-label="Legnagyobb távolság"><em>km-en belül (légvonalban)</em></div>
+    <div class="rng one"><span>Távolság</span><input type="number" data-f="dMax" value="${esc(f.dMax)}" placeholder="bármekkora" step="5" min="0" inputmode="numeric" aria-label="Legnagyobb távolság"><em>km-en belül (légvonalban)</em></div>
     <div class="two"><label>Feladva<select data-f="age">${opt([[1, 'az elmúlt 1 napban'], [3, 'az elmúlt 3 napban'], [7, 'az elmúlt héten']], f.age, 'bármikor')}</select></label>
     <label>Eladó<select data-f="seller">${opt([['private', 'magánszemély'], ['dealer', 'kereskedő']], f.seller, 'bárki')}</select></label></div>
     <div class="row"><label class="ck"><input type="checkbox" data-f="urgent" ${f.urgent ? 'checked' : ''}> Csak sürgős</label><label class="ck"><input type="checkbox" data-f="unseen" ${f.unseen ? 'checked' : ''}> Amit még nem néztem meg</label></div>
