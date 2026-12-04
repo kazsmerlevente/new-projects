@@ -1,0 +1,446 @@
+// Boot sequence, menus, HUD, side panel and the game loop.
+import * as G from './sim/game.js';
+import { PROPERTIES, SHOP, DIFFICULTIES, SPEEDS, BASE_RATE, LIVING_COST, CAR_FEE, AD_FEE, eur, fmtDate } from './sim/game.js';
+import { MODEL, MAKES, COMPONENTS, FAULT } from './data/catalog.js';
+import { carName, overall, condLabel, value, knownFaults, faultName, modelOf } from './sim/cars.js';
+import { DISTRICT, MODES } from './sim/world.js';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const km = n => `${Math.round(n).toLocaleString('hu-HU')} km`;
+const DAYS = ['vasárnap', 'hétfő', 'kedd', 'szerda', 'csütörtök', 'péntek', 'szombat'];
+
+// ---------- Boot: studio ident, then title ----------
+{
+  const ident = $('ident'), title = $('title');
+  const car = c => `<svg viewBox="0 0 170 60"><path d="M4 46 L12 26 L46 21 L66 6 L118 6 L142 24 L164 28 L168 46 Z" fill="${c}"/><path d="M70 10 L114 10 L132 23 L58 23 Z" fill="#080B20" opacity=".7"/><circle cx="40" cy="48" r="11" fill="#05070f"/><circle cx="134" cy="48" r="11" fill="#05070f"/><path d="M150 30 L164 31" stroke="#FFE9A3" stroke-width="3"/></svg>`;
+  document.querySelector('.cars').innerHTML = ['#2c3566', '#6b2c18', '#3a4a78', '#8a6a2a'].map(car).join('');
+  let shown = false;
+  const showTitle = () => { if (shown) return; shown = true; ident.classList.add('hide'); title.classList.remove('hide'); setTimeout(() => { ident.classList.add('gone'); $('newGame').focus({ preventScroll: true }); }, 800); };
+  setTimeout(showTitle, 3600);
+  ident.addEventListener('click', showTitle);
+  addEventListener('keydown', showTitle, { once: true });
+  if (G.hasSave()) $('cont').disabled = false;
+}
+
+// ---------- New game setup ----------
+let diffSel = null;
+{
+  const info = {
+    hard: ['2 000 €', ['Egy 25 éves autó, amivel jársz (el is adhatod)', 'Albérlet a VIII. kerületben, utcai parkolás 2 autónak', 'Nincs garázs, nincs telephely']],
+    medium: ['6 000 €', ['Egy 10–15 éves autó', 'Bérelt garázs 2 autónak a XIII. kerületben (300 €/hó)']],
+    easy: ['20 000 €', ['Egy 3 éves autó', 'Bérelt kis telephely a X. kerületben, 5 autónak (2 000 €/hó)', 'A telephelyen már áll egy 10 éves autó', 'A telephely engedélyekkel kereskedéssé alakítható']],
+  };
+  $('diffs').innerHTML = Object.entries(DIFFICULTIES).map(([k, d]) => `<button class="dcard ${k}" data-d="${k}"><h3>${d.name}</h3><div class="m">${info[k][0]}</div><ul>${info[k][1].map(x => `<li>${x}</li>`).join('')}<li>Megélhetés: ${LIVING_COST} €/hó</li></ul></button>`).join('');
+  $('diffs').addEventListener('click', e => { const b = e.target.closest('.dcard'); if (!b) return; diffSel = b.dataset.d; document.querySelectorAll('.dcard').forEach(x => x.classList.toggle('sel', x === b)); $('start').disabled = false; });
+  $('newGame').addEventListener('click', () => { $('titleMain').classList.add('gone'); $('setup').classList.remove('gone'); $('company').focus(); });
+  $('backTitle').addEventListener('click', () => { $('setup').classList.add('gone'); $('titleMain').classList.remove('gone'); });
+  $('start').addEventListener('click', () => {
+    if (!diffSel) return;
+    if (G.hasSave()) { confirmDlg('Új játék', 'A korábbi mentésed felülíródik. Biztosan új játékot kezdesz?', 'Új játék', () => { G.newGame(diffSel, $('company').value.trim()); enterGame(); }); return; }
+    G.newGame(diffSel, $('company').value.trim()); enterGame();
+  });
+  $('cont').addEventListener('click', () => { if (G.load()) enterGame(); else $('note').textContent = 'A mentés nem tölthető be.'; });
+}
+
+// ---------- In game ----------
+let M = null; // map module, loaded on demand
+const ui = { tab: 'market', view: null, f: { q: '', sort: 'new', max: '' }, dirty: true, lastMin: -1, sheetMin: false };
+const TABS = [['market', 'Piac'], ['cars', 'Autóim'], ['props', 'Ingatlanok'], ['money', 'Pénzügyek'], ['log', 'Napló']];
+
+async function enterGame() {
+  $('title').classList.add('hide');
+  setTimeout(() => $('title').classList.add('gone'), 800);
+  $('game').classList.remove('gone');
+  if (!M) {
+    M = await import('./view/map3d.js');
+    M.initMap($('map'), $('labels'), pick => { if (pick.listing) open({ listing: pick.listing }, 'market'); else if (pick.prop) open({ prop: pick.prop }, 'props'); });
+    requestAnimationFrame(loop);
+  }
+  const p = G.playerPos(); M.focus(p.x, p.z, 70);
+  ui.tab = 'market'; ui.view = null; ui.dirty = true;
+  renderSpeed();
+}
+
+G.on((type, d) => {
+  ui.dirty = true;
+  if (type === 'log') toast(d.text, d.kind, d.open);
+  if (type === 'over') gameOver();
+  if (type === 'arrive' && d && d.kind === 'listing') open({ listing: d.id }, 'market');
+});
+
+function open(view, tab) { ui.view = view; if (tab) ui.tab = tab; ui.dirty = true; $('panel').classList.remove('min'); renderPanel(true); }
+
+// ---------- HUD ----------
+function renderSpeed() {
+  const S = G.S;
+  $('speed').innerHTML = SPEEDS.map(s => `<button data-s="${s}" class="${S.speed === s ? 'on' : ''}" aria-pressed="${S.speed === s}" title="${s ? s + '× sebesség' : 'Szünet'}">${s ? s + '×' : '❚❚'}</button>`).join('');
+}
+$('speed').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; G.S.speed = +b.dataset.s; renderSpeed(); });
+addEventListener('keydown', e => {
+  if (!G.S || $('game').classList.contains('gone') || e.target.matches('input,select,textarea')) return;
+  if (e.code === 'Space') { e.preventDefault(); G.S.speed = G.S.speed ? 0 : (ui.prevSpeed || 1); if (G.S.speed) ui.prevSpeed = G.S.speed; renderSpeed(); }
+  const k = { Digit1: 1, Digit2: 2, Digit3: 5, Digit4: 10 }[e.code]; if (k) { G.S.speed = k; ui.prevSpeed = k; renderSpeed(); }
+});
+
+function renderHud() {
+  const S = G.S, d = new Date(S.t);
+  $('hCo').textContent = S.company;
+  $('hDiff').textContent = `${DIFFICULTIES[S.diff].name} · Budapest`;
+  $('hTime').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  $('hDate').textContent = `${d.getFullYear()}. ${d.toLocaleDateString('hu-HU', { month: 'long', day: 'numeric' })}, ${DAYS[d.getDay()]}`;
+  $('hMoney').textContent = eur(S.money);
+  $('hMoney').classList.toggle('neg', S.money < 0);
+}
+
+function renderStatus() {
+  const S = G.S, t = S.player.task;
+  let html;
+  if (t && t.type === 'trip') {
+    const left = Math.max(0, Math.round((t.end - S.t) / 60000));
+    html = `<div class="chip">Úton ${t.mode === 'bkv' ? 'BKV-val' : t.mode === 'taxi' ? 'taxival' : 'autóval'}${t.bridge ? ' a ' + esc(t.bridge) + 'on át' : ''} · érkezés <b>${left} perc</b> múlva</div>`;
+  } else if (t) {
+    html = `<div class="chip">${esc(t.label)} · kész: <b>${fmtDate(t.end).split(' ').pop()}</b></div>`;
+  } else {
+    html = `<div class="chip">Itt vagy: <b>${esc(G.placeName(S.player.at))}</b></div>`;
+    const h = new Date(S.t).getHours();
+    if (h >= 19 || h < 7) html += `<button class="btn sm" id="sleepBtn">Pihenés reggelig</button>`;
+  }
+  if (ui.statusHtml !== html) { ui.statusHtml = html; $('status').innerHTML = html; const sb = $('sleepBtn'); if (sb) sb.onclick = () => { const r = G.sleepUntilMorning(); if (r.err) toast(r.err, 'warn'); ui.dirty = true; }; }
+}
+$('whereBtn').addEventListener('click', () => { const S = G.S, t = S.player.task; const p = G.playerPos(); M.focus(p.x, p.z, 35); });
+$('status').addEventListener('click', e => { if (e.target.closest('.chip')) { const p = G.playerPos(); M.focus(p.x, p.z, 35); } });
+$('menuBtn').addEventListener('click', () => {
+  modal(`<h2>Menü</h2><p class="hint">A játék magától is ment minden nap végén.</p>
+  <button class="btn" data-a="save">Mentés most</button><button class="btn" data-a="title">Kilépés a főmenübe</button><button class="btn" data-a="close">Vissza a játékba</button>
+  <p class="hint">Irányítás: húzással mozgatod a térképet, görgővel vagy két ujjal nagyítasz, jobb egérgombbal vagy két ujjal forgatsz. Szóköz: szünet, 1–4: sebesség.</p>`, (a, close) => {
+    if (a === 'save') { G.save(); toast('Elmentve.', 'good'); close(); }
+    if (a === 'title') { G.save(); location.reload(); }
+    if (a === 'close') close();
+  });
+});
+
+// ---------- Panel ----------
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (ui.tab === b.dataset.t && !ui.view && innerWidth <= 820) { $('panel').classList.toggle('min'); return; } $('panel').classList.remove('min'); ui.tab = b.dataset.t; ui.view = null; ui.dirty = true; renderPanel(true); });
+
+function renderTabs() {
+  const S = G.S;
+  const offers = S.sales.reduce((n, s) => n + s.offers.length, 0);
+  $('tabs').innerHTML = TABS.map(([k, n]) => `<button data-t="${k}" class="${ui.tab === k ? 'on' : ''}">${n}${k === 'cars' && offers ? `<span class="n">${offers}</span>` : ''}</button>`).join('');
+}
+
+function renderPanel(force) {
+  const body = $('pbody');
+  const ae = document.activeElement;
+  if (!force && ae && body.contains(ae) && ae.matches('input,select')) return;
+  const st = body.scrollTop;
+  const tabs = TABS.map(x => x[0]).join() + ui.tab + G.S.sales.reduce((n, s) => n + s.offers.length, 0);
+  if (tabs !== ui.lastTabs) { ui.lastTabs = tabs; renderTabs(); }
+  let html = '';
+  const v = ui.view;
+  if (v && v.listing) html = viewListing(v.listing);
+  else if (v && v.car) html = viewCar(v.car);
+  else if (v && v.prop) html = viewProp(v.prop);
+  else html = { market: viewMarket, cars: viewCars, props: viewProps, money: viewMoney, log: viewLog }[ui.tab]();
+  ui.dirty = false;
+  if (!force && html === ui.lastHtml) return;
+  ui.lastHtml = html;
+  body.innerHTML = html;
+  if (!force) body.scrollTop = st; else body.scrollTop = 0;
+  ui.dirty = false;
+  const fq = $('fq'); if (fq && ui.refocus) { fq.focus(); fq.setSelectionRange(fq.value.length, fq.value.length); ui.refocus = false; }
+}
+
+const bar = (v, label) => {
+  if (v == null) return `<div class="brow"><span>${label}</span><div class="tr"></div><em>?</em></div>`;
+  const c = v >= 75 ? '#6fcf97' : v >= 55 ? '#E9B54A' : v >= 35 ? '#e8924a' : '#ef7a62';
+  return `<div class="brow"><span>${label}</span><div class="tr"><i style="width:${v}%;background:${c}"></i></div><em>${v}</em></div>`;
+};
+const bars = comps => `<div class="bars">${Object.entries(COMPONENTS).map(([k, c]) => bar(comps[k], c.name)).join('')}</div>`;
+const faultList = (fs, emptyText) => fs.length ? `<ul class="faults">${fs.map(f => `<li class="${f.fixed ? 'fixed' : ''}"><span>${esc(faultName(f))}${f.fixed ? ' (javítva)' : ''}</span><b>${FAULT[f.id].odo ? 'értékcsökkentő' : (f.fixed ? '' : 'kb. ' + eur(f.cost))}</b></li>`).join('')}</ul>` : `<p class="muted">${emptyText}</p>`;
+const specs = c => `<div class="specs"><div><span>Évjárat</span>${c.year}</div><div><span>Kilométer</span>${km(c.km)}</div><div><span>Üzemanyag</span>${c.fuel}</div><div><span>Váltó</span>${c.gearbox}</div><div><span>Kategória</span>${modelOf(c).seg}</div><div><span>Szín</span>${c.color}</div></div>`;
+
+function viewMarket() {
+  const S = G.S, f = ui.f, y = G.nowYear(), p = G.playerPos();
+  let ls = S.listings.slice();
+  if (f.q) { const q = f.q.toLowerCase(); ls = ls.filter(l => carName(l.car).toLowerCase().includes(q) || l.district.toLowerCase() === q || DISTRICT[l.district].name.toLowerCase().includes(q)); }
+  if (f.max) ls = ls.filter(l => l.ask <= +f.max);
+  const dist = l => Math.hypot(l.x - p.x, l.z - p.z);
+  ls.sort({ new: (a, b) => b.posted - a.posted, cheap: (a, b) => a.ask - b.ask, year: (a, b) => b.car.year - a.car.year, near: (a, b) => dist(a) - dist(b) }[f.sort]);
+  return `<h2>Használtautó-piac</h2><p class="muted">${S.listings.length} hirdetés Budapesten. Az autót csak a helyszínen, személyesen veheted meg.</p>
+  <div class="filters"><input type="text" id="fq" placeholder="Keresés: márka, típus, kerület" value="${esc(f.q)}" aria-label="Keresés"><input type="number" id="fmax" placeholder="Max. ár (€)" value="${esc(f.max)}" inputmode="numeric" aria-label="Maximális ár">
+  <select id="fsort" aria-label="Rendezés" style="grid-column:1/-1">${[['new', 'Legújabb hirdetés elöl'], ['cheap', 'Legolcsóbb elöl'], ['year', 'Legfiatalabb elöl'], ['near', 'Legközelebb hozzám']].map(([k, n]) => `<option value="${k}" ${f.sort === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+  <div class="list">${ls.map(l => `<button class="item" data-open-listing="${l.id}"><span class="t">${esc(carName(l.car))}</span><span class="p">${eur(l.ask)}</span><span class="s">${l.urgent ? '<span class="tag u">Sürgős</span>' : ''}${l.seller.dealer ? '<span class="tag d">Kereskedő</span>' : ''}${l.visited ? '<span class="tag g">Megnézted</span>' : ''}${l.car.year} · ${km(l.car.km)} · ${l.car.fuel} · ${l.district} ${esc(DISTRICT[l.district].name)} · hirdetés szerint ${l.claim.label}</span></button>`).join('') || '<p class="muted">Nincs a szűrésnek megfelelő hirdetés.</p>'}</div>`;
+}
+
+function travelBox(dest, kind, id) {
+  const S = G.S;
+  if (G.busy()) return `<div class="box"><span class="muted">Most nem indulhatsz el: ${S.player.task.type === 'trip' ? 'éppen úton vagy' : 'éppen dolgozol'}.</span></div>`;
+  const { opts, route } = G.travelOptions(dest);
+  const rows = Object.values(opts).map(o => `<button class="btn opt" data-go="${kind}:${id}:${o.mode}"><span>${o.name}<br><small>${o.min} perc · ${o.km.toFixed(1)} km${route.bridge ? ' · ' + esc(route.bridge) : ''}</small></span><b>${o.cost ? eur(o.cost) : 'ingyen'}</b></button>`).join('');
+  return `<div class="box"><b>Odamegyek</b>${rows}${!opts.car && G.personalCar() && G.personalCar().place.kind === 'prop' ? '<span class="hint">Az autód máshol áll, ezért most csak tömegközlekedéssel vagy taxival mehetsz.</span>' : ''}</div>`;
+}
+
+function viewListing(id) {
+  const S = G.S, l = G.listing(id);
+  if (!l) return `<button class="back" data-back>‹ Vissza a piacra</button><p class="muted">Ez a hirdetés már nem elérhető: valaki más megvette, vagy lejárt.</p>`;
+  const c = l.car, v = G.listingView(l), here = S.player.at.kind === 'listing' && S.player.at.id === id && !G.busy();
+  let act = '';
+  if (!here) act = travelBox(l, 'listing', id) + `<p class="hint">Az eladó 8:00 és 20:00 között fogad. A hirdetést indulás előtt telefonon lefoglalod.</p>`;
+  else {
+    const price = l.agreed || l.ask;
+    const bo = G.buyOptions(id);
+    act = `<div class="box"><b>Az eladónál vagy</b>
+      <div class="row">${!l.looked ? `<button class="btn sm" data-a="look">Körbenézem (30 perc, ingyen)</button>` : ''}${!l.inspected ? `<button class="btn sm" data-a="inspect">Szervizes átvizsgálás (${eur(G.inspectCost(c))}, 2 óra)</button>` : ''}</div>
+      ${l.agreed ? `<p>Megegyeztetek: <b>${eur(l.agreed)}</b></p>` : l.tries >= 3 ? `<p class="muted">Az eladó nem alkuszik tovább. Ár: ${eur(l.counter || l.ask)}</p>` : `<div class="row"><input type="number" id="offerIn" placeholder="Ajánlatod (€)" value="${l.counter || Math.round(l.ask * 0.88 / 50) * 50}" style="flex:1" inputmode="numeric" aria-label="Ajánlatod"><button class="btn sm" data-a="haggle">Ajánlatot teszek</button></div><span class="hint">Még ${3 - l.tries} ajánlatot tehetsz. A talált hibákkal érvelhetsz az ár ellen.</span>`}
+      <button class="btn main" data-a="buy">Megveszem ${eur(l.agreed || (l.tries >= 3 && l.counter) || l.ask)} összegért</button>
+      ${S.money < price ? `<span class="hint" style="color:var(--bad)">Nincs elég pénzed.</span>` : ''}</div>`;
+  }
+  const cnt = Object.values(v.comps).filter(x => x == null).length;
+  return `<button class="back" data-back>‹ Vissza a piacra</button>
+  <h2>${esc(carName(c))}</h2>
+  <div class="price">${eur(l.ask)}</div>
+  <p class="muted">${l.urgent ? '<span class="tag u">Sürgős</span>' : ''}${esc(l.seller.name)}${l.seller.dealer ? ' (kereskedő)' : ' (magánszemély)'} · ${l.district} ${esc(DISTRICT[l.district].name)} · lejár: ${fmtDate(l.expires)}</p>
+  ${specs(c)}
+  <div class="quote">„${esc(l.claim.text)}”<br><small>A hirdetés szerint az állapota: ${l.claim.label}.</small></div>
+  <h3>Állapot</h3>${bars(v.comps)}
+  ${cnt ? `<p class="hint">${l.visited ? 'A motort és a váltót csak átvizsgálással lehet megítélni.' : 'Az állapotot csak a helyszínen ítélheted meg.'}</p>` : ''}
+  <h3>Ismert hibák</h3>${faultList(v.faults, l.inspected ? 'Az átvizsgálás nem talált hibát.' : 'Egyelőre nem tudsz hibáról.')}
+  ${act}`;
+}
+
+function carStatus(c) {
+  const S = G.S, pl = c.place;
+  if (pl.kind === 'prop') return `${PROPERTIES[pl.id].name}`;
+  if (pl.kind === 'shop') return `Szervizben, kész: ${fmtDate(pl.until)}`;
+  if (pl.kind === 'transit') return `Tréleren, érkezik: ${fmtDate(pl.until)}`;
+  if (pl.kind === 'player') return S.player.task ? 'Úton veled' : 'Veled van';
+  return '';
+}
+
+function viewCars() {
+  const S = G.S, y = G.nowYear();
+  if (!S.cars.length) return `<h2>Autóim</h2><p class="muted">Nincs autód. Nézz szét a Piacon!</p>`;
+  return `<h2>Autóim</h2><p class="muted">${S.cars.length} autó · becsült érték összesen ${eur(S.cars.reduce((s, c) => s + value(c, y), 0))}</p><div class="list">${S.cars.map(c => {
+    const sale = G.saleOf(c.id);
+    return `<button class="item" data-open-car="${c.id}"><span class="t">${esc(carName(c))}</span><span class="p">${eur(value(c, y))}</span><span class="s">${c.id === S.player.carId ? '<span class="tag g">Ezzel jársz</span>' : ''}${sale ? `<span class="tag w">Hirdetve ${eur(sale.ask)}</span>` : ''}${sale && sale.offers.length ? `<span class="tag u">${sale.offers.length} ajánlat</span>` : ''}${knownFaults(c).length ? `<span class="tag b">${knownFaults(c).length} ismert hiba</span>` : ''}${c.year} · ${km(c.km)} · állapot ${overall(c.comps)} · ${esc(carStatus(c))}</span></button>`;
+  }).join('')}</div>`;
+}
+
+function viewCar(id) {
+  const S = G.S, c = G.car(id), y = G.nowYear();
+  if (!c) return `<button class="back" data-back>‹ Vissza</button><p class="muted">Ez az autó már nem a tiéd.</p>`;
+  const val = value(c, y), sale = G.saleOf(id), atProp = c.place.kind === 'prop';
+  const invest = (c.paid || 0) + (c.spent || 0);
+  let act = '';
+  if (sale) {
+    act += `<div class="box"><b>Hirdetve: ${eur(sale.ask)}</b><span class="hint">Lejár: ${fmtDate(sale.until)}. Becsült piaci érték: ${eur(val)}.</span>
+      <div class="row"><input type="number" id="askIn" value="${sale.ask}" style="flex:1" inputmode="numeric" aria-label="Új ár"><button class="btn sm" data-a="setask">Árat módosítok</button></div>
+      ${sale.offers.length ? sale.offers.map(o => `<div class="box" style="margin:0"><b>${esc(o.buyer)}: ${eur(o.amount)}</b>${o.note ? `<span class="hint">${esc(o.note)}</span>` : ''}<span class="hint">Az ajánlat él: ${fmtDate(o.expires)}-ig</span>
+        <div class="row"><button class="btn sm main" data-offer="acc:${o.id}">Elfogadom</button>${!o.countered ? `<input type="number" id="ct_${o.id}" value="${Math.round((o.amount + sale.ask) / 2 / 50) * 50}" style="width:110px" inputmode="numeric" aria-label="Ellenajánlat"><button class="btn sm" data-offer="ctr:${o.id}">Ellenajánlat</button>` : ''}<button class="btn sm danger" data-offer="rej:${o.id}">Elutasítom</button></div></div>`).join('') : '<span class="muted">Még nem jött ajánlat. Ha az ár a piaci érték fölött van, ritkábban jelentkeznek vevők.</span>'}
+      <button class="btn sm danger" data-a="unlist">Hirdetés visszavonása</button></div>`;
+  } else if (atProp) {
+    const suggested = Math.round(val * 1.08 / 50) * 50;
+    act += `<div class="box"><b>Eladás</b>
+      <div class="row"><input type="number" id="askIn" value="${suggested}" style="flex:1" inputmode="numeric" aria-label="Eladási ár"><button class="btn sm main" data-a="list">Meghirdetem (${AD_FEE} €)</button></div>
+      <span class="hint">Becsült piaci érték: ${eur(val)}. Magasabb árnál kevesebb vevő jelentkezik, de alkudni mindig fognak.</span>
+      <button class="btn sm" data-a="trader">Azonnal eladom felvásárlónak: ${eur(G.traderPrice(c))}</button></div>`;
+    act += `<div class="box"><b>Javítás és felújítás</b><div class="row"><button class="btn sm" data-a="shop">Szervizbe viszem…</button><button class="btn sm" data-a="detail" ${c.detailed ? 'disabled' : ''}>${c.detailed ? 'Már kitakarítottad' : 'Kitakarítom magam (4 óra, 25 €)'}</button></div><span class="hint">Szerviz: ${esc(SHOP.name)}, ${SHOP.d} ker. Hétköznap 8–17, szombaton 8–12. Elszállítják és visszahozzák (40 €).</span></div>`;
+    if (c.id !== S.player.carId) act += `<button class="btn sm" data-a="personal">Mostantól ezzel járok</button>`;
+  }
+  const profit = val - invest;
+  return `<button class="back" data-back>‹ Vissza az autóimhoz</button>
+  <h2>${esc(carName(c))}</h2>
+  <div class="price">${eur(val)}</div><p class="muted">Becsült piaci érték · ${esc(carStatus(c))}</p>
+  <div class="kpis"><div class="kpi"><span>Vételár</span><b>${eur(c.paid || 0)}</b></div><div class="kpi"><span>Ráköltve</span><b>${eur(c.spent || 0)}</b></div></div>
+  <p class="muted">Ha most piaci áron eladnád: <b style="color:${profit >= 0 ? 'var(--good)' : 'var(--bad)'}">${profit >= 0 ? '+' : ''}${eur(profit)}</b></p>
+  ${specs(c)}
+  <h3>Állapot: ${overall(c.comps)} (${condLabel(overall(c.comps))})</h3>${bars(c.comps)}
+  <h3>Ismert hibák</h3>${faultList(c.faults.filter(f => f.known), 'Nem tudsz hibáról. Ez nem jelenti azt, hogy nincs.')}
+  ${act}
+  ${c.history.length ? `<h3>Előélet</h3><div class="ledger">${c.history.slice().reverse().map(h => `<div><span>${fmtDate(h.t)}</span><span>${esc(h.text)}</span><b></b></div>`).join('')}</div>` : ''}`;
+}
+
+function viewProps() {
+  const S = G.S;
+  const mine = S.props.map(p => {
+    const d = PROPERTIES[p.id], used = G.carsAt(p.id).length;
+    return `<button class="item" data-open-prop="${p.id}"><span class="t">${esc(d.name)}</span><span class="p">${used}/${d.slots} hely</span><span class="s"><span class="tag ${p.own === 'saját' ? 'g' : 'w'}">${p.own}</span>${d.d} ${esc(DISTRICT[d.d].name)}${p.own === 'bérelt' ? ` · ${eur(d.rent)}/hó` : ''}${d.dealerReady ? ' · kereskedéssé alakítható' : ''}</span></button>`;
+  }).join('');
+  const avail = Object.entries(PROPERTIES).filter(([id, d]) => !G.prop(id) && d.buy).map(([id, d]) => `<button class="item" data-open-prop="${id}"><span class="t">${esc(d.name)}</span><span class="p">${eur(d.rent)}/hó</span><span class="s">${d.d} ${esc(DISTRICT[d.d].name)} · vétel: ${eur(d.buy)}${d.dealerReady ? ' · kereskedéssé alakítható' : ''}</span></button>`).join('');
+  return `<h2>Ingatlanok</h2><p class="muted">Ahol az autóidat tartod. A bérleti díjat minden hónap 1-jén vonják le.</p><div class="list">${mine}</div><h3>Kiadó és eladó helyek</h3><div class="list">${avail}</div>`;
+}
+
+function viewProp(id) {
+  const S = G.S, d = PROPERTIES[id], p = G.prop(id), here = S.player.at.kind === 'prop' && S.player.at.id === id;
+  const cars = G.carsAt(id);
+  let act = '';
+  if (!here) act += travelBox(d, 'prop', id);
+  if (!p) act += `<div class="box"><b>Bérlés: ${eur(d.rent)}/hó</b><span class="hint">Kaució: ${eur(d.rent * 2)} (visszajár) + első havi díj.</span><button class="btn sm" data-a="rent">Kibérelem</button></div>`;
+  if (d.buy && (!p || p.own === 'bérelt')) act += `<div class="box"><b>Vásárlás: ${eur(d.buy)}</b><span class="hint">Illetékkel és ügyvédi díjjal: ${eur(Math.round(d.buy * 1.04))}. Utána nincs bérleti díj.</span><button class="btn sm" data-a="buyprop">Megveszem</button></div>`;
+  if (p && p.own === 'bérelt' && S.props.length > 1) act += `<button class="btn sm danger" data-a="endlease">Bérlet felmondása</button>`;
+  if (p && d.dealerReady) act += `<div class="box"><b>Kereskedés nyitása</b><span class="hint">Ez a hely engedélyekkel autókereskedéssé alakítható. Ez a következő fejlesztési szakaszban érkezik.</span></div>`;
+  return `<button class="back" data-back>‹ Vissza az ingatlanokhoz</button><h2>${esc(d.name)}</h2>
+  <p class="muted">${d.d} ${esc(DISTRICT[d.d].name)} · ${d.slots} autó fér el · ${p ? p.own : 'nem a tiéd'}${d.note ? ' · ' + esc(d.note) : ''}</p>
+  ${p ? `<h3>Itt álló autók (${cars.length}/${d.slots})</h3><div class="list">${cars.map(c => `<button class="item" data-open-car="${c.id}"><span class="t">${esc(carName(c))}</span><span class="p">${eur(value(c, G.nowYear()))}</span><span class="s">${esc(carStatus(c))}</span></button>`).join('') || '<p class="muted">Üres.</p>'}</div>` : ''}
+  ${act}`;
+}
+
+function viewMoney() {
+  const S = G.S;
+  const rent = S.props.reduce((s, p) => s + (p.own === 'bérelt' ? PROPERTIES[p.id].rent : 0), 0);
+  const monthly = rent + LIVING_COST + S.cars.length * CAR_FEE;
+  const stock = S.cars.reduce((s, c) => s + value(c, G.nowYear()), 0);
+  return `<h2>Pénzügyek</h2>
+  <div class="kpis"><div class="kpi"><span>Készpénz</span><b>${eur(S.money)}</b></div><div class="kpi"><span>Autók értéke</span><b>${eur(stock)}</b></div>
+  <div class="kpi"><span>Havi fix költség</span><b>${eur(monthly)}</b></div><div class="kpi"><span>Eddigi haszon</span><b style="color:${S.stats.profit >= 0 ? 'var(--good)' : 'var(--bad)'}">${eur(S.stats.profit)}</b></div>
+  <div class="kpi"><span>Vett autók</span><b>${S.stats.bought}</b></div><div class="kpi"><span>Eladott autók</span><b>${S.stats.sold}</b></div></div>
+  <p class="muted">Havonta: bérleti díj ${eur(rent)}, megélhetés ${eur(LIVING_COST)}, biztosítás és adó ${eur(S.cars.length * CAR_FEE)} (${CAR_FEE} €/autó). ${S.arrears ? '<b style="color:var(--bad)">Tartozásod van! Ha a következő hónap elejére sem rendezed, csődbe mész.</b>' : ''}</p>
+  <h3>Könyvelés</h3><div class="ledger">${S.ledger.slice(0, 120).map(e => `<div><span>${fmtDate(e.t)}</span><span>${esc(e.desc)}</span><b class="${e.amount >= 0 ? 'plus' : 'minus'}">${e.amount >= 0 ? '+' : ''}${eur(e.amount)}</b></div>`).join('') || '<p class="muted">Még nincs tétel.</p>'}</div>`;
+}
+
+function viewLog() {
+  return `<h2>Napló</h2><div class="log">${G.S.log.slice(0, 120).map(e => `<div class="${e.kind}"><time>${fmtDate(e.t)}</time>${esc(e.text)}</div>`).join('')}</div>`;
+}
+
+// Panel interactions
+$('pbody').addEventListener('input', e => {
+  if (e.target.id === 'fq') { ui.f.q = e.target.value; ui.refocus = true; renderPanel(true); }
+  if (e.target.id === 'fmax') { ui.f.max = e.target.value; }
+});
+$('pbody').addEventListener('change', e => {
+  if (e.target.id === 'fsort') { ui.f.sort = e.target.value; renderPanel(true); }
+  if (e.target.id === 'fmax') { renderPanel(true); }
+});
+$('pbody').addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  const S = G.S, v = ui.view || {};
+  if (t.dataset.openListing) { open({ listing: t.dataset.openListing }); const l = G.listing(t.dataset.openListing); if (l) M.focus(l.x, l.z, 30); return; }
+  if (t.dataset.openCar) { open({ car: t.dataset.openCar }, 'cars'); return; }
+  if (t.dataset.openProp) { open({ prop: t.dataset.openProp }, 'props'); const d = PROPERTIES[t.dataset.openProp]; M.focus(d.x, d.z, 30); return; }
+  if (t.hasAttribute('data-back')) { ui.view = null; renderPanel(true); return; }
+  if (t.dataset.go) {
+    const [kind, id, mode] = t.dataset.go.split(':');
+    const r = kind === 'listing' ? G.goToListing(id, mode) : G.goToProp(id, mode);
+    if (r.err) toast(r.err, 'warn'); else if (!S.speed) { S.speed = 1; renderSpeed(); }
+    renderPanel(); return;
+  }
+  const a = t.dataset.a, res = r => { if (r && r.err) toast(r.err, 'warn'); else if (r && r.msg) toast(r.msg, r.accepted ? 'good' : 'info'); renderPanel(true); };
+  if (v.listing) {
+    const id = v.listing, l = G.listing(id);
+    if (a === 'look') res(G.lookAround(id));
+    if (a === 'inspect') res(G.inspect(id));
+    if (a === 'haggle') res(G.haggle(id, +$('offerIn').value));
+    if (a === 'buy') buyDialog(id);
+    return;
+  }
+  if (v.car) {
+    const id = v.car, c = G.car(id);
+    if (a === 'list') res(G.listForSale(id, +$('askIn').value));
+    if (a === 'setask') { res(G.setAsk(id, +$('askIn').value)); toast('Az ár módosult.', 'good'); }
+    if (a === 'unlist') res(G.unlist(id));
+    if (a === 'trader') confirmDlg('Eladás felvásárlónak', `A felvásárló azonnal fizet, de csak ${eur(G.traderPrice(c))} összeget ad érte.`, 'Eladom', () => { res(G.sellToTrader(id)); ui.view = null; renderPanel(true); });
+    if (a === 'detail') res(G.detail(id));
+    if (a === 'personal') res(G.setPersonal(id));
+    if (a === 'shop') shopDialog(id);
+    if (t.dataset.offer) {
+      const [k, oid] = t.dataset.offer.split(':');
+      if (k === 'acc') { res(G.acceptOffer(id, oid)); ui.view = null; renderPanel(true); }
+      if (k === 'rej') res(G.rejectOffer(id, oid));
+      if (k === 'ctr') { const r = G.counterOffer(id, oid, +$('ct_' + oid).value); res(r); if (!G.car(id)) { ui.view = null; renderPanel(true); } }
+    }
+    return;
+  }
+  if (v.prop) {
+    const id = v.prop, d = PROPERTIES[id];
+    if (a === 'rent') confirmDlg('Bérlés', `${d.name}: kaució ${eur(d.rent * 2)} és első havi díj ${eur(d.rent)}. Utána havonta ${eur(d.rent)}.`, 'Kibérelem', () => res(G.rentProp(id)));
+    if (a === 'buyprop') confirmDlg('Ingatlanvásárlás', `${d.name}: ${eur(Math.round(d.buy * 1.04))} illetékkel együtt.`, 'Megveszem', () => res(G.buyProp(id)));
+    if (a === 'endlease') confirmDlg('Bérlet felmondása', 'A kauciót visszakapod. Biztosan felmondod?', 'Felmondom', () => { res(G.endLease(id)); ui.view = null; renderPanel(true); });
+  }
+});
+
+// ---------- Dialogs ----------
+function modal(html, onAction) {
+  const root = $('modalRoot');
+  root.innerHTML = `<div class="modal"><div class="dlg" role="dialog" aria-modal="true">${html}</div></div>`;
+  const close = () => { root.innerHTML = ''; };
+  root.querySelector('.modal').addEventListener('click', e => {
+    if (e.target.classList.contains('modal')) return close();
+    const b = e.target.closest('[data-a]'); if (b) onAction(b.dataset.a, close, root);
+  });
+  const f = root.querySelector('button,input,select'); if (f) f.focus();
+  root.querySelector('.modal').addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+}
+function confirmDlg(title, text, ok, fn) {
+  modal(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="row" style="justify-content:flex-end"><button class="btn" data-a="no">Mégse</button><button class="btn main" data-a="yes">${esc(ok)}</button></div>`, (a, close) => { close(); if (a === 'yes') fn(); });
+}
+
+function buyDialog(id) {
+  const l = G.listing(id), bo = G.buyOptions(id);
+  const price = l.agreed || (l.tries >= 3 && l.counter) || l.ask;
+  if (G.S.money < price) { toast('Nincs elég pénzed.', 'warn'); return; }
+  const props = bo.props.filter(p => p.free > 0);
+  if (!props.length) { toast('Nincs szabad helyed, ahová az autót vihetnéd. Adj el egy autót, vagy bérelj helyet.', 'warn'); return; }
+  modal(`<h2>${esc(carName(l.car))}: ${eur(price)}</h2>
+  <label class="hint" for="dest">Hová viszed?</label><select id="dest">${props.map(p => `<option value="${p.id}">${esc(p.name)} (${p.free} szabad hely, ${p.km.toFixed(1)} km)</option>`).join('')}</select>
+  ${bo.canDrive ? `<button class="btn opt" data-a="drive"><span>Hazavezetem<br><small>Üzemanyag kb. ${eur(props[0].km * MODES.car.perKm)}. Útközben kiderülhet egy rejtett hiba.</small></span><b>Vezetek</b></button>` : `<p class="hint">A saját autóddal jöttél, így az újat trélerrel kell elvinni.</p>`}
+  <button class="btn opt" data-a="tow"><span>Trélert rendelek<br><small>Pár órán belül odaér.</small></span><b id="towp">${eur(props[0].tow)}</b></button>
+  <button class="btn" data-a="no">Mégse</button>`, (a, close, root) => {
+    const dest = root.querySelector('#dest').value;
+    if (a === 'no') return close();
+    if (a === 'drive' || a === 'tow') { close(); const r = G.buy(id, price, a, dest); if (r.err) toast(r.err, 'warn'); else { ui.view = null; ui.tab = 'cars'; if (!G.S.speed) { G.S.speed = 1; renderSpeed(); } } renderPanel(true); }
+  });
+  const sel = $('dest'); sel.addEventListener('change', () => { const p = props.find(x => x.id === sel.value); $('towp').textContent = eur(p.tow); });
+}
+
+function shopDialog(id) {
+  const c = G.car(id);
+  const items = [];
+  c.faults.forEach((f, i) => { if (f.known && !f.fixed && f.cost > 0) { const q = G.repairQuote(c, i); items.push({ key: `f${i}`, it: { type: 'fault', idx: i }, name: `Javítás: ${faultName(f)}`, ...q }); } });
+  for (const k in COMPONENTS) { const q = G.refurbQuote(c, k); if (q) items.push({ key: `c${k}`, it: { type: 'comp', comp: k }, name: `Felújítás: ${COMPONENTS[k].name} (${c.comps[k]} → ${q.target})`, ...q }); }
+  if (!items.length) { toast('Nincs mit javítani ezen az autón.', 'info'); return; }
+  modal(`<h2>Szerviz: ${esc(carName(c))}</h2><p class="hint">Válaszd ki a munkákat. Az ismeretlen hibákra a szerelő is rátalálhat.</p>
+  <div>${items.map(x => `<label class="check"><input type="checkbox" value="${x.key}"><span>${esc(x.name)}<br><small class="muted">kb. ${x.hours} munkaóra</small></span><b>${eur(x.cost)}</b></label>`).join('')}</div>
+  <p><b id="shopSum">Összesen: ${eur(40)}</b> <span class="hint">(szállítással)</span></p>
+  <div class="row" style="justify-content:flex-end"><button class="btn" data-a="no">Mégse</button><button class="btn main" data-a="go">Szervizbe küldöm</button></div>`, (a, close, root) => {
+    if (a === 'no') return close();
+    const sel = [...root.querySelectorAll('input:checked')].map(i => items.find(x => x.key === i.value).it);
+    const r = G.sendToShop(id, sel); if (r.err) { toast(r.err, 'warn'); return; }
+    close(); renderPanel(true);
+  });
+  $('modalRoot').addEventListener('change', () => { const sum = [...$('modalRoot').querySelectorAll('input:checked')].reduce((s, i) => s + items.find(x => x.key === i.value).cost, 40); const el = $('shopSum'); if (el) el.textContent = `Összesen: ${eur(sum)}`; });
+}
+
+function gameOver() {
+  G.S.speed = 0; renderSpeed();
+  modal(`<h2>Csőd</h2><p>Két hónapig nem tudtad kifizetni a számláidat, a vállalkozásod megszűnt. A rozsdától a gazdagságig hosszú az út: próbáld újra!</p><p class="hint">Vett autók: ${G.S.stats.bought} · eladott: ${G.S.stats.sold} · haszon: ${eur(G.S.stats.profit)}</p><button class="btn main" data-a="t">Vissza a főmenübe</button>`, () => { try { localStorage.removeItem(G.SAVE_KEY); } catch (e) { } location.reload(); });
+}
+
+// ---------- Toasts ----------
+function toast(text, kind = 'info', openRef) {
+  const el = document.createElement('div'); el.className = `toast ${kind}`;
+  el.innerHTML = `<p>${esc(text)}</p>${openRef ? '<button>Megnyitás</button>' : ''}`;
+  if (openRef) el.querySelector('button').onclick = () => { if (openRef.listing) open({ listing: openRef.listing }, 'market'); if (openRef.car) open({ car: openRef.car }, 'cars'); el.remove(); };
+  const box = $('toasts'); box.prepend(el);
+  while (box.children.length > 4) box.lastChild.remove();
+  setTimeout(() => { el.style.transition = 'opacity .4s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 450); }, kind === 'offer' || kind === 'bad' ? 9000 : 6000);
+}
+
+// ---------- Loop ----------
+let last = performance.now(), lastPanel = 0, lastSync = 0;
+function loop(now) {
+  const S = G.S;
+  const dt = Math.min(0.25, (now - last) / 1000); last = now;
+  if (S && !$('game').classList.contains('gone')) {
+    if (S.speed && !S.over && !$('modalRoot').children.length) G.advance(dt * BASE_RATE / 60 * S.speed);
+    const min = Math.floor(S.t / 60000);
+    if (min !== ui.lastMin) { ui.lastMin = min; renderHud(); renderStatus(); }
+    if (ui.dirty || now - lastPanel > 2500) { lastPanel = now; renderPanel(false); }
+    if (now - lastSync > 300) { lastSync = now; const v = ui.view || {}; M.syncMap(S, PROPERTIES, SHOP, v.listing || v.prop || (ui.tab === 'props' ? 'props' : null)); }
+    M.frame(S, G.playerPos(), PROPERTIES);
+  }
+  requestAnimationFrame(loop);
+}
+addEventListener('visibilitychange', () => { if (document.hidden && G.S) G.save(); });
+addEventListener('pagehide', () => { if (G.S) G.save(); });
+window.R2R = G; // handy for debugging from the browser console

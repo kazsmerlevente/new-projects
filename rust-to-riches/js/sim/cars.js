@@ -1,0 +1,127 @@
+// Car generation, condition and valuation.
+import { MODELS, MODEL, MAKES, COLORS, COMPONENTS, FAULTS, FAULT } from '../data/catalog.js';
+
+export function makeRng(seed) {
+  let s = seed >>> 0 || 1;
+  return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+export const pick = (rnd, arr) => arr[Math.floor(rnd() * arr.length)];
+export function wpick(rnd, arr, wf = a => a.w) {
+  const tot = arr.reduce((s, a) => s + wf(a), 0);
+  let r = rnd() * tot;
+  for (const a of arr) { r -= wf(a); if (r <= 0) return a; }
+  return arr[arr.length - 1];
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const gauss = rnd => (rnd() + rnd() + rnd() - 1.5) / 1.5;
+
+export const modelOf = car => MODEL[car.model];
+export const makeOf = car => MAKES[MODEL[car.model].make];
+export const carName = car => `${makeOf(car).name} ${modelOf(car).name}`;
+export const ageOf = (car, year) => Math.max(0, year - car.year);
+
+// Value of a car in perfect average condition with average mileage.
+export function baseValue(model, year, nowYear) {
+  const newThen = model.price * Math.pow(0.978, nowYear - year);
+  const age = nowYear - year;
+  const dep = age <= 0 ? 0.92 : 0.85 * Math.pow(0.91, age - 1);
+  return Math.max(450, newThen * dep);
+}
+
+export function overall(comps) {
+  let s = 0;
+  for (const k in COMPONENTS) s += comps[k] * COMPONENTS[k].w;
+  return Math.round(s);
+}
+
+// Faults count fully if known; unknown faults are what a buyer cannot see.
+export function value(car, nowYear, { includeHidden = false } = {}) {
+  const m = modelOf(car), age = ageOf(car, nowYear);
+  let v = baseValue(m, car.year, nowYear);
+  const expected = Math.max(1, age) * 15000;
+  const odo = car.km;
+  const kmF = clamp(1 - (odo - expected) / expected * 0.16, 0.72, 1.12);
+  v *= kmF;
+  const cond = overall(car.comps);
+  v *= 0.55 + 0.65 * cond / 100;
+  const cls = MAKES[m.make].cls;
+  for (const f of car.faults) {
+    if (f.fixed || (!f.known && !includeHidden)) continue;
+    v -= f.cost * 0.85;
+    if (FAULT[f.id].odo) v *= 0.82;
+  }
+  return Math.max(250, Math.round(v / 10) * 10);
+}
+
+let nextId = 1;
+export const setNextId = n => { nextId = n; };
+export const getNextId = () => nextId;
+export const newId = p => `${p}${nextId++}`;
+
+// Build a used car. opts: model, year, cond (0..100 target), honesty affects nothing here.
+export function generateCar(rnd, nowYear, opts = {}) {
+  const avail = MODELS.filter(m => m.to >= nowYear - 30 && m.from <= nowYear);
+  const model = opts.model ? MODEL[opts.model] : wpick(rnd, avail, m => m.pop);
+  const minY = Math.max(model.from, nowYear - 30), maxY = Math.min(model.to, nowYear);
+  // Most used cars on sale are 4-18 years old.
+  let year = opts.year ?? Math.round(clamp(nowYear - (5 + Math.abs(gauss(rnd)) * 12 + rnd() * 4), minY, maxY));
+  year = clamp(year, minY, maxY);
+  const age = nowYear - year;
+  const kmPerYear = (8000 + rnd() * 11000 + (model.seg.includes('felső') ? 4000 : 0)) * (age > 12 ? 0.8 : 1);
+  let km = Math.round((age + rnd() * 0.8) * kmPerYear / 100) * 100;
+  if (age === 0) km = Math.round(rnd() * 6000 / 100) * 100;
+  const baseCond = opts.cond ?? clamp(92 - age * 2.4 + gauss(rnd) * 14, 18, 98);
+  const comps = {};
+  for (const k in COMPONENTS) comps[k] = Math.round(clamp(baseCond + gauss(rnd) * 10, 10, 100));
+  const car = {
+    id: newId('c'), model: model.id, year, km, color: wpick(rnd, COLORS).name,
+    fuel: model.ev ? 'elektromos' : (model.seg.includes('kisautó') ? (rnd() < 0.8 ? 'benzin' : 'dízel') : (rnd() < 0.5 ? 'benzin' : 'dízel')),
+    gearbox: model.ev ? 'automata' : (rnd() < (model.seg.includes('prémium') ? 0.7 : 0.25) ? 'automata' : 'manuális'),
+    comps, faults: [], history: [],
+  };
+  // Faults: more likely on old and tired cars.
+  const cls = MAKES[model.make].cls;
+  const chance = clamp(0.05 + age * 0.018 + (100 - baseCond) * 0.006, 0.03, 0.75);
+  for (const f of FAULTS) {
+    if (age < f.age) continue;
+    if (f.id === 'automata' && car.gearbox !== 'automata') continue;
+    if ((f.id === 'dpf' || f.id === 'turbo' || f.id === 'injektor') && car.fuel !== 'dízel' && rnd() < 0.6) continue;
+    if (model.ev && ['vezerles', 'olajfogy', 'hengerfej', 'turbo', 'injektor', 'dpf', 'kettos', 'kuplung'].includes(f.id)) continue;
+    const p = f.odo ? chance * 0.25 : chance * (f.cost > 1000 ? 0.35 : 0.6);
+    if (rnd() < p) addFault(car, f.id, cls, rnd, rnd() > f.hide);
+  }
+  // Odometer fraud: real mileage is higher than shown.
+  const odo = car.faults.find(f => f.id === 'kmora');
+  if (odo) { car.realKm = Math.round(car.km * (1.4 + rnd() * 0.6) / 100) * 100; }
+  return car;
+}
+
+export function addFault(car, id, cls, rnd, known = false) {
+  if (car.faults.some(f => f.id === id && !f.fixed)) return null;
+  const f = FAULT[id];
+  const cost = Math.round(f.cost * cls * (0.8 + rnd() * 0.45) / 10) * 10;
+  const fault = { id, cost, known, fixed: false };
+  car.faults.push(fault);
+  car.comps[f.comp] = clamp(car.comps[f.comp] - f.hit, 5, 100);
+  return fault;
+}
+
+export const knownFaults = car => car.faults.filter(f => f.known && !f.fixed);
+export const hiddenFaults = car => car.faults.filter(f => !f.known && !f.fixed);
+export const faultName = f => FAULT[f.id].name;
+
+export const condLabel = c => c >= 85 ? 'kiváló' : c >= 70 ? 'jó' : c >= 55 ? 'átlagos' : c >= 40 ? 'gyenge' : 'rossz';
+
+// What a seller claims about the car. Dishonest sellers round up.
+export function sellerClaim(car, honesty, rnd) {
+  const real = overall(car.comps);
+  const lift = (1 - honesty) * (8 + rnd() * 18);
+  const claimed = clamp(Math.round(real + lift), 10, 98);
+  const lines = [];
+  const g = condLabel(claimed);
+  lines.push(claimed >= 80 ? 'Megkímélt, szép állapotú autó.' : claimed >= 60 ? 'Korának megfelelő állapotban.' : 'Hibáival együtt eladó, felújításra szorul.');
+  if (honesty > 0.7 && car.faults.some(f => !f.known && !f.fixed && rnd() < 0.5)) lines.push('Kisebb hibái vannak, megtekintéskor megmutatom.');
+  if (honesty < 0.4) lines.push(pick(rnd, ['Nem kell rá költeni semmit!', 'Garázsban tartott, nem dohányzó.', 'Friss műszaki, azonnal vihető.', 'Hölgy tulajdonostól.']));
+  if (car.history.length === 0 && rnd() < 0.5) lines.push(pick(rnd, ['Vezetett szervizkönyv.', 'Két kulccsal.', 'Téli gumik is járnak hozzá.', 'Csere nem érdekel.', 'Sürgősen eladó, költözés miatt.']));
+  return { claimed, label: g, text: lines.join(' ') };
+}

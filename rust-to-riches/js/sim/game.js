@@ -1,0 +1,631 @@
+// Game state, time and every player action. No DOM in here.
+import { MODEL, MAKES, FIRST_NAMES, LAST_NAMES, FAULT, COMPONENTS } from '../data/catalog.js';
+import { makeRng, pick, generateCar, value, overall, sellerClaim, addFault, newId, setNextId, getNextId, carName, hiddenFaults, faultName, modelOf } from './cars.js';
+import { DISTRICTS, DISTRICT, spotIn, route, tripMinutes, tripCost, MODES } from './world.js';
+
+export const SAVE_KEY = 'r2r-save';
+export const BASE_RATE = 10;          // game minutes per real minute at "1×"
+export const SPEEDS = [0, 1, 2, 5, 10];
+export const LIVING_COST = 600;       // monthly living costs, EUR
+export const CAR_FEE = 18;            // monthly insurance + tax per owned car
+export const AD_FEE = 15;
+const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
+
+export const PROPERTIES = {
+  'lakas-viii': { name: 'Albérlet, utcai parkolás', d: 'VIII.', x: 15, z: 13, slots: 2, rent: 0, buy: null, kind: 'utca', note: 'A lakás bérleti díja a megélhetési költségben van.' },
+  'garazs-xiii': { name: 'Garázs (2 autó)', d: 'XIII.', x: 6, z: -36, slots: 2, rent: 300, buy: 46000, kind: 'garázs' },
+  'telep-x': { name: 'Kis telephely (5 autó)', d: 'X.', x: 44, z: 18, slots: 5, rent: 2000, buy: 310000, kind: 'telephely', dealerReady: true, note: 'Engedélyekkel kereskedéssé alakítható.' },
+  'garazs-xi': { name: 'Garázs (1 autó)', d: 'XI.', x: -24, z: 30, slots: 1, rent: 160, buy: 24000, kind: 'garázs' },
+  'garazs-xiv': { name: 'Garázssor (4 autó)', d: 'XIV.', x: 30, z: -12, slots: 4, rent: 520, buy: 82000, kind: 'garázs' },
+  'telep-iv': { name: 'Telephely (8 autó)', d: 'IV.', x: 10, z: -74, slots: 8, rent: 2900, buy: 420000, kind: 'telephely', dealerReady: true },
+  'telep-xvii': { name: 'Telephely irodával (12 autó)', d: 'XVII.', x: 96, z: 14, slots: 12, rent: 3600, buy: 520000, kind: 'telephely', dealerReady: true },
+};
+export const SHOP = { name: 'Kovács és Fia Autójavító', d: 'XIV.', x: 36, z: -20 };
+
+export const DIFFICULTIES = {
+  hard: { name: 'Nehéz', money: 2000, home: 'lakas-viii', props: ['lakas-viii'],
+    car: { model: 'opal-astro', age: 25, cond: 44 }, stock: [] },
+  medium: { name: 'Közepes', money: 6000, home: 'garazs-xiii', props: ['garazs-xiii'],
+    car: { model: 'skodia-octavio', age: 12, cond: 63 }, stock: [] },
+  easy: { name: 'Könnyű', money: 20000, home: 'telep-x', props: ['telep-x'],
+    car: { model: 'toyoda-corollo', age: 3, cond: 90 }, stock: [{ model: 'volkner-golfo', age: 10, cond: 66 }] },
+};
+
+const listeners = new Set();
+export const on = fn => listeners.add(fn);
+const emit = (type, data) => listeners.forEach(fn => fn(type, data));
+
+export let S = null;          // the live state
+let rnd = Math.random;
+
+const yearOf = t => new Date(t).getFullYear();
+export const now = () => S.t;
+export const nowYear = () => yearOf(S.t);
+const hourOf = t => new Date(t).getHours();
+const eur = n => `${Math.round(n).toLocaleString('hu-HU')} €`;
+
+function log(text, kind = 'info', extra) {
+  S.log.unshift({ t: S.t, text, kind });
+  if (S.log.length > 200) S.log.length = 200;
+  emit('log', { text, kind, ...extra });
+}
+function pay(amount, desc) {
+  S.money -= amount;
+  S.ledger.unshift({ t: S.t, desc, amount: -amount });
+  if (S.ledger.length > 300) S.ledger.length = 300;
+}
+function earn(amount, desc) {
+  S.money += amount;
+  S.ledger.unshift({ t: S.t, desc, amount });
+}
+
+// ---------- New game / save ----------
+export function newGame(diffKey, company) {
+  const seed = (Math.random() * 2 ** 31) | 0;
+  rnd = makeRng(seed);
+  setNextId(1);
+  const d = DIFFICULTIES[diffKey];
+  const start = new Date(); start.setHours(8, 0, 0, 0);
+  S = {
+    v: 1, seed, rngCalls: 0, diff: diffKey, company: company || 'Saját vállalkozás',
+    t: start.getTime(), speed: 1, money: d.money, cars: [], listings: [], sales: [], jobs: [],
+    props: d.props.map(id => ({ id, own: id === 'lakas-viii' ? 'lakás' : 'bérelt', since: start.getTime() })),
+    player: { at: { kind: 'prop', id: d.home }, task: null, carId: null },
+    log: [], ledger: [], arrears: 0, over: false, stats: { bought: 0, sold: 0, profit: 0 },
+  };
+  const y = start.getFullYear();
+  const pc = generateCar(rnd, y, { model: d.car.model, year: y - d.car.age, cond: d.car.cond });
+  pc.place = { kind: 'prop', id: d.home }; pc.paid = 0; pc.boughtAt = S.t; pc.personal = true;
+  pc.faults.forEach(f => { f.known = rnd() < 0.5 || f.known; });
+  S.cars.push(pc); S.player.carId = pc.id;
+  for (const st of d.stock) {
+    const c = generateCar(rnd, y, { model: st.model, year: y - st.age, cond: st.cond });
+    c.place = { kind: 'prop', id: d.home }; c.paid = Math.round(value(c, y) * 0.85); c.boughtAt = S.t;
+    S.cars.push(c);
+  }
+  for (let i = 0; i < 42; i++) spawnListing(true);
+  log(`Új vállalkozás indult: ${S.company.replace(/\.$/, "")}. Kezdőtőke: ${eur(d.money)}.`, 'good');
+  log('Tipp: nézz körül a Piacon! Egy autót csak személyesen, a helyszínen vehetsz meg.', 'tip');
+  save();
+  emit('reset');
+  return S;
+}
+
+export function save() {
+  if (!S) return;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, nextId: getNextId(), rs: (rnd.state && rnd.state()) })); } catch (e) { /* storage may be unavailable */ }
+}
+export function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch (e) { return false; } }
+export function load() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null;
+    const s = JSON.parse(raw); setNextId(s.nextId || 1000); delete s.nextId; delete s.rs;
+    S = s; rnd = makeRng(s.seed ^ (s.t / 60000));
+    emit('reset'); return S;
+  } catch (e) { return null; }
+}
+
+// ---------- Queries ----------
+export const car = id => S.cars.find(c => c.id === id);
+export const listing = id => S.listings.find(l => l.id === id);
+export const prop = id => S.props.find(p => p.id === id);
+export const personalCar = () => S.player.carId && car(S.player.carId);
+export const carsAt = propId => S.cars.filter(c => (c.place.kind === 'prop' && c.place.id === propId) || (c.place.kind === 'transit' && c.place.to === propId) || (c.place.kind === 'shop' && c.place.back === propId));
+export const freeSlots = propId => PROPERTIES[propId].slots - carsAt(propId).length;
+export const saleOf = carId => S.sales.find(s => s.carId === carId);
+export const busy = () => !!S.player.task;
+export const marketValue = c => value(c, nowYear());
+export function playerPos() {
+  const a = S.player.at;
+  if (a.kind === 'prop') return PROPERTIES[a.id];
+  if (a.kind === 'listing') { const l = listing(a.id); return l ? { x: l.x, z: l.z } : { x: a.x, z: a.z }; }
+  if (a.kind === 'shop') return SHOP;
+  return { x: a.x, z: a.z };
+}
+export function placeName(at) {
+  if (at.kind === 'prop') return `${PROPERTIES[at.id].name}, ${PROPERTIES[at.id].d} kerület`;
+  if (at.kind === 'listing') { const l = listing(at.id); return l ? `${l.seller.name}, ${l.district} kerület` : 'Eladó címe'; }
+  return 'Úton';
+}
+// Is the personal car where the player is?
+export function carHere() {
+  const pc = personalCar(); if (!pc) return false;
+  const a = S.player.at;
+  if (pc.place.kind === 'player') return true;
+  return a.kind === 'prop' && pc.place.kind === 'prop' && pc.place.id === a.id;
+}
+export function sellerOpen(t) { const h = hourOf(t); return h >= 8 && h < 20; }
+
+// ---------- Market ----------
+function spawnListing(initial = false) {
+  const y = nowYear();
+  const c = generateCar(rnd, y);
+  const honesty = Math.min(1, Math.max(0, rnd() * 0.9 + (rnd() < 0.3 ? 0.3 : 0)));
+  const dealer = rnd() < 0.22;
+  const claim = sellerClaim(c, dealer ? Math.min(honesty, 0.6) : honesty, rnd);
+  // Price from what the seller claims, not from the truth.
+  const shown = JSON.parse(JSON.stringify(c));
+  for (const k in shown.comps) shown.comps[k] = Math.max(shown.comps[k], Math.min(98, shown.comps[k] + (claim.claimed - overall(c.comps))));
+  shown.faults = shown.faults.filter(f => f.known);
+  const urgent = rnd() < 0.1;
+  let ask = value(shown, y) * (dealer ? 1.08 + rnd() * 0.12 : 0.93 + rnd() * 0.2) * (urgent ? 0.8 : 1);
+  ask = Math.max(400, Math.round(ask / 50) * 50);
+  const truth = value(c, y, { includeHidden: true });
+  const floor = Math.max(Math.round(ask * (urgent ? 0.82 : 0.86 + rnd() * 0.1) / 10) * 10, Math.round(Math.min(ask, truth * 0.8) / 10) * 10);
+  const d = pick(rnd, DISTRICTS.filter(x => rnd() < 0.5 + x.r / 30));
+  const spot = spotIn(d, rnd);
+  const posted = initial ? S.t - Math.floor(rnd() * 5) * DAY : S.t;
+  const l = {
+    id: newId('l'), car: c, ask, floor, urgent, posted, expires: posted + (3 + Math.floor(rnd() * 12)) * DAY,
+    seller: { name: dealer ? `${pick(rnd, LAST_NAMES)} Autó Kft.` : `${pick(rnd, LAST_NAMES)} ${pick(rnd, FIRST_NAMES)}`, dealer, honesty },
+    claim, district: d.n, x: spot.x, z: spot.z, visited: false, looked: false, inspected: false, tries: 0, agreed: null, reservedUntil: 0,
+  };
+  S.listings.push(l);
+  return l;
+}
+
+// What the player knows about a listed car (component values shown or hidden).
+export function listingView(l) {
+  const c = l.car;
+  const visible = ['karossz', 'belter', 'gumi'];
+  const comps = {};
+  for (const k in COMPONENTS) comps[k] = (l.inspected || (l.visited && visible.includes(k)) || (l.looked && k !== 'motor' && k !== 'valto')) ? c.comps[k] : null;
+  return { comps, faults: c.faults.filter(f => f.known), km: c.km };
+}
+
+// ---------- Travel ----------
+export function travelOptions(dest) {
+  const from = playerPos();
+  const r = route(from, dest);
+  const opts = {};
+  const pc = personalCar(), withMe = pc && pc.place.kind === 'player';
+  for (const m of Object.keys(MODES)) {
+    if (m === 'car' && !carHere()) continue;
+    if (m !== 'car' && withMe) continue;
+    opts[m] = { mode: m, name: MODES[m].name, min: tripMinutes(r.km, m), cost: tripCost(r.km, m), km: r.km };
+  }
+  return { route: r, opts };
+}
+
+function startTrip(dest, mode, purpose, extra = {}) {
+  const from = playerPos();
+  const r = route(from, dest);
+  const min = tripMinutes(r.km, mode), cost = tripCost(r.km, mode);
+  if (cost > 0) pay(cost, mode === 'car' ? `Üzemanyag (${r.km.toFixed(1)} km)` : `${MODES[mode].name} (${r.km.toFixed(1)} km)`);
+  const driving = mode === 'car' ? personalCar() : extra.driveCarId ? car(extra.driveCarId) : null;
+  if (driving) { driving.place = { kind: 'player' }; driving.km += Math.round(r.km); if (driving.realKm) driving.realKm += Math.round(r.km); }
+  S.player.task = { type: 'trip', mode, pts: r.pts, start: S.t, end: S.t + min * MIN, dest: purpose, drivingId: driving ? driving.id : null, bridge: r.bridge };
+  S.player.at = { kind: 'travel', x: from.x, z: from.z };
+  emit('trip');
+  return min;
+}
+
+export function goToListing(id, mode) {
+  const l = listing(id); if (!l || busy()) return { err: 'Most nem indulhatsz el.' };
+  const { opts } = travelOptions(l); if (!opts[mode]) return { err: 'Ez a közlekedési mód most nem elérhető.' };
+  const arrive = S.t + opts[mode].min * MIN;
+  if (!sellerOpen(arrive)) return { err: 'Az eladó 8:00 és 20:00 között fogad. Erre az időre nem érnél oda.' };
+  l.reservedUntil = arrive + 3 * HOUR;
+  const m = startTrip(l, mode, { kind: 'listing', id });
+  log(`Felhívtad ${l.seller.name} eladót, megbeszéltétek a megtekintést. Indulás: ${MODES[mode].name.toLowerCase()}, kb. ${m} perc.`);
+  return { ok: true };
+}
+
+export function goToProp(id, mode, driveCarId) {
+  if (busy()) return { err: 'Most nem indulhatsz el.' };
+  const p = PROPERTIES[id];
+  if (driveCarId) {
+    const { route: r } = travelOptions(p);
+    const min = tripMinutes(r.km, 'car'), cost = tripCost(r.km, 'car');
+    pay(cost, `Üzemanyag (${r.km.toFixed(1)} km)`);
+    const c = car(driveCarId); c.place = { kind: 'player' }; c.km += Math.round(r.km);
+    S.player.task = { type: 'trip', mode: 'car', pts: r.pts, start: S.t, end: S.t + min * MIN, dest: { kind: 'prop', id }, drivingId: c.id, bridge: r.bridge };
+    S.player.at = { kind: 'travel', ...playerPosRaw() };
+    emit('trip');
+    log(`Hazavezeted: ${carName(c)}. Kb. ${min} perc.`);
+    return { ok: true };
+  }
+  const { opts } = travelOptions(p); if (!opts[mode]) return { err: 'Ez a közlekedési mód most nem elérhető.' };
+  const m = startTrip(p, mode, { kind: 'prop', id });
+  log(`Elindultál ide: ${p.name} (${p.d} ker.). Kb. ${m} perc.`);
+  return { ok: true };
+}
+function playerPosRaw() { const p = playerPos(); return { x: p.x, z: p.z }; }
+
+function arrive(task) {
+  const dest = task.dest;
+  const drv = task.drivingId && car(task.drivingId);
+  if (dest.kind === 'prop') {
+    S.player.at = { kind: 'prop', id: dest.id };
+    if (drv) drv.place = { kind: 'prop', id: dest.id };
+    log(`Megérkeztél: ${PROPERTIES[dest.id].name}.`);
+    if (drv && !drv.personal && hiddenFaults(drv).length && rnd() < 0.3) revealRandom(drv, 'Útközben');
+  } else if (dest.kind === 'listing') {
+    const l = listing(dest.id);
+    const last = task.pts[task.pts.length - 1];
+    S.player.at = { kind: 'listing', id: l ? dest.id : null, x: last.x, z: last.z };
+    if (l) {
+      l.visited = true;
+      // Visible condition: faults that cannot hide show up on arrival.
+      l.car.faults.forEach(f => { if (!f.known && FAULT[f.id].hide < 0.15) f.known = true; });
+      log(`Megérkeztél ${l.seller.name} eladóhoz. Nézd meg az autót: ${carName(l.car)}.`, 'good', { open: { listing: l.id } });
+    } else log('Megérkeztél, de az autót közben eladták.', 'bad');
+  }
+  S.player.task = null;
+  emit('arrive', dest);
+}
+
+// ---------- At the seller ----------
+const here = id => S.player.at.kind === 'listing' && S.player.at.id === id && !busy();
+
+export function lookAround(id) {
+  const l = listing(id); if (!l || !here(id) || l.looked) return { err: 'Nem lehetséges.' };
+  l.looked = true;
+  let found = 0;
+  for (const f of l.car.faults) if (!f.known && !f.fixed && rnd() < (1 - FAULT[f.id].hide) + 0.25) { f.known = true; found++; }
+  S.player.task = { type: 'wait', end: S.t + 30 * MIN, label: 'Átnézed az autót' };
+  log(found ? `Alaposan körbenézted az autót: ${found} hibát találtál.` : 'Alaposan körbenézted az autót, szemmel nem láttál hibát.', found ? 'warn' : 'info', { open: { listing: id } });
+  return { ok: true };
+}
+
+export const inspectCost = c => Math.round(90 * MAKES[MODEL[c.model].make].cls / 5) * 5;
+export function inspect(id) {
+  const l = listing(id); if (!l || !here(id) || l.inspected) return { err: 'Nem lehetséges.' };
+  const cost = inspectCost(l.car);
+  if (S.money < cost) return { err: 'Nincs rá elég pénzed.' };
+  pay(cost, `Szervizes átvizsgálás: ${carName(l.car)}`);
+  l.inspected = true; l.looked = true;
+  let found = 0;
+  for (const f of l.car.faults) if (!f.known && !f.fixed && rnd() < (FAULT[f.id].odo ? 0.65 : 0.9)) { f.known = true; found++; }
+  S.player.task = { type: 'wait', end: S.t + 2 * HOUR, label: 'Szervizes átvizsgálás' };
+  log(found ? `Az átvizsgálás ${found} rejtett hibát tárt fel.` : 'Az átvizsgálás nem talált rejtett hibát.', found ? 'warn' : 'good', { open: { listing: id } });
+  return { ok: true };
+}
+
+export function haggle(id, amount) {
+  const l = listing(id); if (!l || !here(id)) return { err: 'Csak a helyszínen alkudhatsz.' };
+  if (l.agreed) return { err: 'Már megegyeztetek.' };
+  if (l.tries >= 3) return { err: 'Az eladó már nem hajlandó tovább alkudni.' };
+  amount = Math.round(amount);
+  l.tries++;
+  // Known faults give the buyer leverage.
+  const leverage = l.car.faults.filter(f => f.known && !f.fixed).reduce((s, f) => s + f.cost * 0.6, 0);
+  const floor = Math.max(250, Math.round((l.floor - leverage * (l.seller.honesty > 0.5 ? 0.8 : 0.5)) / 10) * 10);
+  if (amount >= floor) { l.agreed = Math.min(amount, l.ask); return { ok: true, msg: `Az eladó elfogadta: ${eur(l.agreed)}.`, accepted: true }; }
+  if (l.tries >= 3) return { ok: true, msg: 'Ennyiért nem adja. Ez volt az utolsó ajánlatod, az eladó nem alkuszik tovább.' };
+  const counter = Math.round(Math.max(floor, (floor + Math.min(l.ask, amount * 1.25)) / 2) / 50) * 50;
+  l.counter = Math.min(l.ask, counter);
+  return { ok: true, msg: amount < floor * 0.8 ? `Az eladó kinevette az ajánlatot. Legfeljebb ${eur(l.counter)} körül engedne.` : `Az eladó ellenajánlata: ${eur(l.counter)}.` };
+}
+
+export function buyOptions(id) {
+  const l = listing(id);
+  const props = S.props.map(p => { const r = route(l, PROPERTIES[p.id]); return { id: p.id, name: PROPERTIES[p.id].name, free: freeSlots(p.id), km: r.km, tow: towCost(r.km) }; });
+  return { props, canDrive: !carHere() };
+}
+export const towCost = km => Math.round(55 + km * 2.4);
+
+// how: 'drive' (player drives it to destPropId) or 'tow' (trailer delivers it)
+export function buy(id, price, how, destPropId) {
+  const l = listing(id); if (!l || !here(id)) return { err: 'Csak a helyszínen veheted meg.' };
+  price = l.agreed || price || l.ask;
+  if (price < l.ask && !l.agreed && !(l.counter && price >= l.counter)) return { err: 'Előbb egyezz meg az árban.' };
+  if (S.money < price) return { err: 'Nincs elég pénzed.' };
+  if (freeSlots(destPropId) <= 0) return { err: 'Nincs szabad hely ott, ahová vinnéd.' };
+  if (how === 'drive' && carHere()) return { err: 'A saját autóddal jöttél: az új autót trélerrel kell elvinni.' };
+  const c = l.car;
+  pay(price, `Autóvásárlás: ${carName(c)} (${c.year})`);
+  c.paid = price; c.boughtAt = S.t; c.history.push({ t: S.t, text: `Megvásárolva ${eur(price)} összegért` });
+  S.listings = S.listings.filter(x => x.id !== id);
+  S.cars.push(c);
+  S.stats.bought++;
+  log(`Megvetted: ${carName(c)} (${c.year}) ${eur(price)} összegért.`, 'good');
+  if (how === 'tow') {
+    const r = route(l, PROPERTIES[destPropId]);
+    const cost = towCost(r.km);
+    pay(cost, `Trélerszállítás: ${carName(c)}`); c.spent = (c.spent || 0) + cost;
+    c.place = { kind: 'transit', to: destPropId, until: S.t + (2 + Math.floor(rnd() * 4)) * HOUR, from: { x: l.x, z: l.z } };
+    log(`Trélert rendeltél (${eur(cost)}). Pár órán belül odaér ide: ${PROPERTIES[destPropId].name}.`);
+    S.player.at = { kind: 'listing', id: null, x: l.x, z: l.z };
+  } else {
+    c.place = { kind: 'player' };
+    S.player.at = { kind: 'listing', id: null, x: l.x, z: l.z };
+    goToProp(destPropId, 'car', c.id);
+  }
+  emit('cars');
+  return { ok: true };
+}
+
+// ---------- Owned cars: repair and care ----------
+function addWorkHours(t, hours) {
+  let left = hours * 60, cur = t;
+  while (left > 0) {
+    const d = new Date(cur), h = d.getHours() + d.getMinutes() / 60, dow = d.getDay();
+    const open = dow !== 0 && h >= 8 && h < (dow === 6 ? 12 : 17);
+    if (open) {
+      const close = new Date(cur); close.setHours(dow === 6 ? 12 : 17, 0, 0, 0);
+      const can = (close - cur) / MIN;
+      const use = Math.min(can, left); cur += use * MIN; left -= use;
+    } else {
+      const nx = new Date(cur); if (h >= 8) nx.setDate(nx.getDate() + 1); nx.setHours(8, 0, 0, 0); cur = nx.getTime();
+    }
+  }
+  return cur;
+}
+
+export function repairQuote(c, faultIdx) {
+  const f = c.faults[faultIdx];
+  return { cost: f.cost, hours: Math.max(2, Math.round(2 + f.cost / 140)) };
+}
+export function refurbQuote(c, comp) {
+  const cls = MAKES[MODEL[c.model].make].cls, cur = c.comps[comp], target = 88;
+  if (cur >= target - 2) return null;
+  const k = { motor: 26, valto: 20, futomu: 11, fek: 6, karossz: 16, belter: 9, elektr: 10, gumi: 7 }[comp];
+  return { cost: Math.round((target - cur) * k * cls / 10) * 10, hours: Math.max(2, Math.round((target - cur) / 7)), target };
+}
+
+function canWorkOn(c) {
+  if (!c || c.place.kind !== 'prop') return 'Az autónak az egyik telephelyeden kell állnia.';
+  if (saleOf(c.id)) return 'Előbb vond vissza a hirdetést.';
+  return null;
+}
+
+// items: [{type:'fault', idx}|{type:'comp', comp}]
+export function sendToShop(carId, items) {
+  const c = car(carId); const why = canWorkOn(c); if (why) return { err: why };
+  if (!items.length) return { err: 'Válassz legalább egy munkát.' };
+  let cost = 0, hours = 0; const work = [];
+  for (const it of items) {
+    if (it.type === 'fault') { const q = repairQuote(c, it.idx); cost += q.cost; hours += q.hours; work.push(it); }
+    else { const q = refurbQuote(c, it.comp); if (q) { cost += q.cost; hours += q.hours; work.push({ ...it, target: q.target }); } }
+  }
+  const pickup = 40;
+  if (S.money < cost + pickup) return { err: `Nincs elég pénzed (${eur(cost + pickup)} kellene).` };
+  pay(cost + pickup, `Szerviz: ${carName(c)} (${work.length} tétel, szállítással)`); c.spent = (c.spent || 0) + cost + pickup;
+  const back = c.place.id;
+  const until = addWorkHours(S.t + 2 * HOUR, hours);
+  c.place = { kind: 'shop', until, back, work };
+  if (c.id === S.player.carId) log('Figyelem: a saját autód szervizben van, addig tömegközlekedéssel jársz.', 'warn');
+  log(`${carName(c)} szervizbe került. Elkészül: ${fmtDate(until)}.`);
+  emit('cars');
+  return { ok: true, until };
+}
+
+function finishShop(c) {
+  const w = c.place.work, back = c.place.back;
+  for (const it of w) {
+    if (it.type === 'fault') { const f = c.faults[it.idx]; if (f && !f.fixed) { f.fixed = true; f.known = true; c.comps[FAULT[f.id].comp] = Math.min(100, c.comps[FAULT[f.id].comp] + FAULT[f.id].hit); if (FAULT[f.id].odo) { /* nothing to fix, it is history */ } c.history.push({ t: S.t, text: `Javítva: ${faultName(f)}` }); } }
+    else { c.comps[it.comp] = Math.max(c.comps[it.comp], it.target); c.history.push({ t: S.t, text: `Felújítva: ${COMPONENTS[it.comp].name}` }); }
+  }
+  // Mechanics sometimes find more while the car is on the lift.
+  const hid = hiddenFaults(c);
+  if (hid.length && rnd() < 0.7) { const f = pick(rnd, hid); f.known = true; log(`A szerelő talált egy újabb hibát a(z) ${carName(c)} autón: ${faultName(f)} (kb. ${eur(f.cost)}).`, 'warn', { open: { car: c.id } }); }
+  c.place = { kind: 'prop', id: back };
+  log(`Elkészült és visszaszállították: ${carName(c)}.`, 'good', { open: { car: c.id } });
+}
+
+export function detail(carId) {
+  const c = car(carId); const why = canWorkOn(c); if (why) return { err: why };
+  if (busy()) return { err: 'Most nem érsz rá.' };
+  if (!(S.player.at.kind === 'prop' && S.player.at.id === c.place.id)) return { err: 'Ott kell lenned, ahol az autó áll.' };
+  if (c.detailed) return { err: 'Ezt az autót már kitakarítottad.' };
+  pay(25, `Tisztítószerek: ${carName(c)}`); c.spent = (c.spent || 0) + 25;
+  c.detailed = true;
+  c.comps.belter = Math.min(78, Math.max(c.comps.belter, c.comps.belter + 9));
+  c.comps.karossz = Math.min(78, Math.max(c.comps.karossz, c.comps.karossz + 5));
+  S.player.task = { type: 'wait', end: S.t + 4 * HOUR, label: `Takarítás és polírozás: ${carName(c)}` };
+  log(`Nekiálltál kitakarítani és polírozni: ${carName(c)} (4 óra).`);
+  return { ok: true };
+}
+
+export function setPersonal(carId) {
+  const c = car(carId); if (!c || c.place.kind !== 'prop') return { err: 'Az autónak a telephelyen kell állnia.' };
+  if (saleOf(carId)) return { err: 'Hirdetett autót nem használhatsz.' };
+  const old = personalCar(); if (old) old.personal = false;
+  c.personal = true; S.player.carId = c.id;
+  log(`Mostantól ezzel jársz: ${carName(c)}.`);
+  return { ok: true };
+}
+
+// ---------- Selling ----------
+export function listForSale(carId, ask) {
+  const c = car(carId); if (!c || c.place.kind !== 'prop') return { err: 'Az autónak a telephelyen kell állnia.' };
+  if (saleOf(carId)) return { err: 'Már meg van hirdetve.' };
+  if (c.id === S.player.carId) return { err: 'Ezzel az autóval jársz. Előbb válassz másikat, vagy használd a tömegközlekedést.', personal: true };
+  pay(AD_FEE, `Hirdetés: ${carName(c)}`);
+  S.sales.push({ carId, ask: Math.round(ask), listed: S.t, until: S.t + 21 * DAY, offers: [] });
+  log(`Meghirdetted: ${carName(c)}, ${eur(ask)}.`);
+  emit('cars');
+  return { ok: true };
+}
+export function unlist(carId) { S.sales = S.sales.filter(s => s.carId !== carId); emit('cars'); return { ok: true }; }
+export function setAsk(carId, ask) { const s = saleOf(carId); if (s) s.ask = Math.round(ask); return { ok: true }; }
+
+function makeOffers() {
+  const h = hourOf(S.t); if (h < 8 || h > 21) return;
+  for (const s of S.sales) {
+    const c = car(s.carId); if (!c) continue;
+    s.offers = s.offers.filter(o => o.expires > S.t);
+    if (s.offers.length >= 3) continue;
+    const v = marketValue(c), ratio = s.ask / v;
+    const p = 0.045 * Math.exp(-(ratio - 0.95) * 5.5) * (1 + (overall(c.comps) - 60) / 120);
+    if (rnd() > Math.min(0.5, p)) continue;
+    const buyer = `${pick(rnd, LAST_NAMES)} ${pick(rnd, FIRST_NAMES)}`;
+    let max = v * (0.9 + rnd() * 0.18);
+    let note = '';
+    // Some buyers bring a mechanic.
+    if (rnd() < 0.3) {
+      const hid = hiddenFaults(c);
+      if (hid.length) { const f = pick(rnd, hid); f.known = true; max -= f.cost; note = `A vevő szerelője talált egy hibát: ${faultName(f)}.`; }
+    }
+    if (c.realKm && rnd() < 0.25) { const f = c.faults.find(x => x.id === 'kmora'); if (f && !f.known) { f.known = true; max *= 0.8; note = 'A vevő lekérdezte az autó előéletét: a kilométeróra vissza volt tekerve!'; } }
+    const amount = s.ask <= max ? (rnd() < 0.45 ? s.ask : Math.round(s.ask * (0.94 + rnd() * 0.05) / 50) * 50) : Math.round(max * (0.88 + rnd() * 0.08) / 50) * 50;
+    if (amount < 200) continue;
+    const o = { id: newId('o'), buyer, amount, max: Math.round(max), expires: S.t + (18 + Math.floor(rnd() * 30)) * HOUR, note };
+    s.offers.push(o);
+    log(`Ajánlat érkezett: ${buyer} ${eur(amount)} összeget adna a(z) ${carName(c)} autóért.${note ? ' ' + note : ''}`, 'offer', { open: { car: c.id } });
+  }
+}
+
+export function acceptOffer(carId, offerId, amountOverride) {
+  const s = saleOf(carId), c = car(carId); if (!s || !c) return { err: 'Nem található.' };
+  const o = s.offers.find(x => x.id === offerId); if (!o) return { err: 'Az ajánlat már nem él.' };
+  const price = amountOverride || o.amount;
+  sellCar(c, price, `Eladva ${o.buyer} részére`);
+  return { ok: true, price };
+}
+export function counterOffer(carId, offerId, amount) {
+  const s = saleOf(carId); if (!s) return { err: 'Nem található.' };
+  const o = s.offers.find(x => x.id === offerId); if (!o) return { err: 'Az ajánlat már nem él.' };
+  if (o.countered) return { err: 'Erre az ajánlatra már válaszoltál.' };
+  o.countered = true;
+  if (amount <= o.max) { const r = acceptOffer(carId, offerId, Math.round(amount)); return { ...r, msg: `${o.buyer} elfogadta: ${eur(amount)}.` }; }
+  if (rnd() < 0.5) { s.offers = s.offers.filter(x => x !== o); return { ok: true, msg: `${o.buyer} nem fogadta el, és visszalépett.` }; }
+  o.amount = Math.min(Math.round((o.amount + Math.min(amount, o.max)) / 2 / 50) * 50, o.max);
+  return { ok: true, msg: `${o.buyer} nem megy fel ennyire, de ${eur(o.amount)} összeget még kifizetne.` };
+}
+export function rejectOffer(carId, offerId) { const s = saleOf(carId); if (s) s.offers = s.offers.filter(o => o.id !== offerId); return { ok: true }; }
+
+export const traderPrice = c => Math.round(value(c, nowYear(), { includeHidden: true }) * 0.68 / 10) * 10;
+export function sellToTrader(carId) {
+  const c = car(carId); if (!c || c.place.kind !== 'prop') return { err: 'Az autónak a telephelyen kell állnia.' };
+  if (c.id === S.player.carId) return { err: 'Ezzel az autóval jársz. Előbb válassz másikat.' };
+  sellCar(c, traderPrice(c), 'Eladva felvásárlónak');
+  return { ok: true };
+}
+
+function sellCar(c, price, how) {
+  earn(price, `${how}: ${carName(c)} (${c.year})`);
+  const profit = price - (c.paid || 0) - (c.spent || 0);
+  S.stats.sold++; S.stats.profit += profit;
+  S.sales = S.sales.filter(s => s.carId !== c.id);
+  S.cars = S.cars.filter(x => x.id !== c.id);
+  if (S.player.carId === c.id) S.player.carId = null;
+  log(`${how}: ${carName(c)}, ${eur(price)}.`, 'good');
+  emit('cars');
+}
+
+// ---------- Properties ----------
+export function rentProp(id) {
+  if (prop(id)) return { err: 'Ez már a tiéd.' };
+  const p = PROPERTIES[id], dep = p.rent * 2;
+  if (S.money < dep + p.rent) return { err: `Kaució és első havi díj: ${eur(dep + p.rent)}. Nincs rá elég pénzed.` };
+  pay(dep, `Kaució: ${p.name}`); pay(p.rent, `Első havi bérleti díj: ${p.name}`);
+  S.props.push({ id, own: 'bérelt', since: S.t, deposit: dep });
+  log(`Kibérelted: ${p.name} (${p.d} ker.).`, 'good');
+  emit('props'); return { ok: true };
+}
+export function buyProp(id) {
+  const p = PROPERTIES[id]; if (!p.buy) return { err: 'Nem megvásárolható.' };
+  const total = Math.round(p.buy * 1.04);
+  if (S.money < total) return { err: `A vételár illetékkel és ügyvédi díjjal ${eur(total)}. Nincs rá elég pénzed.` };
+  pay(total, `Ingatlanvásárlás: ${p.name} (illetékkel)`);
+  const ex = prop(id);
+  if (ex) { if (ex.deposit) earn(ex.deposit, `Kaució visszajár: ${p.name}`); ex.own = 'saját'; ex.deposit = 0; }
+  else S.props.push({ id, own: 'saját', since: S.t });
+  log(`Megvásároltad: ${p.name}. Nincs több bérleti díj!`, 'good');
+  emit('props'); return { ok: true };
+}
+export function endLease(id) {
+  const pr = prop(id); if (!pr || pr.own !== 'bérelt') return { err: 'Nem bérlemény.' };
+  if (carsAt(id).length) return { err: 'Előbb vidd el innen az autókat.' };
+  if (S.player.at.kind === 'prop' && S.player.at.id === id && S.props.length === 1) return { err: 'Ez az egyetlen helyed.' };
+  if (S.props.length === 1) return { err: 'Ez az egyetlen helyed.' };
+  if (pr.deposit) earn(pr.deposit, `Kaució visszajár: ${PROPERTIES[id].name}`);
+  S.props = S.props.filter(x => x.id !== id);
+  log(`Felmondtad a bérletet: ${PROPERTIES[id].name}.`);
+  emit('props'); return { ok: true };
+}
+
+// ---------- Time ----------
+function revealRandom(c, where) {
+  const hid = hiddenFaults(c); if (!hid.length) return;
+  const f = pick(rnd, hid); f.known = true;
+  const msgs = { motor: 'furcsa hangot ad a motor', valto: 'rángat a váltó', futomu: 'kopog a futómű', fek: 'húz a fék', karossz: 'rozsdát vettél észre', belter: 'dohos szagot érzel', elektr: 'kigyulladt egy hibajelző', gumi: 'kopottak a gumik' };
+  const comp = FAULT[f.id].comp;
+  log(`${where} kiderült: ${msgs[comp]}. ${carName(c)}: ${faultName(f)} (javítás kb. ${eur(f.cost)}).`, 'bad', { open: { car: c.id } });
+}
+
+function hourly() {
+  const h = hourOf(S.t);
+  // New listings during the day.
+  if (h >= 7 && h <= 22 && rnd() < 0.75) spawnListing();
+  // Old listings disappear; someone else may buy a car.
+  S.listings = S.listings.filter(l => {
+    if (l.reservedUntil > S.t || (S.player.at.kind === 'listing' && S.player.at.id === l.id)) return true;
+    if (l.expires < S.t) return false;
+    return rnd() > (l.urgent ? 0.012 : 0.004) * (l.ask < value(l.car, nowYear()) ? 2.5 : 1);
+  });
+  makeOffers();
+  for (const s of S.sales) if (s.until < S.t) { log(`Lejárt a hirdetés: ${carName(car(s.carId))}.`); }
+  S.sales = S.sales.filter(s => s.until >= S.t);
+}
+
+function daily() {
+  for (const c of S.cars) {
+    if (c.place.kind !== 'prop') continue;
+    if (rnd() < 0.05 * hiddenFaults(c).length) revealRandom(c, 'Ma');
+    // Standing cars still age a little.
+    if (rnd() < 0.15) c.comps.gumi = Math.max(5, c.comps.gumi - 1);
+  }
+  save();
+}
+
+function monthly() {
+  let total = 0;
+  for (const p of S.props) { const d = PROPERTIES[p.id]; if (p.own === 'bérelt' && d.rent) { pay(d.rent, `Bérleti díj: ${d.name}`); total += d.rent; } }
+  pay(LIVING_COST, 'Megélhetési költségek'); total += LIVING_COST;
+  const fees = S.cars.length * CAR_FEE; if (fees) { pay(fees, `Biztosítás és adó (${S.cars.length} autó)`); total += fees; }
+  log(`Havi költségek levonva: ${eur(total)}.`, 'warn');
+  if (S.money < 0) {
+    S.arrears++;
+    if (S.arrears >= 2) { S.over = true; log('Csőd: két egymást követő hónapban sem tudtad kifizetni a számláidat.', 'bad'); emit('over'); }
+    else log('Mínuszban vagy! Ha a következő hónap elejére sem rendezed, csődbe mész. Adj el gyorsan egy autót!', 'bad');
+  } else S.arrears = 0;
+}
+
+export function advance(minutes) {
+  if (!S || S.over) return;
+  let left = minutes;
+  while (left > 0) {
+    const t0 = S.t;
+    const nextHour = Math.floor(t0 / HOUR + 1) * HOUR;
+    const step = Math.min(left * MIN, nextHour - t0);
+    S.t = t0 + step; left -= step / MIN;
+    // finish tasks
+    const task = S.player.task;
+    if (task && task.end <= S.t) {
+      if (task.type === 'trip') arrive(task);
+      else { S.player.task = null; emit('arrive', null); }
+    }
+    for (const c of S.cars) {
+      if (c.place.kind === 'transit' && c.place.until <= S.t) { c.place = { kind: 'prop', id: c.place.to }; log(`A tréler leszállította: ${carName(c)}.`, 'good', { open: { car: c.id } }); emit('cars'); if (hiddenFaults(c).length && rnd() < 0.2) revealRandom(c, 'Lerakodáskor'); }
+      if (c.place.kind === 'shop' && c.place.until <= S.t) { finishShop(c); emit('cars'); }
+    }
+    if (S.t === nextHour) {
+      const d0 = new Date(t0), d1 = new Date(S.t);
+      hourly();
+      if (d1.getDate() !== d0.getDate()) {
+        daily();
+        if (d1.getMonth() !== d0.getMonth()) monthly();
+      }
+      if (S.over) return;
+    }
+  }
+}
+
+export function sleepUntilMorning() {
+  if (busy()) return { err: 'Most nem pihenhetsz.' };
+  const d = new Date(S.t), h = d.getHours();
+  if (h >= 7 && h < 19) return { err: 'Még nincs este.' };
+  const target = new Date(S.t); if (h >= 7) target.setDate(target.getDate() + 1); target.setHours(7, 0, 0, 0);
+  advance((target - S.t) / MIN);
+  log('Kipihented magad. Jó reggelt!');
+  return { ok: true };
+}
+
+export function fmtDate(t) {
+  const d = new Date(t);
+  return `${d.toLocaleDateString('hu-HU', { month: 'short', day: 'numeric' })} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+export { eur };
