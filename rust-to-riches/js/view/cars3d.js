@@ -194,7 +194,7 @@ export function carShape(car, year) {
   } else if (t === 'hatch') {
     xr1 = xr + (G.tail || 0.32); // how far forward the roof ends: larger = more sloping tailgate
     // roof peaks over the front seats and falls gently to the spoiler; the tailgate below it is fairly upright
-    P.push([xw1 + (xr1 - xw1) * 0.3, H], [xr1 + 0.5, H - (era ? 0.05 : 0.035) - 0.025 * rd], [xr1 + 0.06 * rd, H - (era ? 0.1 : 0.08) - 0.01 * rd], [xr + 0.1, belt + 0.1], [xr + 0.04, belt - 0.05], [xr, belt - 0.3]);
+    P.push([xw1 + (xr1 - xw1) * (0.3 - 0.08 * rd), H], [xr1 + 0.5, H - (era ? 0.05 : 0.035) - 0.03 * rd], [xr1 + 0.12, H - (era ? 0.085 : 0.07) - 0.02 * rd], [xr1, H - (era ? 0.11 : 0.09) - 0.02 * rd], [xr + 0.1, belt + 0.1 - 0.03 * rd], [xr + 0.04, belt - 0.05], [xr, belt - 0.3]);
     xCs = xar + (G.cp != null ? G.cp : era === 0 ? 0.25 : 0.1); // where the side glass ends (m ahead of the rear axle)
   } else { // wagon, suv
     xr1 = xr + (G.tail || 0.3);
@@ -747,7 +747,7 @@ export function buildCar(car, opts = {}) {
   }
   const wip = cached('wiper', () => new THREE.BoxGeometry(0.02, 0.012, 0.55));
   for (const z of [-0.3, 0.32]) { const w = new THREE.Mesh(wip, m.trim); w.position.set(S.xw0 - 0.05, S.top(S.xw0 - 0.05) + 0.01, z); w.rotation.set(0, -0.12, -S.rake); g.add(w); }
-  if (S.t !== 'sedan' && !S.fast) { const w = new THREE.Mesh(cached('rwiper', () => new THREE.BoxGeometry(0.02, 0.012, 0.36)), m.trim); w.position.set(S.xr + 0.08, S.beltAt(S.xr) + 0.16, 0.05); w.rotation.set(0.7, 0, 0.2); g.add(w); }
+  if (S.t !== 'sedan' && !S.fast) { const w = new THREE.Mesh(cached('rwiper', () => new THREE.BoxGeometry(0.02, 0.012, 0.36)), m.trim); const wx = S.xr + 0.14, sl = Math.atan2(S.top(wx + 0.06) - S.top(wx - 0.06), 0.12); w.position.set(wx, S.top(wx) + 0.012, 0.05); w.rotation.set(0.7, 0, sl); g.add(w); } // the rear wiper lies on the tailgate glass
   if (S.era === 2) { const fin = new THREE.Mesh(mirrorBody, S.model.make === 'teslo' ? m.glass : plain); fin.scale.set(0.1, 0.045, 0.03); fin.position.set(S.xr1 + 0.3, S.top(S.xr1 + 0.3) + 0.012, 0); g.add(fin); }
   else { const ant = new THREE.Mesh(cached('ant', () => new THREE.CylinderGeometry(0.003, 0.004, 0.42, 5)), m.trim); ant.position.set(S.xr1 + 0.15, S.H + 0.17, 0); ant.rotation.z = 0.45; g.add(ant); }
   if ((S.suv || S.t === 'wagon') && S.era > 0) for (const s of [-1, 1]) {
