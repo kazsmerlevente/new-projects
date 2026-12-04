@@ -363,7 +363,17 @@ function drawBadge(H, make, map, y, k) {
     case 'bolt': both(ell(map, 0, y, w, w), met, 0.1, 1); both(ell(map, 0, y, w * 0.82, w * 0.82), '#191b1f', 0.2, 0.3); line(map, [[-w * 0.95, y + w * 0.08], [w * 0.15, y + w * 0.08], [-w * 0.15, y - w * 0.08], [w * 0.95, y - w * 0.08]], met, 2.2); break;
     case 'h': both(rect(map, -w, y - h, w, y + h), met, 0.1, 1); both(rect(map, -w * 0.82, y - h * 0.8, w * 0.82, y + h * 0.8), '#17191c', 0.2, 0.3); line(map, [[-w * 0.45, y - h * 0.6], [-w * 0.45, y + h * 0.6]], met, 2.2); line(map, [[w * 0.45, y - h * 0.6], [w * 0.45, y + h * 0.6]], met, 2.2); line(map, [[-w * 0.45, y], [w * 0.45, y]], met, 2.2); break;
     case 'wing': both(ell(map, 0, y, w, h), met, 0.1, 1); both(ell(map, 0, y, w * 0.86, h * 0.82), '#191b1f', 0.2, 0.3); line(map, [[-w * 0.7, y - h * 0.3], [0, y + h * 0.45], [w * 0.7, y - h * 0.3]], met, 2); break;
-    case 'lion': { const q = [[-w * 0.6, y - h], [-w * 0.8, y + h * 0.3], [-w * 0.2, y + h], [w * 0.5, y + h * 0.6], [w * 0.7, y - h * 0.2], [w * 0.2, y - h]]; both(poly(map, q), met, 0.1, 1); line(map, [[-w * 0.3, y + h * 0.4], [w * 0.3, y + h * 0.1]], '#2a2d31', 1.4); break; }
+    case 'lion': { // a lion rampant facing left: raised forepaws, mane, curled tail
+      const L = [[-0.62, 0.78], [-0.4, 0.9], [-0.2, 0.98], [0, 1], [0.08, 0.9], [0.22, 0.94], [0.24, 0.8], [0.36, 0.78], [0.32, 0.62], [0.42, 0.52], [0.32, 0.42], [0.38, 0.2], [0.46, 0],
+        [0.56, -0.2], [0.58, -0.42], [0.5, -0.6], [0.58, -0.88], [0.66, -0.98], [0.28, -0.98], [0.36, -0.86], [0.3, -0.62], [0.18, -0.46], [0.02, -0.58], [-0.1, -0.86], [-0.02, -0.98],
+        [-0.38, -0.98], [-0.26, -0.86], [-0.16, -0.5], [-0.04, -0.2], [-0.06, 0.06], [-0.36, 0.06], [-0.6, -0.02], [-0.7, -0.12], [-0.74, -0.02], [-0.82, -0.06], [-0.78, 0.06], [-0.6, 0.16],
+        [-0.3, 0.24], [-0.2, 0.32], [-0.48, 0.38], [-0.72, 0.34], [-0.8, 0.26], [-0.86, 0.36], [-0.8, 0.46], [-0.54, 0.52], [-0.3, 0.48], [-0.3, 0.56], [-0.5, 0.6], [-0.6, 0.66], [-0.44, 0.68], [-0.66, 0.72]];
+      const M = q => q.map(([a, b]) => [a * w, y + b * h]);
+      both(poly(map, M(L)), met, 0.1, 1);
+      line(map, M([[0.5, -0.1], [0.78, -0.02], [0.86, 0.3], [0.78, 0.52]]), met, 1.6); both(ell(map, 0.8 * w, y + 0.6 * h, 0.09 * w, 0.1 * h), met, 0.1, 1); // the tail and its tuft
+      for (const l of [[[-0.36, 0.82], [-0.28, 0.82]], [[-0.1, 0.88], [0.02, 0.62], [-0.02, 0.42]], [[0.12, -0.08], [0.34, -0.28], [0.36, -0.5]]]) line(map, M(l), '#3a3e44', 0.7); // eye, mane, haunch
+      break;
+    }
     case 'cross': both(ell(map, 0, y, w, w), met, 0.1, 1); both(ell(map, 0, y, w * 0.82, w * 0.82), B.bg || '#e9ecef', 0.2, 0.3); both(rect(map, -w * 0.6, y - w * 0.12, 0, y + w * 0.12), '#b01820', 0.2, 0); both(rect(map, -w * 0.36, y - w * 0.5, -w * 0.12, y + w * 0.5), '#b01820', 0.2, 0); both(ell(map, w * 0.32, y, w * 0.3, w * 0.4), '#2c6a3a', 0.2, 0); break;
     case 'word': word(map, y, h, met); break;
     case 'poly': if (B.disc) { both(ell(map, 0, y, w, h), B.disc, 0.15, 0.4); } if (B.ring) { const q = []; for (let i = 0; i <= 32; i++) q.push([w * Math.cos(i / 16 * Math.PI), y + h * Math.sin(i / 16 * Math.PI)]); line(map, q, met, B.lw || 2.2); } for (const l of B.pts) line(map, l.map(([a, b]) => [a * w, y + b * h]), met, B.lw || 2.2); break;
@@ -375,15 +385,18 @@ function wingBadge({ both, ell, line, chrome }, map, y) {
   line(map, [[-0.016, y + 0.006], [0.004, y - 0.002], [0.017, y + 0.004]], '#7dbb4a', 2);
 }
 function plainBadge({ both, ell, line, chrome }, map, y, make) {
+  if (make === 'volkner') { // Volkner: a round badge, a W on a dark blue disc
+    both(ell(map, 0, y, 0.042, 0.042), chrome, 0.1, 1); both(ell(map, 0, y, 0.034, 0.034), '#2a3a6a', 0.2, 0.3);
+    line(map, [[-0.024, y + 0.017], [-0.012, y - 0.02], [0, y + 0.006], [0.012, y - 0.02], [0.024, y + 0.017]], chrome, 2); return;
+  }
   both(ell(map, 0, y, 0.055, 0.04), chrome, 0.1, 1); both(ell(map, 0, y, 0.04, 0.028), '#2a3a6a', 0.2, 0.3);
-  if (make === 'volkner') line(map, [[-0.027, y + 0.017], [-0.013, y - 0.019], [0, y + 0.007], [0.013, y - 0.019], [0.027, y + 0.017]], chrome, 2); // Volkner: a W
 }
 // A make's badge as a picture: size x size pixels, transparent background (opts.bg fills it), the badge filling about 80%.
 // The make written out (Jeepo, Byda) comes out as its name. Usable as a texture (new THREE.CanvasTexture) or an image.
 export function logoCanvas(make, size = 512, opts = {}) {
   const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d');
   if (opts.bg) { g.fillStyle = opts.bg; g.fillRect(0, 0, size, size); }
-  const B = BADGE[make] || (make === 'skodia' ? { w: 0.034 } : { w: 0.055, h: 0.04 });
+  const B = BADGE[make] || (make === 'skodia' ? { w: 0.034 } : make === 'volkner' ? { w: 0.042 } : { w: 0.055, h: 0.04 });
   const ext = B.k === 'rings' ? B.w * 1.56 : B.k === 'word' ? B.w * 3.2 : Math.max(B.w, B.h || B.w) * Math.max(1, ...(B.inner || []).map(([a]) => Math.abs(a))); // half the badge's width
   const s = size * 0.37 / ext, lw = s / (1024 / 2 / ATL.sy); // pixels per metre; line widths as on a 2048 texture, scaled
   const map = (a, b) => [size / 2 + a * s, size / 2 - b * s];
