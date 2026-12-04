@@ -35,6 +35,7 @@ const SPEC = {
   'volkner-jetto': [4.64, 1.78, 1.45, 2.65, 0.32],
   'volkner-tuareg': [4.88, 1.98, 1.72, 2.9, 0.38],
   'volkner-idtres': [4.26, 1.81, 1.57, 2.77, 0.34],
+  'volkner-idsiete': [4.96, 1.86, 1.54, 2.97, 0.35],
   'skodia-rapido': [4.48, 1.71, 1.46, 2.6, 0.31],
   'skodia-yetto': [4.22, 1.79, 1.69, 2.58, 0.33],
   'skodia-karoko': [4.38, 1.84, 1.6, 2.64, 0.35],
@@ -189,9 +190,14 @@ export function carShape(car, year) {
     P.push([(xw1 + xr1) / 2, H], [xr1, H - 0.04], [xr0 + 0.05, deck + 0.03], [xr0, deck + 0.01], [xr + 0.18, deck], [xr + 0.03, deck - 0.12], [xr, deck - 0.24]);
     xCs = xr1 - 0.02;
   } else if (fast) {
-    xr1 = xar + 0.5; deck = belt + 0.08;
-    P.push([(xw1 + xr1) / 2, H], [xr1, H - 0.05], [xr + 0.45, deck + 0.06], [xr + 0.16, deck], [xr + 0.03, deck - 0.12], [xr, deck - 0.26]);
-    xCs = xr1 - 0.2;
+    // fastback: one clean arc (a parabola) from the windscreen top over the roof down to a short boot lid; the roof proper
+    // ends (xr1) where the arc has fallen 0.13 m and the long rear glass begins
+    deck = belt + 0.08 + (G.deck || 0);
+    const xd = xr + (G.tail || 0.3), df = 0.02, dr = H - deck - 0.02, q = Math.sqrt(dr / df), xp = (xd + q * xw1) / (1 + q), kq = df / ((xw1 - xp) * (xw1 - xp));
+    for (const u of [0.12, 0.25, 0.38, 0.5, 0.62, 0.73, 0.83, 0.92]) { const x = lerp(xw1, xd, u); P.push([x, H - kq * (x - xp) * (x - xp)]); }
+    xr1 = xp - Math.sqrt(0.13 / kq);
+    P.push([xd, deck + 0.02], [xr + 0.1, deck], [xr + 0.02, deck - 0.1], [xr, deck - 0.26]);
+    xCs = xr1 - 0.2 + (G.cp || 0);
   } else if (t === 'hatch') {
     xr1 = xr + (G.tail || 0.32); // how far forward the roof ends: larger = more sloping tailgate
     // the roof is one clean arc (a parabola) from the windscreen top over its peak down to the spoiler edge, then the
@@ -300,6 +306,8 @@ function splitBody(S, g, opts) {
     let kind = fn.y > Math.max(ax, azz) ? 3 : azz >= ax ? 0 : fn.x > 0 ? 1 : 2;
     // a raked hatchback tailgate is drawn from behind as one piece, so its glass has no stripes where faces lean either way
     if (kind === 3 && S.t === 'hatch' && cx < S.xr1 - 0.01 && fn.x < -0.3) kind = 2;
+    // a fastback's long rear glass is painted from above; keep its steeper lower part on that same map
+    if (kind === 2 && S.fast && cx > S.xr + (S.gs.tail || 0.3) + 0.02 && cx < S.xr1 && cy > S.deck + 0.03) kind = 3;
     const o = out[m];
     for (const [v, vi] of [[a, I[f]], [b, I[f + 1]], [c, I[f + 2]]]) {
       o.p.push(v.x, v.y, v.z); o.n.push(N.getX(vi), N.getY(vi), N.getZ(vi));
@@ -605,7 +613,7 @@ function drawAtlas(S, car, size, rnd) {
   const top = [], bot = [];
   for (let x = S.xw1 - 0.02; x <= S.xw0 - 0.01; x += 0.02) { const w2 = section(S, x).wr - 0.065; top.push([x, w2]); bot.push([x, -w2]); }
   const [wa, wb2] = TP(S.xw1, 0), [wc] = TP(S.xw0, 0); both(poly(TP, top.concat(bot.reverse())), glassCol(wa, wb2, wc, wb2), 0.06, 0, 0.15); dimSpec(poly(TP, top.concat(bot.reverse())), 0.75);
-  const rx0 = S.deck ? S.xr + (S.fast ? 0.2 : [1.0, 0.95, 0.9][era]) + 0.04 : S.xr + 0.04, rx1 = S.xr1 + 0.03;
+  const rx0 = S.deck ? S.xr + (S.fast ? (S.gs.tail || 0.3) + 0.01 : [1.0, 0.95, 0.9][era] + 0.04) : S.xr + 0.04, rx1 = S.xr1 + 0.03;
   const rt = [], rb = [];
   for (let x = rx0; x <= rx1; x += 0.02) { const w2 = section(S, x).wr - (S.t === 'hatch' ? 0.02 : 0.07); rt.push([x, w2]); rb.push([x, -w2]); }
   if (rt.length > 1) { both(poly(TP, rt.concat(rb.reverse())), '#10141a', 0.06, 0, 0.15); dimSpec(poly(TP, rt.concat(rb.reverse())), 0.75); }

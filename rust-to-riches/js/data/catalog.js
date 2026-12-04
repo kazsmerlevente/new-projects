@@ -1,6 +1,6 @@
 // Fictional makes and models, loosely inspired by real cars (names, looks and logos are not copies).
 // price: list price of a new car in 2026, EUR. from/to: production years. cls: repair cost class.
-// body: drives the 3D shape (hatch, sedan, wagon, suv, mpv, van, pickup, coupe). ev / fuel: drivetrain. pop: how common it is on the used market.
+// body: drives the 3D shape (hatch, sedan, wagon, suv, mpv, van, pickup, coupe, fast = sloping-back liftback with five doors). ev / fuel: drivetrain. pop: how common it is on the used market.
 
 export const MAKES = {
   volkner:  { name: 'Volkner',  origin: 'német',   cls: 1.25 },
@@ -44,6 +44,7 @@ export const MODELS = [
   { id: 'volkner-jetto', make: 'volkner', name: 'Jetto', seg: 'kompakt szedán', body: 'sedan', price: 30000, from: 1998, to: 2018, pop: 4 },
   { id: 'volkner-tuareg', make: 'volkner', name: 'Tuareg', seg: 'nagy SUV', body: 'suv', price: 78000, from: 2002, to: 2026, pop: 2 },
   { id: 'volkner-idtres', make: 'volkner', name: 'ID.Tres', seg: 'elektromos', body: 'hatch', price: 37000, from: 2019, to: 2026, pop: 2, ev: true },
+  { id: 'volkner-idsiete', make: 'volkner', name: 'ID.Siete', seg: 'elektromos', body: 'fast', price: 56000, from: 2023, to: 2026, pop: 1, ev: true },
   { id: 'skodia-fabio',    make: 'skodia',  name: 'Fabio',    seg: 'kisautó',     body: 'hatch', price: 20500, from: 2000, to: 2026, pop: 10 },
   { id: 'skodia-octavio',  make: 'skodia',  name: 'Octavio',  seg: 'kompakt',     body: 'wagon', price: 30000, from: 1996, to: 2026, pop: 14 },
   { id: 'skodia-superbo',  make: 'skodia',  name: 'Superbo',  seg: 'középkategória', body: 'sedan', price: 42000, from: 2002, to: 2026, pop: 5 },
