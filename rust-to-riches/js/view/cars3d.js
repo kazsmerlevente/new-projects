@@ -179,8 +179,9 @@ export function carShape(car, year) {
   const rd = G.round != null ? G.round : era === 0 ? 0 : 0.35;
   // the top line from the front bumper over the hood, roof and down the back
   // old cars: low, flat hood rising at the scuttle; newer ones: a tall, blunt front and a straight, gently crowned hood up to the windscreen
-  const P = era === 0 ? [[xf, nose], [xf - 0.1, hoodF - 0.03], [xf - 0.25, hoodF], ...[0.35, 0.7].map(u => [lerp(xf - 0.25, xw0, u), lerp(hoodF, belt + 0.03, u) + 0.008 * Math.sin(Math.PI * u)]), [xw0, belt + 0.03], [xw1, H - 0.035]]
-    : [[xf, nose], [xf - 0.05, hoodF - 0.03], [xf - 0.18, hoodF], ...[0.3, 0.55, 0.8].map(u => [lerp(xf - 0.18, xw0, u), lerp(hoodF, belt + 0.04, u) + 0.014 * Math.sin(Math.PI * u)]), [xw0, belt + 0.04], [xw1 + (xw0 - xw1) * (0.08 + 0.06 * rd), H - 0.05 - 0.01 * rd], [xw1 - 0.06 * rd, H - 0.02 + 0.008 * rd]];
+  const P = era === 0 ? [[xf, nose], [xf - 0.1, hoodF - 0.03], [xf - 0.25, hoodF], ...[0.35, 0.7].map(u => [lerp(xf - 0.25, xw0, u), lerp(hoodF, belt + 0.03, u)]), [xw0, belt + 0.03], [xw1, H - 0.035]]
+    : [[xf, nose], [xf - 0.05, hoodF - 0.03], [xf - 0.18, hoodF], ...[0.3, 0.55, 0.8].map(u => [lerp(xf - 0.18, xw0, u), lerp(hoodF, belt + 0.04, u)]), [xw0, belt + 0.04], [lerp(xw0, xw1, 0.5), lerp(belt + 0.04, H - 0.02, 0.5)], [xw1, H - 0.02]];
+  // straight hood and windscreen (no bumps): every point between the ends lies on the straight line
   let xr1, xCs, deck = null;
   if (t === 'sedan' && !fast) {
     xr1 = xar + 0.3; deck = belt + 0.06 + (era === 2 ? 0.03 : 0);
@@ -193,8 +194,12 @@ export function carShape(car, year) {
     xCs = xr1 - 0.2;
   } else if (t === 'hatch') {
     xr1 = xr + (G.tail || 0.32); // how far forward the roof ends: larger = more sloping tailgate
-    // roof peaks over the front seats and falls gently to the spoiler; the tailgate below it is fairly upright
-    P.push([xw1 + (xr1 - xw1) * (0.3 - 0.08 * rd), H], [xr1 + 0.5, H - (era ? 0.05 : 0.035) - 0.03 * rd], [xr1 + 0.12, H - (era ? 0.085 : 0.07) - 0.02 * rd], [xr1, H - (era ? 0.11 : 0.09) - 0.02 * rd], [xr + 0.1, belt + 0.1 - 0.03 * rd], [xr + 0.04, belt - 0.05], [xr, belt - 0.3]);
+    // the roof is one clean arc (a parabola) from the windscreen top over its peak down to the spoiler edge, then the
+    // tailgate glass runs in a straight line down to the lamps: crisp lines, no bumps
+    const df = era ? 0.02 : 0.035, dr = era ? 0.11 + 0.02 * rd : 0.09, q = Math.sqrt(dr / df), xp = (xr1 + q * xw1) / (1 + q), kq = df / ((xw1 - xp) * (xw1 - xp));
+    for (const u of [0.15, 0.3, 0.45, 0.6, 0.75, 0.88]) { const x = lerp(xw1, xr1, u); P.push([x, H - kq * (x - xp) * (x - xp)]); }
+    const gx = xr + 0.1, gy = belt + 0.07; // bottom of the tailgate glass
+    P.push([xr1, H - dr], ...[0.33, 0.66].map(u => [lerp(xr1, gx, u), lerp(H - dr, gy, u)]), [gx, gy], [xr + 0.04, belt - 0.05], [xr, belt - 0.3]);
     xCs = xar + (G.cp != null ? G.cp : era === 0 ? 0.25 : 0.1); // where the side glass ends (m ahead of the rear axle)
   } else { // wagon, suv
     xr1 = xr + (G.tail || 0.3);
@@ -292,7 +297,9 @@ function splitBody(S, g, opts) {
     if (fn.y < -0.8) m = 3;
     else if (az < sec.hw * 0.96 && [S.xaf, S.xar].some(xa => Math.hypot(cx - xa, cy - S.r) < R + 0.012) && cy < S.r + R) m = 3;
     const ax = Math.abs(fn.x), azz = Math.abs(fn.z);
-    const kind = fn.y > Math.max(ax, azz) ? 3 : azz >= ax ? 0 : fn.x > 0 ? 1 : 2;
+    let kind = fn.y > Math.max(ax, azz) ? 3 : azz >= ax ? 0 : fn.x > 0 ? 1 : 2;
+    // a raked hatchback tailgate is drawn from behind as one piece, so its glass has no stripes where faces lean either way
+    if (kind === 3 && S.t === 'hatch' && cx < S.xr1 - 0.01 && fn.x < -0.3) kind = 2;
     const o = out[m];
     for (const [v, vi] of [[a, I[f]], [b, I[f + 1]], [c, I[f + 2]]]) {
       o.p.push(v.x, v.y, v.z); o.n.push(N.getX(vi), N.getY(vi), N.getZ(vi));
@@ -600,9 +607,9 @@ function drawAtlas(S, car, size, rnd) {
   const [wa, wb2] = TP(S.xw1, 0), [wc] = TP(S.xw0, 0); both(poly(TP, top.concat(bot.reverse())), glassCol(wa, wb2, wc, wb2), 0.06, 0, 0.15); dimSpec(poly(TP, top.concat(bot.reverse())), 0.75);
   const rx0 = S.deck ? S.xr + (S.fast ? 0.2 : [1.0, 0.95, 0.9][era]) + 0.04 : S.xr + 0.04, rx1 = S.xr1 + 0.03;
   const rt = [], rb = [];
-  for (let x = rx0; x <= rx1; x += 0.02) { const w2 = section(S, x).wr - 0.07; rt.push([x, w2]); rb.push([x, -w2]); }
+  for (let x = rx0; x <= rx1; x += 0.02) { const w2 = section(S, x).wr - (S.t === 'hatch' ? 0.02 : 0.07); rt.push([x, w2]); rb.push([x, -w2]); }
   if (rt.length > 1) { both(poly(TP, rt.concat(rb.reverse())), '#10141a', 0.06, 0, 0.15); dimSpec(poly(TP, rt.concat(rb.reverse())), 0.75); }
-  if (!S.deck) { const wr0 = section(S, S.xr + 0.1).wr - 0.08, y0 = S.beltAt(S.xr) + (S.t === 'hatch' && era ? 0.015 : 0.06); both(poly(RE, [[-wr0 * 0.96, y0], [wr0 * 0.96, y0], [wr0 * 0.88, S.H - 0.08], [-wr0 * 0.88, S.H - 0.08]]), '#10141a', 0.03, 0); }
+  if (!S.deck) { const hx = S.t === 'hatch', wr0 = section(S, S.xr + 0.1).wr - (hx ? 0 : 0.08), y0 = S.beltAt(S.xr) + (hx && era ? 0.015 : 0.06), f0 = hx ? 1.05 : 0.96, f1 = hx ? 1.05 : 0.88; const rq = poly(RE, [[-wr0 * f0, y0], [wr0 * f0, y0], [wr0 * f1, S.H - 0.08], [-wr0 * f1, S.H - 0.08]]); both(rq, '#10141a', 0.06, 0, 0.15); dimSpec(rq, 0.75); }
 
   // ---- wear ----
   const allRust = car.faults.some(f => f.id === 'rozsda' && !f.fixed);
