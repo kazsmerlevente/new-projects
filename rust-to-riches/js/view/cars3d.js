@@ -168,13 +168,15 @@ export function carShape(car, year) {
   const gc = suv ? 0.2 : 0.135, small = L < 4.1;
   let belt = [0.86, 0.93, 0.97][era] + (suv ? 0.16 : 0) + (small ? 0.02 : 0) + (G.belt || 0);
   belt = Math.min(belt, H - 0.43);
-  const hoodF = [0.69, 0.73, 0.76][era] + (suv ? 0.16 : 0) + (small ? 0.03 : 0) + (G.hood || 0);
+  const hoodF = [0.69, 0.79, 0.83][era] + (suv ? 0.16 : 0) + (small ? 0.03 : 0) + (G.hood || 0);
   const rake = ((G.rake || [33, 29, 26][era] + (suv ? 5 : 0) + (small ? 3 : 0)) * Math.PI) / 180;
   const xw0 = xaf - [0.32, 0.25, 0.22][era] + (small ? 0.1 : 0), xw1 = xw0 - (H - belt - 0.03) / Math.tan(rake);
   const fast = body === 'fast' || body === 'coupe' || (!G.body && FAST.has(model.id));
-  const nose = hoodF - 0.1 - (era === 2 ? 0 : 0.04) + (G.nose || 0);
+  const nose = hoodF - (era === 0 ? 0.14 : 0.085) + (G.nose || 0);
   // the top line from the front bumper over the hood, roof and down the back
-  const P = [[xf, nose], [xf - 0.12, hoodF - 0.035], [xf - 0.4, hoodF], [xw0 + 0.25, belt + 0.01], [xw0, belt + 0.05], [xw1, H - 0.035]];
+  // old cars: low, flat hood rising at the scuttle; newer ones: a tall, blunt front and a straight, gently crowned hood up to the windscreen
+  const P = era === 0 ? [[xf, nose], [xf - 0.12, hoodF - 0.035], [xf - 0.4, hoodF], [xw0 + 0.25, belt + 0.01], [xw0, belt + 0.05], [xw1, H - 0.035]]
+    : [[xf, nose], [xf - 0.05, hoodF - 0.03], [xf - 0.18, hoodF], ...[0.3, 0.55, 0.8].map(u => [lerp(xf - 0.18, xw0, u), lerp(hoodF, belt + 0.04, u) + 0.014 * Math.sin(Math.PI * u)]), [xw0, belt + 0.04], [xw1 + (xw0 - xw1) * 0.08, H - 0.05], [xw1, H - 0.02]];
   let xr1, xCs, deck = null;
   if (t === 'sedan' && !fast) {
     xr1 = xar + 0.3; deck = belt + 0.06 + (era === 2 ? 0.03 : 0);
@@ -198,11 +200,11 @@ export function carShape(car, year) {
   const top = pchip(P);
   const xB = xw0 - 0.05 - (small && t === 'hatch' && era === 0 ? 1.25 : 1.02);
   const beltAt = x => belt + 0.045 * clamp((xw0 - x) / (xw0 - xr), 0, 1);
-  const bottom = x => gc + 0.03 + sstep(xaf + r * 0.8, xf, x) * 0.11 + sstep(xar - r * 0.8, xr, x) * 0.07;
+  const bottom = x => gc + 0.03 + sstep(xaf + r * 0.8, xf, x) * (era === 0 ? 0.11 : 0.07) + sstep(xar - r * 0.8, xr, x) * 0.07;
   // plan view: rounded corners front and back
-  const cf = [0.3, 0.36, 0.4][era], cr = [0.24, 0.28, 0.3][era], pf = [3, 2.3, 2.1][era], pr = [3.2, 2.6, 2.4][era];
+  const cf = [0.3, 0.33, 0.33][era], cr = [0.24, 0.28, 0.3][era], pf = [3, 2.5, 2.5][era], pr = [3.2, 2.6, 2.4][era];
   const plan = x => { if (x > xf - cf) { const u = (x - xf + cf) / cf; return Math.pow(Math.max(0, 1 - Math.pow(u, pf)), 1 / pf); } if (x < xr + cr) { const u = (xr + cr - x) / cr; return Math.pow(Math.max(0, 1 - Math.pow(u, pr)), 1 / pr); } return 1; };
-  return { model, t, era, suv, small, fast, L, W, H, wb, r, hw, xf, xr, xaf, xar, gc, belt, hoodF, nose, rake, xw0, xw1, xr1, xCs, xB, deck, top, beltAt, bottom, plan,
+  return { gs: G, model, t, era, suv, small, fast, L, W, H, wb, r, hw, xf, xr, xaf, xar, gc, belt, hoodF, nose, rake, xw0, xw1, xr1, xCs, xB, deck, top, beltAt, bottom, plan,
     doors: body === 'coupe' || G.doors === 3 || (small && era === 0 && t === 'hatch') ? 3 : 5, tw: 0.19 + (W - 1.62) * 0.25 + (suv ? 0.02 : 0) };
 }
 
@@ -323,7 +325,7 @@ function drawAtlas(S, car, size, rnd) {
   rg.fillStyle = RM(0.32 + (1 - k) * 0.4, metallic ? 0.55 : 0.08); rg.fillRect(0, 0, CW, CH);
   const plastic = '#1b1c1f', chrome = '#d9dde2', darkPaint = new THREE.Color(base).multiplyScalar(0.8).getStyle();
   const blackBumper = era === 0 && (S.small || car.year < 1998);
-  const hw = S.hw, hl = S.hoodF - 0.085, yb = S.bottom(0);
+  const hw = S.hw, hl = era === 0 ? S.hoodF - 0.085 : S.nose - 0.035, yb = S.bottom(0); // headlight centre height: on newer cars the lamp's top meets the hood edge
 
   // ---- side ----
   const xf = S.xf, xr = S.xr, R = S.r + 0.065;
@@ -351,19 +353,52 @@ function drawAtlas(S, car, size, rnd) {
   line(SX, [[S.xar + 0.1, bt - 0.2], [S.xar - 0.07, bt - 0.2], [S.xar - 0.07, bt - 0.05], [S.xar + 0.1, bt - 0.05], [S.xar + 0.1, bt - 0.2]], 'rgba(0,0,0,.35)', 1.2);
   // light wrap-arounds on the side
   const hlCol = g.createLinearGradient(...SX(xf - 0.3, hl + 0.05), ...SX(xf, hl - 0.06)); hlCol.addColorStop(0, '#2a2d33'); hlCol.addColorStop(0.5, '#cfd5dc'); hlCol.addColorStop(1, '#f2f4f7');
-  both(poly(SX, [[xf - 0.28, hl + 0.055], [xf + 0.05, hl + 0.07], [xf + 0.05, hl - 0.05], [xf - 0.16, hl - 0.03]]), hlCol, 0.08, 0.5);
   const tlY = S.deck ? S.deck - 0.1 : S.beltAt(xr) - 0.06;
-  both(poly(SX, [[xr - 0.05, tlY + 0.09], [xr + (S.deck ? 0.3 : 0.18), tlY + 0.08], [xr + (S.deck ? 0.26 : 0.14), tlY - 0.06], [xr - 0.05, tlY - 0.07]]), '#a5141c', 0.12, 0);
+  // modern lamps (2011 on): dark housings, LED light guides, long swept-back shapes
+  const modern = era === 2;
+  const ledGlow = (map, pts, col, glow, w) => { line(map, pts, glow, w * 3.2); line(map, pts, col, w); };
+  const darkLamp = (x0, y0, x1, y1) => { const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, '#111318'); gr.addColorStop(0.45, '#3a3f48'); gr.addColorStop(0.7, '#1b1e23'); gr.addColorStop(1, '#5b616b'); return gr; };
+  const redLamp = (x0, y0, x1, y1) => { const gr = g.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, '#2a0306'); gr.addColorStop(0.5, '#7a0b12'); gr.addColorStop(1, '#3d0408'); return gr; };
+  if (modern) {
+    const pts = [[xf - 0.46, hl + 0.075], [xf + 0.05, hl + 0.085], [xf + 0.05, hl - 0.035], [xf - 0.22, hl + 0.01]];
+    both(poly(SX, pts), darkLamp(...SX(xf - 0.46, hl + 0.08), ...SX(xf, hl - 0.03)), 0.04, 0.5, 1);
+    ledGlow(SX, [[xf - 0.2, hl + 0.018], [xf + 0.05, hl - 0.022]], '#f4f8ff', 'rgba(210,230,255,0.35)', 2.4);
+    const rp = [[xr - 0.05, tlY + 0.085], [xr + (S.deck ? 0.42 : 0.34), tlY + 0.07], [xr + (S.deck ? 0.3 : 0.24), tlY - 0.02], [xr - 0.05, tlY - 0.07]];
+    both(poly(SX, rp), redLamp(...SX(xr, tlY + 0.08), ...SX(xr + 0.3, tlY - 0.05)), 0.04, 0, 1);
+    ledGlow(SX, [[xr - 0.05, tlY + 0.045], [xr + (S.deck ? 0.36 : 0.28), tlY + 0.045]], '#ff3a44', 'rgba(255,40,50,0.35)', 2.2);
+  } else {
+    both(poly(SX, [[xf - 0.28, hl + 0.055], [xf + 0.05, hl + 0.07], [xf + 0.05, hl - 0.05], [xf - 0.16, hl - 0.03]]), hlCol, 0.08, 0.5);
+    both(poly(SX, [[xr - 0.05, tlY + 0.09], [xr + (S.deck ? 0.3 : 0.18), tlY + 0.08], [xr + (S.deck ? 0.26 : 0.14), tlY - 0.06], [xr - 0.05, tlY - 0.07]]), '#a5141c', 0.12, 0);
+  }
   if (S.t === 'hatch' || S.t === 'suv' || S.t === 'wagon') line(SX, [[xr + 0.02, tlY - 0.22], [xr + 0.08, S.H - 0.15]], gap, 1.5);
+
+  if (era > 0) { // shoulder crease along the side (light edge above, shade below), and two creases on the hood
+    const cy = x => S.beltAt(x) - (era === 2 ? 0.1 : 0.14), xs = [xf - 0.35, S.xaf, (S.xaf + S.xar) / 2, S.xar, xr + 0.12];
+    line(SX, xs.map(x => [x, cy(x) + 0.004]), 'rgba(255,255,255,0.22)', 1.6); line(SX, xs.map(x => [x, cy(x) - 0.008]), 'rgba(0,0,0,0.14)', 2.6);
+    if (era === 2) for (const sgn of [-1, 1]) { const pts = [[xf - 0.1, sgn * (hw - 0.5)], [S.xw0 + 0.05, sgn * (hw * 0.48)]]; line(TP, pts, 'rgba(255,255,255,0.2)', 1.6); line(TP, pts.map(([a, b]) => [a, b + sgn * 0.012]), 'rgba(0,0,0,0.12)', 2.2); }
+  }
 
   // ---- front ----
   const fy = y => y; // heights as is
   if (blackBumper) both(rect(FR, -hw - 0.1, yb - 0.1, hw + 0.1, S.nose - 0.05), plastic, 0.7, 0);
   // lower intake
-  const lw = { frame: 0.62, shield: 0.55, none: 0.5 }[st.grille] || 0.58;
+  const lw = { frame: 0.62, shield: 0.55, none: 0.5 }[st.grille] || 0.58, ybF = S.bottom(S.xf - 0.04);
+  if (modern) {
+    // modern bumper: wide lower grille under the plate, black corner vents with LED fog lamps, a crease under the lamps
+    both(poly(FR, [[-hw * 0.6, ybF + 0.04], [hw * 0.6, ybF + 0.04], [hw * 0.68, ybF + 0.19], [-hw * 0.68, ybF + 0.19]]), '#121316', 0.7, 0);
+    for (let i = 0; i < 5; i++) line(FR, [[-hw * 0.62, ybF + 0.065 + i * 0.028], [hw * 0.62, ybF + 0.065 + i * 0.028]], 'rgba(255,255,255,.09)', 1.2);
+    line(FR, [[-hw * 0.68, ybF + 0.19], [hw * 0.68, ybF + 0.19]], st.grille === 'none' ? '#2a2d31' : '#8f959c', 2);
+    for (const sgn of [-1, 1]) {
+      both(poly(FR, [[sgn * (hw * 0.7), ybF + 0.06], [sgn * (hw - 0.04), ybF + 0.08], [sgn * (hw + 0.02), ybF + 0.3], [sgn * (hw * 0.77), ybF + 0.25]]), '#141518', 0.7, 0);
+      ledGlow(FR, [[sgn * (hw * 0.76), ybF + 0.12], [sgn * (hw - 0.06), ybF + 0.14]], '#e9f0fa', 'rgba(210,230,255,0.25)', 1.8);
+    }
+    line(FR, [[-hw * 0.85, hl - 0.1], [-hw * 0.3, hl - 0.085], [hw * 0.3, hl - 0.085], [hw * 0.85, hl - 0.1]], 'rgba(255,255,255,0.2)', 1.4);
+    line(FR, [[-hw * 0.85, hl - 0.108], [-hw * 0.3, hl - 0.093], [hw * 0.3, hl - 0.093], [hw * 0.85, hl - 0.108]], 'rgba(0,0,0,0.18)', 1.6);
+  } else {
   both(poly(FR, [[-hw * lw, yb + 0.06], [hw * lw, yb + 0.06], [hw * lw * 0.92, yb + 0.22], [-hw * lw * 0.92, yb + 0.22]]), plastic, 0.7, 0);
   for (let i = 0; i < 6; i++) line(FR, [[-hw * lw * 0.9, yb + 0.08 + i * 0.025], [hw * lw * 0.9, yb + 0.08 + i * 0.025]], 'rgba(255,255,255,.07)', 1);
   if (era > 0 && st.grille !== 'none') for (const sgn of [-1, 1]) both(ell(FR, sgn * (hw - 0.22), yb + 0.16, 0.06, 0.04), '#3a3e45', 0.15, 0.5); // fog lights
+  }
   // headlights
   const hlShape = (sgn) => {
     const zi = sgn * (hw - [0.5, 0.5, 0.5][era]), zo = sgn * (hw + 0.02), t = hl;
@@ -374,7 +409,20 @@ function drawAtlas(S, car, size, rnd) {
     if (st.hl === 'twin') return [poly(FR, [[zi, t - 0.05], [zo, t - 0.07], [zo, t + 0.06], [zi, t + 0.06]])];
     return [poly(FR, [[zi, t - 0.045], [zo, t - 0.085], [zo, t + 0.06], [zi, t + 0.055]])];
   };
-  for (const sgn of [-1, 1]) {
+  if (modern) for (const sgn of [-1, 1]) {
+    // narrow lamp whose top follows the hood edge; inner end tapers into the grille band
+    const zi = sgn * (hw - 0.5), zo = sgn * (hw + 0.02), shp = st.hl === 'round' ? 0.03 : st.hl === 'fang' ? -0.02 : 0;
+    const sl = S.gs.lamp === 'slim' ? 0.55 : 1; // slim: the thin LED lamps of the newest designs
+    const P0 = [[zi, hl - 0.03 * sl + shp], [sgn * (hw - 0.2), hl - 0.045 * sl], [zo, hl - 0.03 * sl], [zo, hl + 0.06 * sl], [zi, hl + 0.045 * sl]];
+    both(poly(FR, P0), darkLamp(...FR(zi, hl + 0.05), ...FR(zo, hl - 0.04)), 0.04, 0.5, 1);
+    line(FR, [...P0, P0[0]], '#5d636c', 1.4); // chrome bezel
+    // two LED projector modules
+    for (const [dz, rr0] of [[0.13, 0.034], [0.27, 0.03]]) { const rr = rr0 * (sl < 1 ? 0.7 : 1); const zc = sgn * (hw - dz); both(ell(FR, zc, hl + 0.012, rr, rr * 0.9), '#0c0e11', 0.05, 0.3, 1); both(ell(FR, zc, hl + 0.012, rr * 0.55, rr * 0.5), '#c9d3df', 0.03, 0.9, 1); both(ell(FR, zc - sgn * 0.006, hl + 0.018, rr * 0.18, rr * 0.16), '#ffffff', 0.02, 0.2, 1); }
+    // daytime running light: a bright strip along the lower edge, turning up at the inner end
+    ledGlow(FR, [[sgn * (hw - 0.02), hl - 0.018 * sl], [sgn * (hw - 0.2), hl - 0.032 * sl], [sgn * (hw - 0.44), hl - 0.016 * sl], [sgn * (hw - 0.47), hl + 0.03 * sl]], '#f6faff', 'rgba(210,230,255,0.32)', 2.6);
+  }
+  if (modern && S.gs.bar) ledGlow(FR, [[-(hw - 0.48), hl + 0.03 * (S.gs.lamp === 'slim' ? 0.55 : 1)], [hw - 0.48, hl + 0.03 * (S.gs.lamp === 'slim' ? 0.55 : 1)]], '#f6faff', 'rgba(210,230,255,0.3)', 1.8); // light bar across the grille
+  else for (const sgn of [-1, 1]) {
     const gr = g.createLinearGradient(...FR(sgn * (hw - 0.45), hl + 0.06), ...FR(sgn * hw, hl - 0.08));
     gr.addColorStop(0, era === 0 && k < 0.6 ? '#c9c2a0' : '#e6ebf0'); gr.addColorStop(0.6, '#9ea7b2'); gr.addColorStop(1, '#f5f7fa');
     for (const f of hlShape(sgn)) both(f, gr, 0.06, 0.6);
@@ -382,7 +430,6 @@ function drawAtlas(S, car, size, rnd) {
     const zc = sgn * (hw - 0.24);
     if (era === 0) { both(ell(FR, zc + sgn * 0.06, hl, 0.06, 0.055), '#f3f5f8', 0.05, 0.8); both(ell(FR, zc - sgn * 0.1, hl, 0.045, 0.045), '#dfe4ea', 0.05, 0.8); }
     else { both(ell(FR, zc, hl, 0.045, 0.04), '#2c3038', 0.1, 0.4); both(ell(FR, zc, hl, 0.022, 0.02), '#f8fbff', 0.05, 0.8); }
-    if (era === 2) line(FR, [[sgn * (hw - 0.44), hl - 0.03], [sgn * (hw - 0.06), hl - 0.065]], '#ffffff', 3.2); // LED daytime light
   }
   // grille by make
   const gy0 = hl - 0.11, gy1 = Math.min(hl + 0.06, S.nose + 0.08), gwid = hw - 0.5;
@@ -415,18 +462,30 @@ function drawAtlas(S, car, size, rnd) {
     g.fillStyle = '#111'; g.font = `bold ${Hp * 0.72}px "DIN Alternate", "Arial Narrow", Arial, sans-serif`; g.textBaseline = 'middle'; g.fillText(plateText(car.id), L + Wp * 0.54, T + Hp * 0.55);
     g.strokeStyle = '#222'; g.lineWidth = 1.5 * sc; g.strokeRect(L, T, Wp, Hp);
   };
-  plate(FR, 0, yb + 0.2);
+  plate(FR, 0, modern ? ybF + 0.265 : yb + 0.2);
 
   // ---- rear ----
   if (blackBumper) both(rect(RE, -hw - 0.1, yb - 0.1, hw + 0.1, S.belt - 0.32), plastic, 0.7, 0);
-  both(rect(RE, -hw * 0.6, yb + 0.02, hw * 0.6, yb + 0.1), plastic, 0.7, 0); // diffuser
-  for (const sgn of [-1, 1]) {
+  const ybR = modern ? S.bottom(S.xr + 0.04) : yb;
+  both(rect(RE, -hw * 0.6, ybR + 0.02, hw * 0.6, ybR + 0.1), plastic, 0.7, 0); // diffuser
+  if (modern) for (const sgn of [-1, 1]) {
+    // wide, low lamp split between body and tailgate / boot lid; smoked red with LED light guides
+    const zi = sgn * (hw - (S.deck ? 0.56 : 0.5)), zo = sgn * (hw + 0.02), zs = sgn * (hw - 0.26);
+    const P0 = [[zi, tlY - 0.005], [zo, tlY - 0.075], [zo, tlY + 0.085], [zi, tlY + 0.055]];
+    both(poly(RE, P0), redLamp(...RE(zi, tlY + 0.05), ...RE(zo, tlY - 0.06)), 0.04, 0, 1);
+    line(RE, [...P0, P0[0]], '#3a0a0d', 1.2);
+    ledGlow(RE, [[zi + sgn * 0.03, tlY + 0.04], [zo - sgn * 0.02, tlY + 0.06], [zo - sgn * 0.02, tlY - 0.05]], '#ff3542', 'rgba(255,40,55,0.38)', 2.4);
+    ledGlow(RE, [[zi + sgn * 0.05, tlY + 0.012], [zs, tlY + 0.0]], '#ff5a63', 'rgba(255,40,55,0.3)', 1.6);
+    both(rect(RE, zs + sgn * 0.03, tlY - 0.045, zs + sgn * 0.1, tlY - 0.012), '#d9dde3', 0.08, 0.3, 1); // reverse light
+    line(RE, [[zs, tlY - 0.09], [zs, tlY + 0.1]], gap, 1.6); // tailgate cut through the lamp
+    both(rect(RE, sgn * (hw - 0.3), ybR + 0.14, sgn * (hw - 0.12), ybR + 0.16), '#7a0c10', 0.2, 0);
+  }
+  else for (const sgn of [-1, 1]) {
     const zi = sgn * (hw - (S.deck ? 0.48 : 0.34)), zo = sgn * (hw + 0.02);
     const gr = g.createLinearGradient(...RE(zi, tlY), ...RE(zo, tlY)); gr.addColorStop(0, '#6d0c12'); gr.addColorStop(0.5, '#c8111d'); gr.addColorStop(1, '#8a0e16');
     both(poly(RE, [[zi, tlY - 0.06], [zo, tlY - 0.07], [zo, tlY + 0.09], [zi, tlY + 0.07]]), gr, 0.1, 0);
     if (era === 0) both(rect(RE, zi, tlY - 0.06, zi + sgn * 0.1, tlY + 0.0), '#e7922c', 0.1, 0);
     both(rect(RE, zi + sgn * 0.04, tlY - 0.02, zi + sgn * 0.11, tlY + 0.03), '#eceff2', 0.1, 0.2); // reverse light
-    if (era === 2) line(RE, [[zi + sgn * 0.02, tlY + 0.04], [zo - sgn * 0.03, tlY + 0.05]], '#ff5560', 2.5);
     both(rect(RE, sgn * (hw - 0.3), yb + 0.14, sgn * (hw - 0.12), yb + 0.17), '#7a0c10', 0.2, 0); // reflectors
   }
   if (S.deck && era === 2) both(rect(RE, -hw + 0.46, tlY + 0.02, hw - 0.46, tlY + 0.035), '#8a0e16', 0.1, 0);
@@ -611,7 +670,7 @@ export function buildCar(car, opts = {}) {
   const wip = cached('wiper', () => new THREE.BoxGeometry(0.02, 0.012, 0.55));
   for (const z of [-0.3, 0.32]) { const w = new THREE.Mesh(wip, m.trim); w.position.set(S.xw0 - 0.05, S.top(S.xw0 - 0.05) + 0.01, z); w.rotation.set(0, -0.12, -S.rake); g.add(w); }
   if (S.t !== 'sedan' && !S.fast) { const w = new THREE.Mesh(cached('rwiper', () => new THREE.BoxGeometry(0.02, 0.012, 0.36)), m.trim); w.position.set(S.xr + 0.08, S.beltAt(S.xr) + 0.16, 0.05); w.rotation.set(0.7, 0, 0.2); g.add(w); }
-  if (S.era === 2) { const fin = new THREE.Mesh(mirrorBody, S.model.make === 'teslo' ? m.glass : plain); fin.scale.set(0.1, 0.045, 0.03); fin.position.set(S.xr1 + 0.12, S.H - 0.01, 0); g.add(fin); }
+  if (S.era === 2) { const fin = new THREE.Mesh(mirrorBody, S.model.make === 'teslo' ? m.glass : plain); fin.scale.set(0.1, 0.045, 0.03); fin.position.set(S.xr1 + 0.3, S.top(S.xr1 + 0.3) + 0.012, 0); g.add(fin); }
   else { const ant = new THREE.Mesh(cached('ant', () => new THREE.CylinderGeometry(0.003, 0.004, 0.42, 5)), m.trim); ant.position.set(S.xr1 + 0.15, S.H + 0.17, 0); ant.rotation.z = 0.45; g.add(ant); }
   if ((S.suv || S.t === 'wagon') && S.era > 0) for (const s of [-1, 1]) {
     const len = (S.xw1 - S.xr1) * 0.72, rail = new THREE.Mesh(cached(`rail|${len.toFixed(2)}`, () => new THREE.BoxGeometry(len, 0.035, 0.035)), S.model.make === 'bavarra' || S.model.make === 'audex' ? m.chrome : m.trim);
