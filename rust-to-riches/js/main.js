@@ -1,4 +1,5 @@
 // Boot sequence, menus, HUD, side panel and the game loop.
+import { genLabel } from './data/gens.js';
 import * as G from './sim/game.js';
 import { PROPERTIES, SHOP, DIFFICULTIES, SPEEDS, BASE_RATE, LIVING_COST, CAR_FEE, AD_FEE, eur, fmtDate } from './sim/game.js';
 import { MODEL, MAKES, COMPONENTS, FAULT } from './data/catalog.js';
@@ -255,7 +256,7 @@ const bar = (v, label) => {
 };
 const bars = comps => `<div class="bars">${Object.entries(COMPONENTS).map(([k, c]) => bar(comps[k], c.name)).join('')}</div>`;
 const faultList = (fs, emptyText) => fs.length ? `<ul class="faults">${fs.map(f => `<li class="${f.fixed ? 'fixed' : ''}"><span>${esc(faultName(f))}${f.fixed ? ' (javítva)' : ''}</span><b>${FAULT[f.id].odo ? 'értékcsökkentő' : (f.fixed ? '' : 'kb. ' + eur(f.cost))}</b></li>`).join('')}</ul>` : `<p class="muted">${emptyText}</p>`;
-const specs = c => `<div class="specs"><div><span>Évjárat</span>${c.year}</div><div><span>Kilométer</span>${km(c.km)}</div><div><span>Üzemanyag</span>${c.fuel}</div><div><span>Váltó</span>${c.gearbox}</div><div><span>Kategória</span>${modelOf(c).seg}</div><div><span>Szín</span>${c.color}</div></div>`;
+const specs = c => `<div class="specs"><div><span>Évjárat</span>${c.year}${genLabel(c.model, c.year) ? ` <small>· ${genLabel(c.model, c.year)}</small>` : ''}</div><div><span>Kilométer</span>${km(c.km)}</div><div><span>Üzemanyag</span>${c.fuel}</div><div><span>Váltó</span>${c.gearbox}</div><div><span>Kategória</span>${modelOf(c).seg}</div><div><span>Szín</span>${c.color}</div></div>`;
 
 function viewMarket() {
   const S = G.S, f = ui.f, y = G.nowYear(), p = G.playerPos();

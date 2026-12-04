@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/RoomEnvironment.js';
 import { MODEL, COLORS } from '../data/catalog.js';
+import { genOf } from '../data/gens.js';
 import { studioHDR } from './assets.js';
 
 const hexOf = name => (COLORS.find(c => c.name === name) || COLORS[0]).hex;
@@ -153,20 +154,25 @@ function pchip(pts) {
 
 // Everything about the shape of one car, in metres. x: rear -> front, y up, z right side positive.
 export function carShape(car, year) {
-  const model = MODEL[car.model], s = SPEC[model.id] || [4.4, 1.8, 1.47, 2.65, 0.32];
+  // the generation this car's year belongs to: its own size, design era and profile tweaks (js/data/gens.js)
+  const model = MODEL[car.model], gen = genOf(model.id, car.year), G = (gen && gen.s) || {};
+  const base = SPEC[model.id] || [4.4, 1.8, 1.47, 2.65, 0.32], s = gen ? [...gen.d, base[4]] : base;
   // mpv, van and pickup share the wagon / suv profile (their real sizes do the rest); coupes are fastbacks with two doors
-  const era = car.year < 2002 ? 0 : car.year < 2012 ? 1 : 2, t = { mpv: 'wagon', van: 'wagon', pickup: 'suv', coupe: 'hatch' }[model.body] || model.body, suv = t === 'suv';
-  const k = [0.95, 0.98, 1][era];
-  const L = s[0] * k, W = s[1] * (era ? 1 : 0.96), H = s[2] * (era ? 1 : 1.01), wb = s[3] * k, r = s[4] - [0.025, 0.01, 0][era];
+  const body = G.body || model.body;
+  const era = gen && gen.era != null ? gen.era : car.year < 2002 ? 0 : car.year < 2012 ? 1 : 2, t = { mpv: 'wagon', van: 'wagon', pickup: 'suv', coupe: 'hatch', fast: 'hatch' }[body] || body, suv = t === 'suv';
+  // without generation data, older cars are scaled down a little from today's size
+  const k = gen ? 1 : [0.95, 0.98, 1][era];
+  const L = s[0] * k, W = s[1] * (gen || era ? 1 : 0.96), H = s[2] * (gen || era ? 1 : 1.01), wb = s[3] * k;
+  const r = s[4] - [0.025, 0.01, 0][era] - (gen ? clamp((base[3] - s[3]) * 0.06, 0, 0.03) : 0);
   const hw = W / 2 - 0.015, xf = L / 2, xr = -L / 2, ohF = (L - wb) * 0.54, xaf = xf - ohF, xar = xaf - wb;
   const gc = suv ? 0.2 : 0.135, small = L < 4.1;
-  let belt = [0.86, 0.93, 0.97][era] + (suv ? 0.16 : 0) + (small ? 0.02 : 0);
+  let belt = [0.86, 0.93, 0.97][era] + (suv ? 0.16 : 0) + (small ? 0.02 : 0) + (G.belt || 0);
   belt = Math.min(belt, H - 0.43);
-  const hoodF = [0.69, 0.73, 0.76][era] + (suv ? 0.16 : 0) + (small ? 0.03 : 0);
-  const rake = (([33, 29, 26][era] + (suv ? 5 : 0) + (small ? 3 : 0)) * Math.PI) / 180;
+  const hoodF = [0.69, 0.73, 0.76][era] + (suv ? 0.16 : 0) + (small ? 0.03 : 0) + (G.hood || 0);
+  const rake = ((G.rake || [33, 29, 26][era] + (suv ? 5 : 0) + (small ? 3 : 0)) * Math.PI) / 180;
   const xw0 = xaf - [0.32, 0.25, 0.22][era] + (small ? 0.1 : 0), xw1 = xw0 - (H - belt - 0.03) / Math.tan(rake);
-  const fast = FAST.has(model.id) || model.body === 'coupe';
-  const nose = hoodF - 0.1 - (era === 2 ? 0 : 0.04);
+  const fast = body === 'fast' || body === 'coupe' || (!G.body && FAST.has(model.id));
+  const nose = hoodF - 0.1 - (era === 2 ? 0 : 0.04) + (G.nose || 0);
   // the top line from the front bumper over the hood, roof and down the back
   const P = [[xf, nose], [xf - 0.12, hoodF - 0.035], [xf - 0.4, hoodF], [xw0 + 0.25, belt + 0.01], [xw0, belt + 0.05], [xw1, H - 0.035]];
   let xr1, xCs, deck = null;
@@ -180,12 +186,12 @@ export function carShape(car, year) {
     P.push([(xw1 + xr1) / 2, H], [xr1, H - 0.05], [xr + 0.45, deck + 0.06], [xr + 0.16, deck], [xr + 0.03, deck - 0.12], [xr, deck - 0.26]);
     xCs = xr1 - 0.2;
   } else if (t === 'hatch') {
-    xr1 = xr + 0.38;
-    P.push([(xw1 + xr1) / 2, H], [xr1, H - 0.05], [xr + 0.13, belt + 0.1], [xr + 0.05, belt - 0.05], [xr, belt - 0.3]);
+    xr1 = xr + (G.tail || 0.5); // how far forward the roof ends: larger = more sloping tailgate
+    P.push([xw1 + (xr1 - xw1) * 0.45, H], [xr1, H - 0.085], [xr + 0.13, belt + 0.1], [xr + 0.05, belt - 0.05], [xr, belt - 0.3]);
     xCs = xar + (era === 0 ? 0.25 : 0.1);
   } else { // wagon, suv
-    xr1 = xr + 0.3;
-    P.push([(xw1 + xr1) / 2, H], [xr1, H - 0.03], [xr + 0.12, H - 0.1], [xr + 0.04, belt], [xr, belt - 0.3]);
+    xr1 = xr + (G.tail || 0.3);
+    P.push([(xw1 + xr1) / 2, H], [xr1, H - 0.03], [xr + Math.min(0.12, (G.tail || 0.3) - 0.05), H - 0.1 - (G.tail ? (G.tail - 0.3) * 0.6 : 0)], [xr + 0.04, belt], [xr, belt - 0.3]);
     xCs = xr + (suv ? 0.42 : 0.33);
   }
   P.sort((a, b) => a[0] - b[0]);
@@ -197,7 +203,7 @@ export function carShape(car, year) {
   const cf = [0.3, 0.36, 0.4][era], cr = [0.24, 0.28, 0.3][era], pf = [3, 2.3, 2.1][era], pr = [3.2, 2.6, 2.4][era];
   const plan = x => { if (x > xf - cf) { const u = (x - xf + cf) / cf; return Math.pow(Math.max(0, 1 - Math.pow(u, pf)), 1 / pf); } if (x < xr + cr) { const u = (xr + cr - x) / cr; return Math.pow(Math.max(0, 1 - Math.pow(u, pr)), 1 / pr); } return 1; };
   return { model, t, era, suv, small, fast, L, W, H, wb, r, hw, xf, xr, xaf, xar, gc, belt, hoodF, nose, rake, xw0, xw1, xr1, xCs, xB, deck, top, beltAt, bottom, plan,
-    doors: model.body === 'coupe' || (small && era === 0 && t === 'hatch') ? 3 : 5, tw: 0.19 + (W - 1.62) * 0.25 + (suv ? 0.02 : 0) };
+    doors: body === 'coupe' || G.doors === 3 || (small && era === 0 && t === 'hatch') ? 3 : 5, tw: 0.19 + (W - 1.62) * 0.25 + (suv ? 0.02 : 0) };
 }
 
 // ---------- body mesh ----------
@@ -294,6 +300,8 @@ function drawAtlas(S, car, size, rnd) {
   const CW = size, CH = size / 2;
   const c = document.createElement('canvas'); c.width = CW; c.height = CH; const g = c.getContext('2d');
   const rc = document.createElement('canvas'); rc.width = CW / 2; rc.height = CH / 2; const rg = rc.getContext('2d');
+  // specular strength (alpha channel): full on paint, low on the side glass so studio lights do not wash it out
+  const sp = document.createElement('canvas'); sp.width = CW / 4; sp.height = CH / 4; const sg = sp.getContext('2d'); sg.fillStyle = '#fff'; sg.fillRect(0, 0, sp.width, sp.height);
   const base = hexOf(car.color), metallic = ['ezüst', 'szürke', 'kék', 'bordó', 'sötétzöld', 'fekete'].includes(car.color);
   const cond = car.comps, k = cond.karossz / 100, model = S.model, st = STYLE[model.make] || STYLE.volkner, era = S.era;
   const px = (u, v) => [u * CW, (1 - v) * CH];
@@ -303,8 +311,8 @@ function drawAtlas(S, car, size, rnd) {
   const TP = (x, z) => px(0.75 * (x + ATL.sx) / (2 * ATL.sx), 0.5 + 0.5 * (z + ATL.sz) / (2 * ATL.sz));
   const sc = CW / 2048, mpx = CH / 2 / ATL.sy; // pixels per metre (vertical)
   // roughness/metalness map at half resolution: G = roughness, B = metalness
-  const RM = (rough, metal) => `rgb(0,${Math.round(rough * 255)},${Math.round(metal * 255)})`;
-  const both = (fn, col, rough, metal) => { g.fillStyle = col; fn(g, 1); rg.fillStyle = RM(rough, metal); fn(rg, 0.5); };
+  const RM = (rough, metal, cc = 1) => `rgb(${Math.round(cc * 255)},${Math.round(rough * 255)},${Math.round(metal * 255)})`; // R = clearcoat
+  const both = (fn, col, rough, metal, cc = rough >= 0.3 && metal < 0.3 ? 0 : 1) => { g.fillStyle = col; fn(g, 1); rg.fillStyle = RM(rough, metal, cc); fn(rg, 0.5); }; // matte parts (plastic, side glass) get no clearcoat
   const poly = (map, pts) => (ctx, s) => { ctx.beginPath(); pts.forEach(([a, b], i) => { const [x, y] = map(a, b); i ? ctx.lineTo(x * s, y * s) : ctx.moveTo(x * s, y * s); }); ctx.closePath(); ctx.fill(); };
   const rect = (map, a0, b0, a1, b1) => poly(map, [[a0, b0], [a1, b0], [a1, b1], [a0, b1]]);
   const ell = (map, a, b, ra, rb) => (ctx, s) => { const [x, y] = map(a, b), [x2, y2] = map(a + ra, b + rb); ctx.beginPath(); ctx.ellipse(x * s, y * s, Math.abs(x2 - x) * s, Math.abs(y2 - y) * s, 0, 0, 7); ctx.fill(); };
@@ -441,7 +449,8 @@ function drawAtlas(S, car, size, rnd) {
     const pts = [];
     for (let x = xa; x <= xb + 1e-6; x += 0.02) { const sec = section(S, x), yb2 = S.beltAt(x) + 0.03; let yt = Math.min(sec.ey - 0.04, S.beltAt(x) + (S.xw0 - 0.07 - x) * tanR); if (x < xa + slantB) yt = Math.min(yt, yb2 + (sec.ey - 0.04 - yb2) * (x - xa) / slantB); pts.push([x, Math.max(yb2, yt)]); }
     for (let x = xb; x >= xa - 1e-6; x -= 0.02) pts.push([x, S.beltAt(x) + 0.03]);
-    const [gx0, gy0] = SX(xa, S.belt), [gx1, gy1] = SX(xb, S.H); both(poly(SX, pts), glassCol(gx0, gy1, gx1, gy0), 0.03, 0);
+    const [gx0, gy0] = SX(xa, S.belt), [gx1, gy1] = SX(xb, S.H); both(poly(SX, pts), glassCol(gx0, gy1, gx1, gy0), 0.14, 0, 0.1);
+    sg.globalCompositeOperation = 'destination-out'; sg.fillStyle = 'rgba(0,0,0,0.8)'; poly(SX, pts)(sg, 0.25); sg.globalCompositeOperation = 'source-over';
   };
   const xFront = S.xw0 - 0.07;
   if (S.t === 'wagon' || S.suv) { sideWin(S.xar + 0.04, xFront); sideWin(S.xCs, S.xar - 0.04, 0.05); both(rect(SX, S.xar - 0.045, S.belt, S.xar + 0.045, S.H), '#121316', 0.4, 0); }
@@ -491,8 +500,8 @@ function drawAtlas(S, car, size, rnd) {
     }
   }
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const rmap = new THREE.CanvasTexture(rc);
-  return { map, rmap };
+  const rmap = new THREE.CanvasTexture(rc), smap = new THREE.CanvasTexture(sp);
+  return { map, rmap, smap };
 }
 
 // ---------- shared parts ----------
@@ -578,9 +587,9 @@ export function buildCar(car, opts = {}) {
   const S = carShape(car, year), rnd = rng(car.id + car.model), k = car.comps.karossz / 100;
   const dents = k < 0.78 ? Array.from({ length: Math.round((0.78 - k) * 11) }, () => ({ x: S.xr + 0.4 + rnd() * (S.L - 0.8), y: S.r + 0.1 + rnd() * 0.45, side: rnd() < 0.5 ? -1 : 1, a: 0.012 + rnd() * 0.03 })) : [];
   const g = new THREE.Group();
-  const { map, rmap } = drawAtlas(S, car, opts.hi ? 2048 : opts.far ? 512 : 1024, rnd);
+  const { map, rmap, smap } = drawAtlas(S, car, opts.hi ? 2048 : opts.far ? 512 : 1024, rnd);
   const metallic = ['ezüst', 'szürke', 'kék', 'bordó', 'sötétzöld', 'fekete'].includes(car.color);
-  const paint = new THREE.MeshPhysicalMaterial({ map, roughnessMap: rmap, metalnessMap: rmap, roughness: 1, metalness: 1, clearcoat: clamp(k * 1.15 - 0.15, 0, 1), clearcoatRoughness: 0.04 + (1 - k) * 0.35, envMapIntensity: 1.1 });
+  const paint = new THREE.MeshPhysicalMaterial({ map, roughnessMap: rmap, metalnessMap: rmap, roughness: 1, metalness: 1, clearcoatMap: rmap, specularIntensityMap: smap, clearcoat: clamp(k * 1.15 - 0.15, 0, 1), clearcoatRoughness: 0.04 + (1 - k) * 0.35, envMapIntensity: 1.1 });
   if (metallic) paint.sheen = 0;
   const parts = splitBody(S, bodyGeometry(S, rnd, dents), { pano: S.model.make === 'teslo' });
   [paint, m.glass, m.trim, m.liner].forEach((mt, i) => { if (parts[i].attributes.position.count) g.add(new THREE.Mesh(parts[i], mt)); });
@@ -622,7 +631,7 @@ export function buildCar(car, opts = {}) {
   g.traverse(o => { if (o.isMesh && o !== sh) { o.castShadow = true; o.receiveShadow = true; } });
   sh.castShadow = false; sh.receiveShadow = false;
   g.userData.dims = { L: S.L, W: S.W, H: S.H };
-  g.userData.own = [paint, plain, map, rmap];
+  g.userData.own = [paint, plain, map, rmap, smap];
   return g;
 }
 
@@ -661,7 +670,7 @@ export function pumpPhotos(budgetMs = 10) {
   if (!studioReady) return done;
   while (queue.length && (!done.length || performance.now() - t0 < budgetMs)) {
     const { key, car } = queue.shift();
-    const m = buildCar(car, { hi: true }); m.rotation.y = -0.42;
+    const m = buildCar(car, { hi: true }); m.rotation.y = 0.02; // about 45° front three-quarter view, like a classified-ad photo
     // step back for long or tall vehicles (vans, big SUVs) so the whole car fits the frame
     const sz = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()), f = Math.max(1, sz.y / 1.75, Math.max(sz.x, sz.z) / 5.0);
     studio.cam.position.set(6.2 * f, 1.9 * f, 6.0 * f); studio.cam.lookAt(0, 0.6 * Math.min(f, 1.5), 0);
