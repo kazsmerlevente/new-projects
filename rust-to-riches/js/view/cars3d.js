@@ -325,7 +325,7 @@ function drawAtlas(S, car, size, rnd) {
   rg.fillStyle = RM(0.32 + (1 - k) * 0.4, metallic ? 0.55 : 0.08); rg.fillRect(0, 0, CW, CH);
   const plastic = '#1b1c1f', chrome = '#d9dde2', darkPaint = new THREE.Color(base).multiplyScalar(0.8).getStyle();
   const blackBumper = era === 0 && (S.small || car.year < 1998);
-  const hw = S.hw, hl = era === 0 ? S.hoodF - 0.085 : S.nose - 0.035, yb = S.bottom(0); // headlight centre height: on newer cars the lamp's top meets the hood edge
+  const hw = S.hw, hl = era === 0 ? S.hoodF - 0.085 : S.nose - 0.035, yb = S.bottom(0), yb0 = yb; // headlight centre height: on newer cars the lamp's top meets the hood edge
 
   // ---- side ----
   const xf = S.xf, xr = S.xr, R = S.r + 0.065;
@@ -395,6 +395,7 @@ function drawAtlas(S, car, size, rnd) {
     line(FR, [[-hw * 0.85, hl - 0.1], [-hw * 0.3, hl - 0.085], [hw * 0.3, hl - 0.085], [hw * 0.85, hl - 0.1]], 'rgba(255,255,255,0.2)', 1.4);
     line(FR, [[-hw * 0.85, hl - 0.108], [-hw * 0.3, hl - 0.093], [hw * 0.3, hl - 0.093], [hw * 0.85, hl - 0.108]], 'rgba(0,0,0,0.18)', 1.6);
   } else {
+  const yb = era === 1 ? ybF - 0.02 : yb0; // 2000s cars: the intake sits on the bumper face
   both(poly(FR, [[-hw * lw, yb + 0.06], [hw * lw, yb + 0.06], [hw * lw * 0.92, yb + 0.22], [-hw * lw * 0.92, yb + 0.22]]), plastic, 0.7, 0);
   for (let i = 0; i < 6; i++) line(FR, [[-hw * lw * 0.9, yb + 0.08 + i * 0.025], [hw * lw * 0.9, yb + 0.08 + i * 0.025]], 'rgba(255,255,255,.07)', 1);
   if (era > 0 && st.grille !== 'none') for (const sgn of [-1, 1]) both(ell(FR, sgn * (hw - 0.22), yb + 0.16, 0.06, 0.04), '#3a3e45', 0.15, 0.5); // fog lights
@@ -421,11 +422,12 @@ function drawAtlas(S, car, size, rnd) {
     // daytime running light: a bright strip along the lower edge, turning up at the inner end
     ledGlow(FR, [[sgn * (hw - 0.02), hl - 0.018 * sl], [sgn * (hw - 0.2), hl - 0.032 * sl], [sgn * (hw - 0.44), hl - 0.016 * sl], [sgn * (hw - 0.47), hl + 0.03 * sl]], '#f6faff', 'rgba(210,230,255,0.32)', 2.6);
   }
-  if (modern && S.gs.bar) ledGlow(FR, [[-(hw - 0.48), hl + 0.03 * (S.gs.lamp === 'slim' ? 0.55 : 1)], [hw - 0.48, hl + 0.03 * (S.gs.lamp === 'slim' ? 0.55 : 1)]], '#f6faff', 'rgba(210,230,255,0.3)', 1.8); // light bar across the grille
   else for (const sgn of [-1, 1]) {
     const gr = g.createLinearGradient(...FR(sgn * (hw - 0.45), hl + 0.06), ...FR(sgn * hw, hl - 0.08));
-    gr.addColorStop(0, era === 0 && k < 0.6 ? '#c9c2a0' : '#e6ebf0'); gr.addColorStop(0.6, '#9ea7b2'); gr.addColorStop(1, '#f5f7fa');
-    for (const f of hlShape(sgn)) both(f, gr, 0.06, 0.6);
+    if (era === 1) { gr.addColorStop(0, '#5e6670'); gr.addColorStop(0.35, '#dfe5ec'); gr.addColorStop(0.65, '#7d8792'); gr.addColorStop(1, '#c9d0d8'); } // 2000s clear glass over chrome reflectors
+    else { gr.addColorStop(0, era === 0 && k < 0.6 ? '#c9c2a0' : '#e6ebf0'); gr.addColorStop(0.6, '#9ea7b2'); gr.addColorStop(1, '#f5f7fa'); }
+    for (const f of hlShape(sgn)) both(f, gr, 0.06, 0.6, era === 1 ? 1 : undefined);
+    if (era === 1) { const zi = sgn * (hw - 0.5), zo = sgn * (hw + 0.02); line(FR, [[zi, hl - 0.045], [zo, hl - 0.08], [zo, hl + 0.055], [zi, hl + 0.05], [zi, hl - 0.045]], '#4a5058', 1.6); both(ell(FR, sgn * (hw - 0.36), hl - 0.005, 0.05, 0.045), '#aeb6c0', 0.05, 0.9, 1); }
     // projector / reflector details
     const zc = sgn * (hw - 0.24);
     if (era === 0) { both(ell(FR, zc + sgn * 0.06, hl, 0.06, 0.055), '#f3f5f8', 0.05, 0.8); both(ell(FR, zc - sgn * 0.1, hl, 0.045, 0.045), '#dfe4ea', 0.05, 0.8); }
@@ -452,6 +454,7 @@ function drawAtlas(S, car, size, rnd) {
     case 'small': mesh(rect(FR, -0.25, hl - 0.02, 0.25, hl + 0.02)); break;
     case 'none': mesh(rect(FR, -0.5, yb + 0.06, 0.5, yb + 0.12)); break;
   }
+  if (modern && S.gs.bar) ledGlow(FR, [[-(hw - 0.48), hl + 0.03 * (S.gs.lamp === 'slim' ? 0.55 : 1)], [hw - 0.48, hl + 0.03 * (S.gs.lamp === 'slim' ? 0.55 : 1)]], '#f6faff', 'rgba(210,230,255,0.3)', 1.8); // light bar across the grille
   if (st.grille !== 'none') { both(ell(FR, 0, hl + 0.005, 0.055, 0.04), chrome, 0.1, 1); both(ell(FR, 0, hl + 0.005, 0.04, 0.028), '#2a3a6a', 0.2, 0.3); }
   // plates
   const plate = (map, z, y) => {
@@ -462,7 +465,7 @@ function drawAtlas(S, car, size, rnd) {
     g.fillStyle = '#111'; g.font = `bold ${Hp * 0.72}px "DIN Alternate", "Arial Narrow", Arial, sans-serif`; g.textBaseline = 'middle'; g.fillText(plateText(car.id), L + Wp * 0.54, T + Hp * 0.55);
     g.strokeStyle = '#222'; g.lineWidth = 1.5 * sc; g.strokeRect(L, T, Wp, Hp);
   };
-  plate(FR, 0, modern ? ybF + 0.265 : yb + 0.2);
+  plate(FR, 0, modern ? ybF + 0.265 : era === 1 ? ybF + 0.2 : yb + 0.2);
 
   // ---- rear ----
   if (blackBumper) both(rect(RE, -hw - 0.1, yb - 0.1, hw + 0.1, S.belt - 0.32), plastic, 0.7, 0);
