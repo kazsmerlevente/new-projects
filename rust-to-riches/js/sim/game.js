@@ -1,6 +1,6 @@
 // Game state, time and every player action. No DOM in here.
 import { MODEL, MAKES, FIRST_NAMES, LAST_NAMES, FAULT, COMPONENTS, DIY } from '../data/catalog.js';
-import { makeRng, pick, wpick, generateCar, value, overall, sellerClaim, addFault, newId, setNextId, getNextId, carName, hiddenFaults, faultName, modelOf, drivable, damageKind } from './cars.js';
+import { makeRng, pick, wpick, generateCar, value, overall, sellerClaim, addFault, newId, setNextId, getNextId, carName, hiddenFaults, faultName, modelOf, drivable, damageKind, baseValue } from './cars.js';
 import { DISTRICTS, DISTRICT, spotIn, route, tripMinutes, tripCost, MODES, streetAt, places, spotInTown, roadNameAt, modeName } from './world.js';
 
 export const SAVE_KEY = 'r2r-save';
@@ -77,7 +77,7 @@ export function newGame(diffKey, company) {
     v: 1, geo: 2, seed, rngCalls: 0, diff: diffKey, company: company || 'Saját vállalkozás',
     t: start.getTime(), speed: 1, money: d.money, cars: [], listings: [], sales: [], jobs: [],
     props: d.props.map(id => ({ id, own: id === 'lakas-viii' ? 'lakás' : 'bérelt', since: start.getTime() })),
-    player: { at: { kind: 'prop', id: d.home }, task: null, carId: null },
+    player: { at: { kind: 'prop', id: d.home }, task: null, carId: null, xp: 0 },
     log: [], ledger: [], arrears: 0, over: false, stats: { bought: 0, sold: 0, profit: 0 },
   };
   const y = start.getFullYear();
@@ -478,21 +478,128 @@ export function detail(carId) {
   return { ok: true };
 }
 
-// The player does a simple job alone where the car stands: parts only (about half a shop's price), but hours of own time.
-export const diyQuote = (c, idx) => { const f = c.faults[idx], h = f && !f.fixed && f.known && DIY[f.id]; return h ? { parts: Math.round(f.cost * 0.5 / 10) * 10, hours: h } : null; };
+// ---------- Own hands: repairs and dismantling in a garage of one's own ----------
+// Experience is hours of own work. It makes the player faster, lets them take on harder jobs and botch fewer of them.
+export const DIY_LEVELS = [
+  { name: 'Kezdő', xp: 0, speed: 1.3 },
+  { name: 'Haladó', xp: 25, speed: 1.1 },
+  { name: 'Gyakorlott', xp: 80, speed: 0.95 },
+  { name: 'Mester', xp: 200, speed: 0.8 },
+];
+const BOTCH = [0.15, 0.2, 0.26, 0.32];          // the chance to botch a job of that difficulty at just the level it needs
+const BOTCH_SKILL = [1, 0.45, 0.2, 0.08];       // ... and with one, two, three levels to spare
+export const diyXp = () => S.player.xp || 0;
+export const diyLevel = (xp = diyXp()) => DIY_LEVELS.reduce((l, L, i) => (xp >= L.xp ? i : l), 0);
+// No work on the street: it is forbidden and there is no room. A garage, a yard, a workshop or a showroom will do.
+export const canDiyAt = propId => !!PROPERTIES[propId] && PROPERTIES[propId].kind !== 'utca';
+const hasLift = propId => { const p = prop(propId); return !!(p && p.equip && p.equip.alap); };
+const workHours = (h, propId) => Math.max(1, Math.round(h * DIY_LEVELS[diyLevel()].speed * (hasLift(propId) ? 0.8 : 1) * 2) / 2);
+export const NO_STREET = 'Az utcán nem szerelhetsz. Ehhez garázs, telephely vagy műhely kell, vagy vidd szervizbe.';
+
+// A job on a known fault: parts (about half a shop's price, less what a botched try left usable), hours, the level it
+// needs and the chance to botch it. null: not a job for the player.
+export function diyQuote(c, idx) {
+  const f = c.faults[idx], d = f && !f.fixed && f.known && DIY[f.id]; if (!d) return null;
+  const [h, need] = d, lvl = diyLevel();
+  const parts = Math.max(0, Math.round((f.cost * 0.5 - (f.diyCredit || 0)) / 10) * 10);
+  const botch = lvl < need ? null : BOTCH[need] * BOTCH_SKILL[Math.min(3, lvl - need)];
+  return { parts, hours: workHours(h, c.place.id), need, locked: lvl < need, botch, place: c.place.kind === 'prop' && canDiyAt(c.place.id) };
+}
+function startOwnWork(c) {
+  const why = canWorkOn(c); if (why) return why;
+  if (busy()) return 'Most nem érsz rá.';
+  if (!canDiyAt(c.place.id)) return NO_STREET;
+  if (!(S.player.at.kind === 'prop' && S.player.at.id === c.place.id)) return 'Ott kell lenned, ahol az autó áll.';
+  return null;
+}
 export function diyRepair(carId, idx) {
-  const c = car(carId); const why = canWorkOn(c); if (why) return { err: why };
-  if (busy()) return { err: 'Most nem érsz rá.' };
-  if (!(S.player.at.kind === 'prop' && S.player.at.id === c.place.id)) return { err: 'Ott kell lenned, ahol az autó áll.' };
+  const c = car(carId), why = startOwnWork(c); if (why) return { err: why };
   const q = diyQuote(c, idx); if (!q) return { err: 'Ezt a munkát nem tudod magad elvégezni.' };
+  if (q.locked) return { err: `Ehhez még kevés a tapasztalatod: ${DIY_LEVELS[q.need].name.toLowerCase()} szint kell.` };
   if (S.money < q.parts) return { err: `Nincs elég pénzed az alkatrészekre (${eur(q.parts)}).` };
   const f = c.faults[idx], F = FAULT[f.id];
-  pay(q.parts, `Alkatrészek: ${carName(c)} (${F.name.toLowerCase()})`); c.spent = (c.spent || 0) + q.parts;
-  f.fixed = true; c.comps[F.comp] = Math.min(100, c.comps[F.comp] + F.hit);
-  c.history.push({ t: S.t, text: `Saját kezűleg javítva: ${faultName(f)}` });
-  S.player.task = { type: 'wait', end: S.t + q.hours * HOUR, label: `Szerelés: ${carName(c)}` };
-  log(`Nekiálltál megjavítani: ${faultName(f)} (${q.hours} óra, alkatrész ${eur(q.parts)}).`);
+  if (q.parts) { pay(q.parts, `Alkatrészek: ${carName(c)} (${F.name.toLowerCase()})`); c.spent = (c.spent || 0) + q.parts; }
+  f.diyCredit = 0;
+  // the outcome is decided now but the player learns it when the work is done
+  S.player.task = { type: 'diy', end: S.t + q.hours * HOUR, label: `Szerelés: ${carName(c)}`, carId, idx, hours: q.hours, parts: q.parts, need: q.need, ok: rnd() >= q.botch };
+  log(`Nekiálltál: ${faultName(f)} (${q.hours} óra${q.parts ? `, alkatrész ${eur(q.parts)}` : ''}).`);
   emit('cars');
+  return { ok: true };
+}
+function gainXp(h) {
+  const before = diyLevel(); S.player.xp = Math.round((diyXp() + h) * 10) / 10;
+  const after = diyLevel();
+  if (after > before) log(`Egyre jobban megy a szerelés: ${DIY_LEVELS[after].name.toLowerCase()} szintre léptél. Gyorsabban dolgozol, ritkábban rontasz el valamit${after >= 1 ? ', és nehezebb munkákba is belefoghatsz' : ''}.`, 'good');
+}
+function finishDiy(t) {
+  const c = car(t.carId), f = c && c.faults[t.idx];
+  gainXp(t.hours * (1 + 0.3 * t.need) * (t.ok ? 1 : 0.7));
+  if (!f || f.fixed) return;
+  const F = FAULT[f.id];
+  if (t.ok) {
+    f.fixed = true; c.comps[F.comp] = Math.min(100, c.comps[F.comp] + F.hit);
+    c.history.push({ t: S.t, text: `Saját kezűleg javítva: ${faultName(f)}` });
+    log(`Kész vagy: ${faultName(f)} megjavítva (${carName(c)}).`, 'good', { open: { car: c.id } });
+  } else {
+    f.diyCredit = Math.round(t.parts * 0.5 / 10) * 10;
+    log(`Nem sikerült: ${faultName(f)} (${carName(c)}). A hiba megmaradt, az alkatrészek fele még használható. Próbáld újra, vagy vidd szervizbe.`, 'bad', { open: { car: c.id } });
+  }
+  emit('cars');
+}
+
+// Dismantling. What the parts of a car fetch one by one: healthy components sell, wrecked ones are scrap. Old cars'
+// parts are in more demand, relative to what the car is worth.
+const PART_SHARE = { motor: 0.2, valto: 0.09, futomu: 0.07, fek: 0.03, karossz: 0.17, belter: 0.09, elektr: 0.1, gumi: 0.04 };
+const PART_NAME = { motor: 'motor és tartozékai', valto: 'váltó', futomu: 'futómű-alkatrészek', fek: 'fékalkatrészek', karossz: 'karosszériaelemek és lámpák', belter: 'ülések és kárpitok', elektr: 'vezérlőegységek, műszerfal, klíma', gumi: 'kerekek gumival' };
+export function partsOf(c) {
+  const y = nowYear(), clean = baseValue(modelOf(c), c.year, y), demand = Math.min(1.35, 0.75 + (y - c.year) * 0.03);
+  return Object.entries(PART_SHARE).map(([k, sh]) => ({ comp: k, name: PART_NAME[k], value: Math.round(clean * sh * demand * 0.58 * Math.pow(c.comps[k] / 100, 1.3) / 10) * 10 })).filter(p => p.value >= 20);
+}
+export const scrapValue = c => Math.round((90 + 40 * MAKES[modelOf(c).make].cls) / 10) * 10;
+export const yardPrice = c => Math.round((partsOf(c).reduce((s, p) => s + p.value, 0) * 0.5 + scrapValue(c)) / 10) * 10;
+export const dismantleHours = c => workHours(10 + 3 * MAKES[modelOf(c).make].cls, c.place.id);
+export const PART_SALE_DAYS = 12; // on average, one part's ad finds a buyer in this many days
+
+// A scrapyard buys it whole, wherever it stands, and tows it away.
+export function sellToYard(carId) {
+  const c = car(carId); if (!c || c.place.kind !== 'prop') return { err: 'Az autónak az egyik helyeden kell állnia.' };
+  if (c.id === S.player.carId) return { err: 'Ezzel az autóval jársz. Előbb válassz másikat.' };
+  sellCar(c, yardPrice(c), 'Eladva bontónak');
+  return { ok: true };
+}
+// The player takes it apart; the parts go on sale one by one, the shell to the scrap merchant.
+export function dismantle(carId) {
+  const c = car(carId), why = startOwnWork(c); if (why) return { err: why };
+  if (c.id === S.player.carId) return { err: 'Ezzel az autóval jársz. Előbb válassz másikat.' };
+  const h = dismantleHours(c), parts = partsOf(c).map(p => ({ id: newId('p'), name: `${carName(c)} (${c.year}): ${p.name}`, value: p.value })), scrap = scrapValue(c);
+  S.cars = S.cars.filter(x => x.id !== c.id); S.sales = S.sales.filter(s => s.carId !== c.id);
+  S.stats.profit -= (c.paid || 0) + (c.spent || 0);
+  S.player.task = { type: 'bont', end: S.t + h * HOUR, label: `Bontás: ${carName(c)}`, hours: h, parts, scrap, name: carName(c) };
+  log(`Nekiálltál szétszedni: ${carName(c)} (${h} óra).`);
+  emit('cars');
+  return { ok: true };
+}
+function finishDismantle(t) {
+  gainXp(t.hours * 0.5);
+  S.parts ||= []; for (const p of t.parts) S.parts.push({ ...p, since: S.t });
+  earn(t.scrap, `Vasátvevő: ${t.name} kasznija`); S.stats.profit += t.scrap;
+  log(`Szétszedted: ${t.name}. ${t.parts.length} alkatrészcsomag került meghirdetésre (összesen kb. ${eur(t.parts.reduce((s, p) => s + p.value, 0))}), a kaszniért ${eur(t.scrap)} járt.`, 'good');
+  emit('cars');
+}
+function sellParts() {
+  for (const p of [...(S.parts || [])]) {
+    if (rnd() > 1 / PART_SALE_DAYS) continue;
+    const price = Math.round(p.value * (0.85 + rnd() * 0.25) / 5) * 5;
+    earn(price, `Alkatrész eladva: ${p.name}`); S.stats.profit += price;
+    S.parts = S.parts.filter(x => x !== p);
+    log(`Elkelt egy alkatrész: ${p.name}, ${eur(price)}.`, 'good');
+  }
+}
+export function sellPartsToYard() {
+  const ps = S.parts || []; if (!ps.length) return { err: 'Nincs eladó alkatrészed.' };
+  const v = Math.round(ps.reduce((s, p) => s + p.value, 0) * 0.5 / 10) * 10;
+  earn(v, `Megmaradt alkatrészek bontónak (${ps.length} tétel)`); S.stats.profit += v; S.parts = [];
+  log(`A megmaradt alkatrészeket elvitte a bontó: ${eur(v)}.`);
   return { ok: true };
 }
 
@@ -655,6 +762,7 @@ function daily() {
     // Standing cars still age a little.
     if (rnd() < 0.15) c.comps.gumi = Math.max(5, c.comps.gumi - 1);
   }
+  sellParts();
   hooks.daily.forEach(f => f());
   save();
 }
@@ -688,7 +796,7 @@ export function advance(minutes) {
     const task = S.player.task;
     if (task && task.end <= S.t) {
       if (task.type === 'trip') arrive(task);
-      else { S.player.task = null; emit('arrive', null); }
+      else { S.player.task = null; if (task.type === 'diy') finishDiy(task); if (task.type === 'bont') finishDismantle(task); emit('arrive', null); }
     }
     for (const c of S.cars) {
       if (c.place.kind === 'transit' && c.place.until <= S.t) { c.place = { kind: 'prop', id: c.place.to }; log(`A tréler leszállította: ${carName(c)}.`, 'good', { open: { car: c.id } }); emit('cars'); if (hiddenFaults(c).length && rnd() < 0.2) revealRandom(c, 'Lerakodáskor'); }

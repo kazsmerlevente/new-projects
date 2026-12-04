@@ -394,8 +394,8 @@ function carStatus(c) {
 
 function viewCars() {
   const S = G.S, y = G.nowYear();
-  if (!S.cars.length) return `<h2>Autóim</h2><p class="muted">Nincs autód. Nézz szét a Piacon!</p>`;
-  return `<h2>Autóim</h2><p class="muted">${S.cars.length} autó · becsült érték összesen ${eur(S.cars.reduce((s, c) => s + value(c, y), 0))}</p><div class="list">${S.cars.map(c => {
+  if (!S.cars.length) return `<h2>Autóim</h2>${partsStock()}<p class="muted">Nincs autód. Nézz szét a Piacon!</p>`;
+  return `<h2>Autóim</h2>${partsStock()}<p class="muted">${S.cars.length} autó · becsült érték összesen ${eur(S.cars.reduce((s, c) => s + value(c, y), 0))}</p><div class="list">${S.cars.map(c => {
     const sale = G.saleOf(c.id);
     return `<button class="item ph" data-open-car="${c.id}">${pimg(c)}<span class="t">${esc(carName(c))}</span><span class="p">${eur(value(c, y))}</span><span class="s">${c.id === S.player.carId ? '<span class="tag g">Ezzel jársz</span>' : ''}${sale ? `<span class="tag w">Hirdetve ${eur(sale.ask)}</span>` : ''}${sale && sale.offers.length ? `<span class="tag u">${sale.offers.length} ajánlat</span>` : ''}${knownFaults(c).length ? `<span class="tag b">${knownFaults(c).length} ismert hiba</span>` : ''}${c.year} · ${km(c.km)} · állapot ${overall(c.comps)} · ${esc(carStatus(c))}</span></button>`;
   }).join('')}</div>`;
@@ -434,18 +434,35 @@ function viewCar(id) {
   ${specs(c)}
   <h3>Állapot: ${overall(c.comps)} (${condLabel(overall(c.comps))})</h3>${bars(c.comps)}
   <h3>Ismert hibák</h3>${faultList(c.faults.filter(f => f.known), 'Nem tudsz hibáról. Ez nem jelenti azt, hogy nincs.')}
-  ${atProp && !sale ? diyBox(c) : ''}
+  ${atProp && !sale ? diyBox(c) + partsBox(c) : ''}
   ${act}
   ${c.history.length ? `<h3>Előélet</h3><div class="ledger">${c.history.slice().reverse().map(h => `<div><span>${fmtDate(h.t)}</span><span>${esc(h.text)}</span><b></b></div>`).join('')}</div>` : ''}`;
 }
 
-// Jobs the player can do alone, where the car stands
+// Jobs the player can do alone: only in a garage, yard or workshop of their own, never on the street
+const pct = p => `${Math.max(1, Math.round(p * 100))}%`;
+const skillLine = () => { const L = G.DIY_LEVELS, l = G.diyLevel(), xp = G.diyXp(); return `Tapasztalatod: <b>${L[l].name.toLowerCase()}</b> (${Math.floor(xp)} munkaóra${l < 3 ? `, ${L[l + 1].name.toLowerCase()} szint ${L[l + 1].xp} óránál` : ''})`; };
 function diyBox(c) {
   const jobs = c.faults.map((f, i) => [f, i, G.diyQuote(c, i)]).filter(x => x[2]);
   if (!jobs.length) return '';
-  const there = G.S.player.at.kind === 'prop' && G.S.player.at.id === c.place.id;
-  return `<div class="box"><b>Magam is meg tudom csinálni</b><span class="hint">Csak az alkatrészt fizeted (kb. a szervizár fele), de a munka a te idődet viszi.${there ? '' : ' Ehhez oda kell menned, ahol az autó áll.'}</span>
-    ${jobs.map(([f, i, q]) => `<button class="btn opt" data-diy="${i}" ${there && !G.busy() ? '' : 'disabled'}><span>${esc(faultName(f))}<br><small>${q.hours} óra munka · a szervizben ${eur(f.cost)} lenne</small></span><b>${eur(q.parts)}</b></button>`).join('')}</div>`;
+  const place = G.canDiyAt(c.place.id), there = G.S.player.at.kind === 'prop' && G.S.player.at.id === c.place.id;
+  const why = !place ? G.NO_STREET : !there ? 'Ehhez oda kell menned, ahol az autó áll.' : '';
+  return `<div class="box"><b>Magam is megcsinálhatom</b><span class="hint">Csak az alkatrészt fizeted (kb. a szervizár fele), de a munka a te idődet viszi, és el is ronthatod: akkor a hiba megmarad, az alkatrész fele kárba vész. A szervizben nem rontják el. ${skillLine()}.</span>${why ? `<span class="hint" style="color:var(--warn)">${why}</span>` : ''}
+    ${jobs.map(([f, i, q]) => `<button class="btn opt" data-diy="${i}" ${place && there && !q.locked && !G.busy() ? '' : 'disabled'}><span>${esc(faultName(f))}<br><small>${q.locked ? `${G.DIY_LEVELS[q.need].name} szint kell` : `${q.hours} óra · rontás esélye ${pct(q.botch)}`} · a szervizben ${eur(f.cost)}${f.diyCredit ? ' · az előző próbálkozás alkatrészei beszámítva' : ''}</small></span><b>${eur(q.parts)}</b></button>`).join('')}</div>`;
+}
+// Parting out a wreck: whole to a scrapyard, or piece by piece by the player
+function partsBox(c) {
+  if (!(damageKind(c) || c.salvage || !drivable(c, true) || value(c, G.nowYear()) < 1500)) return '';
+  const ps = G.partsOf(c), sum = ps.reduce((s, p) => s + p.value, 0), place = G.canDiyAt(c.place.id), there = G.S.player.at.kind === 'prop' && G.S.player.at.id === c.place.id;
+  const mine = c.id === G.S.player.carId;
+  return `<div class="box"><b>Bontás</b><span class="hint">Ha nem éri meg megjavítani, alkatrésznek is eladhatod. Az ép alkatrészek egyenként kb. ${eur(sum)} összeget hoznak (átlag ${G.PART_SALE_DAYS} nap alatt kelnek el darabonként), a kaszniért a vasátvevő ${eur(G.scrapValue(c))} összeget fizet.</span>
+    ${!place ? `<span class="hint" style="color:var(--warn)">Az utcán nem bonthatsz, ehhez garázs vagy telephely kell.</span>` : !there ? '<span class="hint">A saját bontáshoz oda kell menned, ahol az autó áll.</span>' : ''}
+    <div class="row"><button class="btn sm" data-a="yard" ${mine ? 'disabled' : ''}>Eladom bontónak: ${eur(G.yardPrice(c))}</button><button class="btn sm" data-a="dismantle" ${place && there && !mine && !G.busy() ? '' : 'disabled'}>Magam szedem szét (${G.dismantleHours(c)} óra)</button></div></div>`;
+}
+function partsStock() {
+  const ps = G.S.parts || []; if (!ps.length) return '';
+  const sum = ps.reduce((s, p) => s + p.value, 0);
+  return `<div class="box"><b>Meghirdetett alkatrészek: ${ps.length} tétel, kb. ${eur(sum)}</b><span class="hint">Egyenként kelnek el, átlagosan ${G.PART_SALE_DAYS} nap alatt. ${ps.slice(0, 6).map(p => esc(p.name)).join(' · ')}${ps.length > 6 ? ' …' : ''}</span><button class="btn sm" data-a="partsyard">A maradékot most elviszi a bontó: ${eur(Math.round(sum * 0.5 / 10) * 10)}</button></div>`;
 }
 
 function viewProps() {
@@ -515,7 +532,8 @@ function viewMoney() {
   return `<h2>Pénzügyek</h2>
   <div class="kpis"><div class="kpi"><span>Készpénz</span><b>${eur(S.money)}</b></div><div class="kpi"><span>Autók értéke</span><b>${eur(stock)}</b></div>
   <div class="kpi"><span>Havi fix költség</span><b>${eur(monthly)}</b></div><div class="kpi"><span>Eddigi haszon</span><b style="color:${S.stats.profit >= 0 ? 'var(--good)' : 'var(--bad)'}">${eur(S.stats.profit)}</b></div>
-  <div class="kpi"><span>Vett autók</span><b>${S.stats.bought}</b></div><div class="kpi"><span>Eladott autók</span><b>${S.stats.sold}</b></div></div>
+  <div class="kpi"><span>Vett autók</span><b>${S.stats.bought}</b></div><div class="kpi"><span>Eladott autók</span><b>${S.stats.sold}</b></div>
+  <div class="kpi"><span>Szerelési tapasztalat</span><b>${G.DIY_LEVELS[G.diyLevel()].name}</b></div><div class="kpi"><span>Saját munkaórák</span><b>${Math.floor(G.diyXp())}</b></div></div>
   <p class="muted">Havonta: bérleti díj ${eur(rent)}, megélhetés ${eur(LIVING_COST)}, biztosítás és adó ${eur(S.cars.length * CAR_FEE)} (${CAR_FEE} €/autó)${wages ? `, bérek járulékkal ${eur(wages)}` : ''}${loans ? `, hiteltörlesztés ${eur(loans)}` : ''}. ${S.arrears ? '<b style="color:var(--bad)">Tartozásod van! Ha a következő hónap elejére sem rendezed, csődbe mész.</b>' : ''}</p>
   <div class="box"><b>Hitelek: ${B.debt() ? eur(B.debt()) + ' tartozás' : 'nincs'}</b><span class="hint">Hitelt a számítógépen, a Bank alkalmazásban igényelhetsz. Jelenlegi hitelkeret: ${eur(B.creditLimit())}.</span><button class="btn sm" data-pc="bank">Bank megnyitása</button></div>
   <h3>Könyvelés</h3><div class="ledger">${S.ledger.slice(0, 120).map(e => `<div><span>${fmtDate(e.t)}</span><span>${esc(e.desc)}</span><b class="${e.amount >= 0 ? 'plus' : 'minus'}">${e.amount >= 0 ? '+' : ''}${eur(e.amount)}</b></div>`).join('') || '<p class="muted">Még nincs tétel.</p>'}</div>`;
@@ -563,6 +581,7 @@ $('pbody').addEventListener('click', e => {
     renderPanel(); return;
   }
   const a = t.dataset.a, res = r => { if (r && r.err) toast(r.err, 'warn'); else if (r && r.msg) toast(r.msg, r.accepted ? 'good' : 'info'); renderPanel(true); };
+  if (a === 'partsyard') { confirmDlg('Alkatrészek a bontónak', 'A bontó elviszi az összes még el nem kelt alkatrészt, nagyjából a becsült értékük feléért.', 'Eladom', () => res(G.sellPartsToYard())); return; }
   if (v.listing) {
     const id = v.listing, l = G.listing(id);
     if (a === 'showmap' && l) { setView('map'); M.focus(l.x, l.z, 30); return; }
@@ -581,7 +600,9 @@ $('pbody').addEventListener('click', e => {
     if (a === 'clrmin') res(B.setMinPrice(id, 0));
     if (a === 'trader') confirmDlg('Eladás felvásárlónak', `A felvásárló azonnal fizet, de csak ${eur(G.traderPrice(c))} összeget ad érte.`, 'Eladom', () => { res(G.sellToTrader(id)); ui.view = null; renderPanel(true); });
     if (a === 'detail') res(G.detail(id));
-    if (t.dataset.diy) { const q = G.diyQuote(c, +t.dataset.diy); confirmDlg('Saját kezű javítás', `${faultName(c.faults[+t.dataset.diy])}: alkatrész ${eur(q.parts)}, ${q.hours} óra munka. Ezalatt nem mehetsz sehová.`, 'Nekiállok', () => res(G.diyRepair(id, +t.dataset.diy))); }
+    if (t.dataset.diy) { const q = G.diyQuote(c, +t.dataset.diy); confirmDlg('Saját kezű javítás', `${faultName(c.faults[+t.dataset.diy])}: alkatrész ${eur(q.parts)}, ${q.hours} óra munka, ennyi eséllyel rontod el: ${pct(q.botch)}. Ezalatt nem mehetsz sehová.`, 'Nekiállok', () => res(G.diyRepair(id, +t.dataset.diy))); }
+    if (a === 'yard') confirmDlg('Eladás bontónak', `A bontó elszállítja és ${eur(G.yardPrice(c))} összeget fizet érte.`, 'Eladom', () => { res(G.sellToYard(id)); ui.view = null; renderPanel(true); });
+    if (a === 'dismantle') confirmDlg('Bontás', `${G.dismantleHours(c)} óra munka, ezalatt nem mehetsz sehová. Az ép alkatrészeket egyenként meghirdeted, a kaszni a vasátvevőé.`, 'Szétszedem', () => { const r = G.dismantle(id); if (r.err) toast(r.err, 'warn'); else { ui.view = null; renderPanel(true); } });
     if (a === 'personal') res(G.setPersonal(id));
     if (a === 'shop') shopDialog(id);
     if (t.dataset.offer) {

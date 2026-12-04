@@ -248,8 +248,14 @@ export const FAULTS = [
   { id: 'motorhiba', comp: 'motor',   name: 'Rossz motor (csapágyas, nem indul): motorcsere kell', cost: 3600, hit: 75, hide: 0, age: 3, special: 1, big: 1, nodrive: 1 },
   { id: 'valtohiba', comp: 'valto',   name: 'Rossz váltó (nem kapcsol, zúg): váltócsere kell',  cost: 1900, hit: 70, hide: 0, age: 3, special: 1, big: 1, nodrive: 1 },
 ];
-// Jobs the player can do alone at their own place (hours of own work); they pay only for the parts.
-export const DIY = { eleje1: 5, hatul1: 4, fektarcsa: 3, lengcsill: 4, injektor: 3, kopottbel: 6 };
+// Jobs the player can do alone in a garage or a workshop of their own: [hours of own work, experience level needed
+// (0 kezdő, 1 haladó, 2 gyakorlott, 3 mester)]. They pay only for the parts (used ones for the big swaps).
+export const DIY = {
+  fektarcsa: [3, 0], kopottbel: [6, 0], eleje1: [5, 0], hatul1: [4, 0], vezerles: [6, 1],
+  injektor: [3, 1], lengcsill: [4, 1], lengo: [5, 1], fekcso: [4, 1], oldal1: [6, 1], klima: [3, 1],
+  kuplung: [8, 2], futoser: [7, 2], turbo: [6, 2], kettos: [9, 2], valtohiba: [10, 2], eleje2: [12, 2], hatul2: [10, 2],
+  hengerfej: [12, 3], motorhiba: [16, 3], legzsak: [5, 3],
+};
 export const FAULT = Object.fromEntries(FAULTS.map(f => [f.id, f]));
 
 export const FIRST_NAMES = ['Gábor', 'Zoltán', 'László', 'Péter', 'Tamás', 'Attila', 'Krisztina', 'Andrea', 'Erzsébet', 'Katalin', 'István', 'Balázs', 'Dóra', 'Zsófia', 'Ferenc', 'Norbert', 'Edit', 'Márk', 'Bence', 'Judit'];
