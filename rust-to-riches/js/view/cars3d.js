@@ -196,7 +196,7 @@ export function carShape(car, year) {
   } else if (t === 'sedan' && !fast) {
     xr1 = xar + 0.3; deck = belt + 0.06 + (era === 2 ? 0.03 : 0);
     const xr0 = xr + [1.0, 0.95, 0.9][era];
-    P.push([(xw1 + xr1) / 2, H], [xr1, H - 0.04], [xr0 + 0.05, deck + 0.03], [xr0, deck + 0.01], [xr + 0.18, deck], [xr + 0.03, deck - 0.12], [xr, deck - 0.24]);
+    P.push([(xw1 + xr1) / 2, H], [xr1, H - 0.04], [xr0 + 0.05, deck + 0.03], [xr0, deck + 0.01], [xr + 0.18, deck], [xr + 0.06, deck - 0.015], [xr + 0.02, deck - 0.1], [xr, deck - 0.24]); // a crisp boot lid edge over an upright tail panel
     xCs = xr1 - 0.02;
   } else if (fast) {
     // fastback: one clean arc (a parabola) from the windscreen top over the roof down to a short boot lid; the roof proper
@@ -205,7 +205,7 @@ export function carShape(car, year) {
     const xd = xr + (G.tail || 0.3), df = 0.02, dr = H - deck - 0.02, q = Math.sqrt(dr / df), xp = (xd + q * xw1) / (1 + q), kq = df / ((xw1 - xp) * (xw1 - xp));
     for (const u of [0.12, 0.25, 0.38, 0.5, 0.62, 0.73, 0.83, 0.92]) { const x = lerp(xw1, xd, u); P.push([x, H - kq * (x - xp) * (x - xp)]); }
     xr1 = xp - Math.sqrt(0.13 / kq);
-    P.push([xd, deck + 0.02], [xr + 0.1, deck], [xr + 0.02, deck - 0.1], [xr, deck - 0.26]);
+    P.push([xd, deck + 0.02], [xr + 0.1, deck], [xr + 0.055, deck - 0.012], [xr + 0.018, deck - 0.1], [xr, deck - 0.26]);
     xCs = xr1 - 0.2 + (G.cp || 0);
   } else if (t === 'hatch') {
     xr1 = xr + (G.tail || 0.32); // how far forward the roof ends: larger = more sloping tailgate
@@ -425,7 +425,14 @@ function drawAtlas(S, car, size, rnd) {
     return gr;
   };
   const redFill = (sh, map, a, b, c, d) => { if (sh.tone === 'smoke') return redLamp(...map(a, b), ...map(c, d)); const gr = g.createLinearGradient(...map(a, b), ...map(c, d)); gr.addColorStop(0, '#8e0d15'); gr.addColorStop(0.5, '#d0161f'); gr.addColorStop(1, '#9a0f17'); return gr; };
-  const tailOn = fn => { eg.fillStyle = RL && RL.tone === 'smoke' ? '#3a0408' : '#74070e'; fn(eg, 0.5); }; // tail lamps lit (a soft red glow)
+  const tailOn = fn => { eg.fillStyle = RL && RL.tone === 'smoke' ? '#4a050a' : '#9a0a14'; fn(eg, 0.5); }; // tail lamps lit (a soft red glow)
+  // a lamp's outline pulled in toward its middle by about d metres: modern lamps without their own LED drawing get an LED
+  // contour that follows the lamp's own shape, so every make still shows its own light signature
+  const inset = (pts, d) => {
+    const zs = pts.map(p => p[0]), ys = pts.map(p => p[1]), cz = (Math.min(...zs) + Math.max(...zs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const fz = Math.max(0.3, 1 - 2 * d / Math.max(0.01, Math.max(...zs) - Math.min(...zs))), fy = Math.max(0.3, 1 - 2 * d / Math.max(0.01, Math.max(...ys) - Math.min(...ys)));
+    const q = pts.map(([z, y]) => [cz + (z - cz) * fz, cy + (y - cy) * fy]); return [...q, q[0]];
+  };
   const edgeV = sh => { const um = Math.max(...sh.o.map(p => p[0])), vs = sh.o.filter(p => p[0] > Math.min(0.97, um - 0.12)).map(p => p[1]); return [Math.min(...vs), Math.max(...vs)]; }; // the lamp's outer edge
   if (FL && FL.wrap) { // headlight running back onto the fender
     const [v0, v1] = edgeV(FL), w = FL.wrap;
@@ -502,6 +509,7 @@ function drawAtlas(S, car, size, rnd) {
     line(FR, [...pts, pts[0]], FL.lens === 'dark' ? '#5d636c' : '#232529', FL.lens === 'dark' ? 1.4 : 2.4);
     for (const [u, v, r] of FL.proj || []) { const zc = Z(u); both(ell(FR, zc, hl + v, r, r * 0.9), '#0c0e11', 0.05, 0.3, 1); both(ell(FR, zc, hl + v, r * 0.55, r * 0.5), '#c9d3df', 0.03, 0.9, 1); both(ell(FR, zc - sgn * 0.004, hl + v + 0.005, r * 0.18, r * 0.16), '#ffffff', 0.02, 0.2, 1); }
     for (const d of FL.drl || []) { const q = d.map(([u, v, c]) => [Z(u), hl + v, c]); ledGlow(FR, FL.cv ? smooth(q, false) : q, '#f6faff', 'rgba(210,230,255,0.32)', 2.6); }
+    if (!FL.drl && !FL.rings && S.y0 >= 2011 && FL.lens !== 'old') ledGlow(FR, inset(pts, 0.014), '#f6faff', 'rgba(210,230,255,0.3)', 1.5); // LED contour
     for (const [u, v, r, ry] of FL.rings || []) { const q = []; for (let i = 0; i <= 32; i++) q.push([Z(u) + r * Math.cos(i / 16 * Math.PI), hl + v + (ry || r) * Math.sin(i / 16 * Math.PI)]); ledGlow(FR, q, '#f6faff', 'rgba(210,230,255,0.3)', 2); } // halo rings
     if (era > 0) both(rect(FR, Z(0.9), hl + edgeV(FL)[0] + 0.008, Z(0.99), hl + edgeV(FL)[0] + 0.03), FL.lens === 'dark' ? '#3a3125' : '#d8a050', 0.08, 0.2, 1); // indicator
   }
@@ -664,7 +672,8 @@ function drawAtlas(S, car, size, rnd) {
     for (const [u0, v0, u1, v1] of RL.white || []) both(rect(RE, Z(u0), tlY + v0, Z(u1), tlY + v1), '#e3e6ea', 0.08, 0.2, 1);
     for (const [u, v, r] of RL.rings || []) { both(ell(RE, Z(u), tlY + v, r, r), '#ff3a44', 0.08, 0, 1); both(ell(RE, Z(u), tlY + v, r * 0.68, r * 0.68), RL.tone === 'smoke' ? '#4a060a' : '#a0101a', 0.08, 0, 1); }
     for (const l of RL.led || []) { const q = l.map(([u, v, c]) => [Z(u), tlY + v, c]); ledGlow(RE, RL.cv ? smooth(q, false) : q, '#ff3542', 'rgba(255,40,55,0.38)', 2.2); }
-    line(RE, [...pts, pts[0]], '#3a0a0d', 1.2);
+    if (!RL.led && !RL.rings && S.y0 >= 2008) ledGlow(RE, inset(pts, 0.013), '#ff3542', 'rgba(255,40,55,0.4)', 1.6); // LED contour
+    line(RE, [...pts, pts[0]], '#16030a', 2.4); // a dark rim, so the lamp stands out even on a red car
     if (RL.split) line(RE, [[Z(RL.split), tlY - 0.1], [Z(RL.split), tlY + 0.1]], gap, 1.6); // tailgate cut through the lamp
     both(rect(RE, sgn * (hw - 0.3), ybR + 0.14, sgn * (hw - 0.12), ybR + 0.16), '#7a0c10', 0.2, 0);
   }
