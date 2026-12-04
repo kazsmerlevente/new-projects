@@ -219,19 +219,22 @@ export function carShape(car, year) {
     P.push([xr1, H - dr], ...[0.33, 0.66].map(u => [lerp(xr1, gx, u), lerp(H - dr, gy, u)]), [gx, gy], [xr + 0.04, belt - 0.05], [xr, belt - 0.3]);
     xCs = xar + (G.cp != null ? G.cp : era === 0 ? 0.25 : 0.1); // where the side glass ends (m ahead of the rear axle)
   } else { // wagon, suv
-    xr1 = xr + (G.tail || 0.3);
+    // estates: the roof falls a little toward the back and the tailgate leans forward (more on newer cars), so they do not
+    // read as vans; suvs and mpvs stay upright
+    const wag = body === 'wagon';
+    xr1 = xr + (G.tail || (wag ? [0.3, 0.38, 0.42][era] : 0.3));
     // the roof is one clean arc that falls a little toward the back; the tailgate runs straight down to the lamps
-    const df = 0.02, dr = (suv ? 0.035 : 0.05) + 0.025 * rd, q = Math.sqrt(dr / df), xp = (xr1 + q * xw1) / (1 + q), kq = df / ((xw1 - xp) * (xw1 - xp));
+    const df = 0.02, dr = (suv ? 0.035 : wag ? [0.05, 0.065, 0.08][era] : 0.05) + 0.025 * rd, q = Math.sqrt(dr / df), xp = (xr1 + q * xw1) / (1 + q), kq = df / ((xw1 - xp) * (xw1 - xp));
     for (const u of [0.15, 0.3, 0.45, 0.6, 0.75, 0.88]) { const x = lerp(xw1, xr1, u); P.push([x, H - kq * (x - xp) * (x - xp)]); }
     const gx = xr + Math.min(0.1, (G.tail || 0.3) - 0.08), gy = belt + 0.05;
     P.push([xr1, H - dr], [lerp(xr1, gx, 0.5), lerp(H - dr, gy, 0.5)], [gx, gy], [xr + 0.03, belt - 0.05], [xr, belt - 0.3]);
-    xCs = xr + (suv ? 0.42 : 0.33);
+    xCs = xr + (suv ? 0.42 : wag ? (G.tail || [0.3, 0.38, 0.42][era]) + 0.05 : 0.33);
   }
   P.sort((a, b) => a[0] - b[0]);
   const top = pchip(P);
   const xB = xw0 - 0.05 - (body === 'coupe' || bodyOf(car, model.body).doors === 3 ? 1.25 + (L - 4) * 0.12 : 1.02); // B-pillar: behind the one long door of a 3-door car
   // the window line rises toward the back; newer hatches kick it up over the rear wheel (thick C-pillar)
-  const kick = t === 'hatch' && era ? 0.045 : 0;
+  const kick = t === 'hatch' && era ? 0.045 : body === 'wagon' && era ? 0.025 : 0; // the window line kicks up toward the back
   const beltAt = x => belt + 0.045 * clamp((xw0 - x) / (xw0 - xr), 0, 1) + kick * sstep(xar + 0.55, xar - 0.05, x);
   const bottom = x => gc + 0.03 + sstep(xaf + r * 0.8, xf, x) * (era === 0 ? 0.11 : 0.07) + sstep(xar - r * 0.8, xr, x) * 0.07;
   // plan view: rounded corners front and back
@@ -738,7 +741,7 @@ function drawAtlas(S, car, size, rnd) {
     dimSpec(poly(SX, pts), 0.93);
   };
   const xFront = S.xw0 - 0.07;
-  if (S.t === 'wagon' || (S.suv && S.t !== 'pickup')) { sideWin(S.xar + 0.04, xFront); sideWin(S.xCs, S.xar - 0.04, era ? 0.14 : 0.05); both(rect(SX, S.xar - 0.045, S.belt, S.xar + 0.045, S.H), '#121316', 0.4, 0); }
+  if (S.t === 'wagon' || (S.suv && S.t !== 'pickup')) { sideWin(S.xar + 0.04, xFront); sideWin(S.xCs, S.xar - 0.04, model.body === 'wagon' || S.gs.body === 'wagon' ? (era ? 0.3 : 0.16) : era ? 0.14 : 0.05); both(rect(SX, S.xar - 0.045, S.belt, S.xar + 0.045, S.H), '#121316', 0.4, 0); }
   else sideWin(S.xCs, xFront, S.t === 'hatch' ? (S.gs.cps || 0.22) : S.t === 'pickup' ? 0.05 : S.deck ? 0.3 : 0.1);
   if (S.doors > 3) both(rect(SX, S.xB - 0.045, S.belt, S.xB + 0.045, S.H), era === 0 ? darkPaint : '#121316', 0.4, 0);
   else if (S.xB > S.xCs + 0.2) { // 3 doors: a slim pillar between the long door's window and the fixed rear side window
@@ -908,7 +911,7 @@ export function buildCar(car, opts = {}) {
   else { const ant = new THREE.Mesh(cached('ant', () => new THREE.CylinderGeometry(0.003, 0.004, 0.42, 5)), m.trim); ant.position.set(S.xr1 + 0.15, S.H + 0.17, 0); ant.rotation.z = 0.45; g.add(ant); }
   if (((S.suv && S.t !== 'pickup') || S.t === 'wagon') && S.era > 0) for (const s of [-1, 1]) {
     const len = (S.xw1 - S.xr1) * 0.72, rail = new THREE.Mesh(cached(`rail|${len.toFixed(2)}`, () => new THREE.BoxGeometry(len, 0.035, 0.035)), S.model.make === 'bavarra' || S.model.make === 'audex' ? m.chrome : m.trim);
-    const sec = section(S, (S.xw1 + S.xr1) / 2); rail.position.set((S.xw1 + S.xr1) / 2 - 0.02, S.H - 0.02, s * sec.wr * 0.84); g.add(rail);
+    const xm = (S.xw1 + S.xr1) / 2 - 0.02, sec = section(S, xm), x0 = xm - len / 2, x1 = xm + len / 2; const ry = x => { const e = section(S, x).ey; return e + 0.29 * (S.top(x) - e) + 0.012; }; rail.position.set(xm, (ry(x0) + ry(x1)) / 2, s * sec.wr * 0.84); rail.rotation.z = Math.atan2(ry(x1) - ry(x0), len); g.add(rail); // follows the roof line, sitting on its curved edge
   }
   if (!S.model.ev) { const ex = new THREE.Mesh(cached('exh', () => new THREE.CylinderGeometry(0.035, 0.035, 0.12, 14, 1, true).rotateZ(Math.PI / 2)), m.chrome); ex.material = S.era === 0 ? m.trim : m.chrome; ex.position.set(S.xr + 0.06, S.bottom(S.xr + 0.1) + 0.06, -S.hw * 0.55); g.add(ex); }
   // wheels
