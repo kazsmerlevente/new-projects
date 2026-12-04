@@ -5,6 +5,15 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 
 const base = new URL('../../assets/ph/', import.meta.url).href;
 const texLoader = new THREE.TextureLoader(), gltfLoader = new GLTFLoader();
+// Binary assets are stored as base64 text (<file>.txt) so that every host serves them; this returns a blob URL of the bytes.
+export function binURL(url) {
+  return fetch(url + '.txt').then(r => { if (!r.ok) throw new Error(url); return r.text(); })
+    .then(b => fetch('data:application/octet-stream;base64,' + b.trim())).then(r => r.blob()).then(b => URL.createObjectURL(b));
+}
+export function binBuffer(url) {
+  return fetch(url + '.txt').then(r => { if (!r.ok) throw new Error(url); return r.text(); })
+    .then(b => fetch('data:application/octet-stream;base64,' + b.trim())).then(r => r.arrayBuffer());
+}
 const texCache = new Map(), modelCache = new Map(), matCache = new Map();
 
 function loadTex(file, srgb) {
@@ -44,7 +53,7 @@ export function uvBox(geo) {
 
 // Load a glTF once; returns a promise of a fresh clone. part: name of a top-level node to keep.
 export function model(name, part) {
-  if (!modelCache.has(name)) modelCache.set(name, gltfLoader.loadAsync(base + 'models/' + name + '.glb').then(g => { g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); return g.scene; }));
+  if (!modelCache.has(name)) modelCache.set(name, binURL(base + 'models/' + name + '.glb').then(u => gltfLoader.loadAsync(u)).then(g => { g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } }); return g.scene; }));
   return modelCache.get(name).then(sc => {
     let src = sc;
     if (part) { src = sc.children.find(c => c.name === part) || sc; }
@@ -62,7 +71,7 @@ export function put(parent, name, part, x, y, z, ry = 0, s = 1) {
 
 let envPromise = null;
 export function skyHDR(renderer) {
-  if (!envPromise) envPromise = new RGBELoader().loadAsync(base + 'hdri/kloofendal_48d_partly_cloudy_puresky.hdr').then(t => {
+  if (!envPromise) envPromise = binURL(base + 'hdri/kloofendal_48d_partly_cloudy_puresky.hdr').then(u => new RGBELoader().loadAsync(u)).then(t => {
     t.mapping = THREE.EquirectangularReflectionMapping;
     const pm = new THREE.PMREMGenerator(renderer);
     return { bg: t, env: pm.fromEquirectangular(t).texture };
@@ -71,7 +80,7 @@ export function skyHDR(renderer) {
 }
 let studioPromise = null;
 export function studioHDR(renderer) {
-  if (!studioPromise) studioPromise = new RGBELoader().loadAsync(base + 'hdri/studio_small_08.hdr').then(t => {
+  if (!studioPromise) studioPromise = binURL(base + 'hdri/studio_small_08.hdr').then(u => new RGBELoader().loadAsync(u)).then(t => {
     t.mapping = THREE.EquirectangularReflectionMapping;
     const pm = new THREE.PMREMGenerator(renderer);
     return pm.fromEquirectangular(t).texture;

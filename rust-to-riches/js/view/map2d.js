@@ -2,6 +2,7 @@
 // Static layers are rendered into cached tiles; markers, routes and labels are drawn on top every frame.
 // World coordinates here are metres (game units × 100): x east, z south.
 import { along, route } from '../sim/world.js';
+import { binBuffer } from './assets.js';
 
 const base = new URL('../../assets/map/', import.meta.url).href;
 const TS = 512;                                  // tile size in device pixels
@@ -57,7 +58,7 @@ function chunkFor(i, j) {
   if (bldChunks.has(key)) return bldChunks.get(key);
   const entry = { ready: false, list: [] }; bldChunks.set(key, entry);
   if (!D.bld.chunks.some(c => c[0] === i && c[1] === j)) { entry.ready = true; return entry; }
-  fetch(base + 'bld/' + key + '.bin').then(r => r.arrayBuffer()).then(buf => {
+  binBuffer(base + 'bld/' + key + '.bin').then(buf => {
     const a = new Int16Array(buf), ox = D.bld.x0 + i * D.bld.chunk, oz = D.bld.z0 + j * D.bld.chunk, cnt = a[0];
     let p = 1;
     for (let b = 0; b < cnt; b++) { const n = a[p++], pts = new Float32Array(n * 2); let x = 0, z = 0; for (let k = 0; k < n; k++) { x += a[p++]; z += a[p++]; pts[2 * k] = ox + x; pts[2 * k + 1] = oz + z; } entry.list.push(pts); }

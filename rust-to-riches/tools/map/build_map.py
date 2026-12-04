@@ -7,9 +7,10 @@ Data: (c) OpenStreetMap contributors, ODbL. Source extract: download.bbbike.org/
 Output (coordinates in metres, x east, z south, origin near Deák tér):
   base.json   water, green, landuse, rail polylines, districts, place labels, bridges
   roads.json  road network split at junctions: nodes + edges (class, name, flags, geometry)
-  bld/<i>_<j>.bin  building footprints per 3 km chunk, Int16 little-endian:
+  bld/<i>_<j>.bin.txt  (base64 text, so any static host serves it) building footprints per 3 km chunk, Int16 little-endian:
                    [count, (n, x0, z0, dx1, dz1, ...)*] relative to the chunk corner
 """
+import base64
 import sys, os, json, math, struct
 from collections import defaultdict
 import osmium
@@ -208,7 +209,7 @@ def main(src, out):
             for x, z in ip: arr += [x - px, z - pz]; px, pz = x, z
             arr[0] += 1
         if arr[0] > 32767: raise SystemExit('chunk too big')
-        with open(os.path.join(out, 'bld', f'{i}_{j}.bin'), 'wb') as f: f.write(struct.pack(f'<{len(arr)}h', *arr))
+        with open(os.path.join(out, 'bld', f'{i}_{j}.bin.txt'), 'w') as f: f.write(base64.b64encode(struct.pack(f'<{len(arr)}h', *arr)).decode())
         index.append([i, j, arr[0]])
     meta = {'chunk': CH, 'x0': q(X0), 'z0': q(Z0), 'chunks': index}
     with open(os.path.join(out, 'bld', 'index.json'), 'w') as f: json.dump(meta, f, separators=(',', ':'))
