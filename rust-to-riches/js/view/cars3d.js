@@ -53,7 +53,7 @@ const SPEC = {
   'toyoda-aygon': [3.47, 1.62, 1.46, 2.34, 0.28],
   'toyoda-auriso': [4.33, 1.76, 1.48, 2.6, 0.32],
   'toyoda-avensa': [4.82, 1.81, 1.48, 2.7, 0.32],
-  'toyoda-chq': [4.39, 1.8, 1.56, 2.64, 0.35],
+  'toyoda-chq': [4.39, 1.8, 1.56, 2.64, 0.35], 'toyoda-camro': [4.89, 1.84, 1.45, 2.83, 0.33],
   'toyoda-priuso': [4.6, 1.76, 1.47, 2.75, 0.32],
   'toyoda-hilo': [5.33, 1.86, 1.82, 3.09, 0.38],
   'fordan-rangero': [5.36, 1.86, 1.82, 3.22, 0.38], 'nissano-navaro': [5.33, 1.85, 1.80, 3.15, 0.38], 'volkner-amaro': [5.25, 1.94, 1.83, 3.10, 0.38],
@@ -199,7 +199,7 @@ export function carShape(car, year) {
     xr1 = xar + [0.42, 0.55, 0.62][era] + (G.rr || 0); deck = belt + 0.06 + (era === 2 ? 0.03 : 0);
     const xr0 = Math.min(xr1 - 0.45, xr + [0.8, 0.7, 0.62][era] + (G.dk || 0)); xdk = xr0;
     P.push([(xw1 + xr1) / 2, H], [xr1, H - 0.04], [lerp(xr1, xr0, 0.5), lerp(H - 0.04, deck + 0.03, 0.5) + 0.025], [xr0 + 0.05, deck + 0.03], [xr0, deck + 0.01], [xr + 0.18, deck], [xr + 0.06, deck - 0.015], [xr + 0.02, deck - 0.1], [xr, deck - 0.24]); // a crisp boot lid edge over an upright tail panel
-    xCs = xr1 - 0.02;
+    xCs = lerp(xr1, xr0, era === 0 ? 0.2 : 0.3); // the side glass runs on under the falling roof line, into the C-pillar
   } else if (fast) {
     // fastback: one clean arc (a parabola) from the windscreen top over the roof down to a short boot lid; the roof proper
     // ends (xr1) where the arc has fallen 0.13 m and the long rear glass begins
@@ -714,7 +714,7 @@ function drawAtlas(S, car, size, rnd) {
   const plY = S.deck ? yb + 0.32 : S.beltAt(xr) - 0.3;
   plate(RE, 0, plY);
   line(RE, [[-hw + 0.05, S.deck ? S.deck - 0.2 : tlY - 0.12], [hw - 0.05, S.deck ? S.deck - 0.2 : tlY - 0.12]], gap, 1.6); // tailgate / boot lid
-  if (D && D.letters) word(RE, plY + 0.135, 0.05, '#3a3e44'); else if (BADGE[model.make]) badge(RE, plY + 0.13, 1.2); else both(ell(RE, 0, plY + 0.13, 0.05, 0.035), chrome, 0.1, 1);
+  if (D && D.letters) word(RE, plY + 0.135, 0.05, '#3a3e44'); else if (BADGE[model.make]) badge(RE, S.deck && S.t !== 'pickup' ? tlY - 0.02 : plY + 0.13, 1.2); // on a boot lid: up between the lamps else both(ell(RE, 0, plY + 0.13, 0.05, 0.035), chrome, 0.1, 1);
   g.fillStyle = chrome; g.font = `bold ${0.045 * mpx}px Arial`; g.textAlign = 'center'; { const [x, y] = RE(hw - 0.45, plY + 0.1); g.fillText(model.name, x, y); }
   if (/hibrid/.test(car.fuel) && model.fuel !== 'hibrid') { g.font = `${0.036 * mpx}px Arial`; const [x, y] = RE(-(hw - 0.45), plY + 0.1); g.fillText(car.fuel === 'hibrid' ? 'hybrid' : 'plug-in hybrid', x, y); } // the hybrid version's script, on the other side from the model name
 

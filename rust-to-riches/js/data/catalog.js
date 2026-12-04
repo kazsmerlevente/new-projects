@@ -79,6 +79,7 @@ export const MODELS = [
   { id: 'toyoda-aygon', make: 'toyoda', name: 'Aygon', seg: 'városi kisautó', body: 'hatch', price: 17000, from: 2005, to: 2026, pop: 4 },
   { id: 'toyoda-auriso', make: 'toyoda', name: 'Auriso', seg: 'kompakt', body: 'hatch', price: 26000, from: 2006, to: 2019, pop: 5, hy: [[2010, 0.4]] },
   { id: 'toyoda-avensa', make: 'toyoda', name: 'Avensa', seg: 'középkategória', body: 'wagon', price: 33000, from: 1997, to: 2018, pop: 5 },
+  { id: 'toyoda-camro', make: 'toyoda', name: 'Camro', seg: 'felső-középkategória', body: 'sedan', price: 46000, from: 2019, to: 2026, pop: 1, fuel: 'hibrid' },
   { id: 'toyoda-chq', make: 'toyoda', name: 'C-HQ', seg: 'kis SUV', body: 'suv', price: 34000, from: 2016, to: 2026, pop: 4, fuel: 'hibrid' },
   { id: 'toyoda-priuso', make: 'toyoda', name: 'Priuso', seg: 'hibrid', body: 'hatch', price: 36000, from: 1997, to: 2026, pop: 2, fuel: 'hibrid' },
   { id: 'toyoda-hilo', make: 'toyoda', name: 'Hilo', seg: 'pickup', body: 'pickup', price: 45000, from: 1997, to: 2026, pop: 2, fuel: 'dízel' },
