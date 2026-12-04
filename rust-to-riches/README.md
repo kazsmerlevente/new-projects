@@ -23,7 +23,9 @@ Netlify: Base directory és Publish directory = `rust-to-riches`, Build command 
   - `world.js`: stilizált Budapest (Duna, hidak, kerületek), útvonal és utazási idő
   - `biz.js`: vállalkozás: iroda, kereskedési engedély, e-mail, toborzás, alkalmazottak munkája, bank és hitelek (a `game.js` hookjain keresztül kapcsolódik)
 - `js/data/catalog.js`: kitalált márkák és modellek (valós autókra emlékeztetnek, de nem másolatok), hibák listája
-- `js/view/map3d.js`: 3D térkép (Three.js): épületek, Duna, hidak, hirdetések, ingatlanok, napszakok
+- `js/view/map3d.js`: a 3D nézet. Két módja van: a helyszín (ahol a játékos éppen van) és a városi térkép (utak forgalommal, belvárosi körfolyosós tömbök, lakótelepek, kertvárosi házak, Duna, hidak, Parlament, Budai Vár, Gellért-hegy, Bazilika, Margitsziget, Puskás Aréna, napszakok, éjszaka kivilágított ablakok)
+- `js/view/local3d.js`: helyszínek belső terekkel, mindegyikben számítógéppel: albérleti szoba utcai parkolással, garázs, telephely (őrbódé, irodakonténer vagy irodaépület, kereskedői tábla), az eladó háza, a szerviz
+- `js/view/cars3d.js`: az autók 3D modellje karosszériatípus, márka, kor és állapot szerint (rozsda, horpadás, fakult fény, karcok, kopott gumi, sárgult lámpa, acélfelni a régieken), és a „fotóstúdió”, amely az autók képét rendereli a panelhez
 - `vendor/three/`: Three.js 0.170 (MIT licenc)
 - `assets/brand/`: logók
 
@@ -45,3 +47,11 @@ A logó betűtípusa Anton (SIL Open Font License), görbékké alakítva.
 - **Toborzás:** álláshirdetés (80 €, 14 nap), az önéletrajzok e-mailben jönnek: kor, végzettség, tapasztalat, hasonló munkakörben töltött évek, pályakezdő vagy sem. A fizetési igény ezektől függ; kevesebbet is lehet ajánlani, de akkor visszautasíthatja.
 - **Alkalmazott (autóbeszerző és értékesítő):** a megadott feltételek (max. ár, kor, kategória) alapján naponta jó áron megvehető autókat ajánl e-mailben; kérésre elmegy, megnézi, lealkudja, és jelent. Megvenni csak a játékos jóváhagyásával veszi. Értékesítőként tárgyal a vevőkkel, és a játékos által megadott minimum ár fölött el is adhat. A haszonból jutalék adható. A tényleges ügyessége egy hónap után látszik. Bér + 13% járulék havonta; elégedetlen munkatárs fizetésemelést kér vagy felmond.
 - **Bank:** hitelkeret az autók értéke, a saját ingatlanok, az eladások és a kereskedés alapján; 12/24/36/60 hónap, annuitásos törlesztés minden hónap 1-jén, előtörlesztés 1% díjjal.
+
+### v0.4: helyszínek és autóképek
+- Alapból a helyszínt látod, ahol vagy: telephely, garázs (benne vagy), vagy az albérleti szoba. Mindegyikben van számítógép; rákattintva megnyílik.
+- A saját autóid a helyükön állnak (telephelyen a beállókban, garázsban, albérletnél az utcán). Rájuk kattintva megnyílik az adatlapjuk.
+- A nagy térkép akkor jön elő, amikor elindulsz valahova; a „Térkép” gombbal bármikor megnézheted.
+- Az eladónál a ház előtt áll az autó, mellette az eladó.
+- Minden hirdetésnek és autónak van képe, amely a típusához és az állapotához igazodik.
+
