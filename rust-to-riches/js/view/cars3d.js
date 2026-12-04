@@ -348,7 +348,7 @@ function plateText(id) {
 // the same code paints them onto a car's texture and onto logo pictures (logoCanvas) for buildings, flags and contracts.
 function drawBadge(H, make, map, y, k) {
   const { both, ell, poly, rect, line, word, chrome } = H;
-  if (!BADGE[make]) { if (make === 'skodia') wingBadge(H, map, y); else plainBadge(H, map, y); return; }
+  if (!BADGE[make]) { if (make === 'skodia') wingBadge(H, map, y); else plainBadge(H, map, y, make); return; }
   const B = BADGE[make], w = B.w * k, h = (B.h || B.w) * k, met = B.col || chrome;
   switch (B.k) {
     case 'oval': both(ell(map, 0, y, w, h), met, 0.1, 1); both(ell(map, 0, y, w * 0.85, h * 0.78), B.bg || '#1b3f8f', 0.15, 0.3); line(map, [[-w * 0.45, y - h * 0.1], [0, y + h * 0.25], [w * 0.45, y - h * 0.1]], met, 1.4); break;
@@ -374,7 +374,10 @@ function wingBadge({ both, ell, line, chrome }, map, y) {
   both(ell(map, 0, y, 0.034, 0.034), chrome, 0.1, 1); both(ell(map, 0, y, 0.027, 0.027), '#121a14', 0.2, 0.3);
   line(map, [[-0.016, y + 0.006], [0.004, y - 0.002], [0.017, y + 0.004]], '#7dbb4a', 2);
 }
-function plainBadge({ both, ell, chrome }, map, y) { both(ell(map, 0, y, 0.055, 0.04), chrome, 0.1, 1); both(ell(map, 0, y, 0.04, 0.028), '#2a3a6a', 0.2, 0.3); }
+function plainBadge({ both, ell, line, chrome }, map, y, make) {
+  both(ell(map, 0, y, 0.055, 0.04), chrome, 0.1, 1); both(ell(map, 0, y, 0.04, 0.028), '#2a3a6a', 0.2, 0.3);
+  if (make === 'volkner') line(map, [[-0.027, y + 0.017], [-0.013, y - 0.019], [0, y + 0.007], [0.013, y - 0.019], [0.027, y + 0.017]], chrome, 2); // Volkner: a W
+}
 // A make's badge as a picture: size x size pixels, transparent background (opts.bg fills it), the badge filling about 80%.
 // The make written out (Jeepo, Byda) comes out as its name. Usable as a texture (new THREE.CanvasTexture) or an image.
 export function logoCanvas(make, size = 512, opts = {}) {
@@ -682,7 +685,7 @@ function drawAtlas(S, car, size, rnd) {
   else if (skBadge === -2) { /* no badge */ }
   else if (skBadge != null && BADGE[model.make]) badge(FR, skBadge, (GD && GD.bs) || 1);
   else if (skBadge != null) wingBadge(H, FR, skBadge); // round badge: chrome ring, black disc, green winged arrow
-  else if (st.grille !== 'none') plainBadge(H, FR, hl + 0.005);
+  else if (st.grille !== 'none') plainBadge(H, FR, hl + 0.005, model.make);
   // plates
   const plate = (map, z, y) => {
     both(rect(map, z - 0.26, y - 0.055, z + 0.26, y + 0.055), '#f4f4ef', 0.5, 0);
@@ -746,7 +749,8 @@ function drawAtlas(S, car, size, rnd) {
   const plY = S.deck ? yb + 0.32 : S.beltAt(xr) - 0.3;
   plate(RE, 0, plY);
   line(RE, [[-hw + 0.05, S.deck ? S.deck - 0.2 : tlY - 0.12], [hw - 0.05, S.deck ? S.deck - 0.2 : tlY - 0.12]], gap, 1.6); // tailgate / boot lid
-  if (D && D.letters) word(RE, plY + 0.135, 0.05, '#3a3e44'); else if (BADGE[model.make]) badge(RE, S.deck && S.t !== 'pickup' ? tlY - 0.02 : plY + 0.13, 1.2); // on a boot lid: up between the lamps else both(ell(RE, 0, plY + 0.13, 0.05, 0.035), chrome, 0.1, 1);
+  if (D && D.letters) word(RE, plY + 0.135, 0.05, '#3a3e44'); else if (BADGE[model.make]) badge(RE, S.deck && S.t !== 'pickup' ? tlY - 0.02 : plY + 0.13, 1.2); // on a boot lid: up between the lamps
+  else if (model.make === 'volkner') plainBadge(H, RE, S.deck && S.t !== 'pickup' ? tlY - 0.02 : plY + 0.13, 'volkner');
   g.fillStyle = chrome; g.font = `bold ${0.045 * mpx}px Arial`; g.textAlign = 'center'; { const [x, y] = RE(hw - 0.45, plY + 0.1); g.fillText(model.name, x, y); }
   if (/hibrid/.test(car.fuel) && model.fuel !== 'hibrid') { g.font = `${0.036 * mpx}px Arial`; const [x, y] = RE(-(hw - 0.45), plY + 0.1); g.fillText(car.fuel === 'hibrid' ? 'hybrid' : 'plug-in hybrid', x, y); } // the hybrid version's script, on the other side from the model name
 
