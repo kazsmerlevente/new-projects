@@ -694,6 +694,7 @@ function drawAtlas(S, car, size, rnd) {
   line(RE, [[-hw + 0.05, S.deck ? S.deck - 0.2 : tlY - 0.12], [hw - 0.05, S.deck ? S.deck - 0.2 : tlY - 0.12]], gap, 1.6); // tailgate / boot lid
   if (D && D.letters) word(RE, plY + 0.135, 0.05, '#3a3e44'); else if (BADGE[model.make]) badge(RE, plY + 0.13, 1.2); else both(ell(RE, 0, plY + 0.13, 0.05, 0.035), chrome, 0.1, 1);
   g.fillStyle = chrome; g.font = `bold ${0.045 * mpx}px Arial`; g.textAlign = 'center'; { const [x, y] = RE(hw - 0.45, plY + 0.1); g.fillText(model.name, x, y); }
+  if (/hibrid/.test(car.fuel) && model.fuel !== 'hibrid') { g.font = `${0.036 * mpx}px Arial`; const [x, y] = RE(hw - 0.45, plY + 0.04); g.fillText(car.fuel === 'hibrid' ? 'hybrid' : 'plug-in hybrid', x, y); } // the hybrid version's script under the model name
 
   // ---- top: hood gaps ----
   // hood shut line: straight along both fender tops, then across the nose just above the lamps

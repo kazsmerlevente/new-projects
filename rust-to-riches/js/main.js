@@ -268,7 +268,7 @@ const COND_STEPS = [['rossz', 0], ['gyenge', 40], ['átlagos', 55], ['jó', 70],
 const BODY_KEY = b => (b === 'fast' ? 'hatch' : b);
 const BODIES = [['hatch', 'ferdehátú'], ['sedan', 'szedán'], ['wagon', 'kombi'], ['suv', 'SUV'], ['mpv', 'egyterű'], ['coupe', 'kupé'], ['pickup', 'pickup']];
 const SORTS = [['posted', 'Feladás ideje', 'desc'], ['ask', 'Ár', 'asc'], ['year', 'Évjárat', 'desc'], ['km', 'Kilométer', 'asc'], ['cond', 'Állapot (hirdetés szerint)', 'desc'], ['dist', 'Távolság', 'asc'], ['name', 'Név (ABC)', 'asc'], ['value', 'Ár a piaci értékhez képest', 'asc']];
-const SEGS = [['small', 'kisautó', /kisautó|kis SUV|roadster/], ['compact', 'kompakt', /kompakt/], ['mid', 'közép / felső / nagy', /közép|felső|nagy/], ['lux', 'luxus', /luxus/], ['prem', 'prémium', /prémium/], ['sport', 'sportos', /sport|roadster/]]; // the catalog's many segments in a few groups
+const SEGS = [['small', 'kisautó', /kisautó|kis SUV|roadster/], ['compact', 'kompakt', /kompakt/], ['mid', 'közép / felső / nagy', /közép|felső|nagy/], ['lux', 'luxus', /luxus/], ['prem', 'prémium', /prémium/], ['sport', 'sportos', /sport|roadster/], ['hyb', 'hibrid', null, c => /hibrid/.test(c.fuel)]]; // the catalog's many segments in a few groups
 const num = v => (v === '' || v == null ? null : +v);
 function marketRows() {
   const S = G.S, f = ui.f, p = G.playerPos(), now = S.t;
@@ -282,7 +282,7 @@ function marketRows() {
     if (f.body.length && !f.body.includes(BODY_KEY(bodyOf(c, m.body).body))) return false;
     if (f.fuel.length && !f.fuel.includes(c.fuel)) return false;
     if (f.gear.length && !f.gear.includes(c.gearbox)) return false;
-    if (f.seg.length && !SEGS.some(([k, , re]) => f.seg.includes(k) && re.test(m.seg))) return false;
+    if (f.seg.length && !SEGS.some(([k, , re, fn]) => f.seg.includes(k) && (fn ? fn(c) : re.test(m.seg)))) return false;
     if (f.seller === 'dealer' && !l.seller.dealer) return false;
     if (f.seller === 'private' && l.seller.dealer) return false;
     if (f.urgent && !l.urgent) return false;
@@ -310,7 +310,7 @@ function viewMarket() {
   const range = (label, a, b, unit, step, ph) => `<div class="rng"><span>${label}</span><input type="number" data-f="${a}" value="${esc(f[a])}" placeholder="${ph[0]}" step="${step}" min="0" inputmode="numeric" aria-label="${label} ettől"><i>–</i><input type="number" data-f="${b}" value="${esc(f[b])}" placeholder="${ph[1]}" step="${step}" min="0" inputmode="numeric" aria-label="${label} eddig"><em>${unit}</em></div>`;
   const makes = Object.entries(MAKES).sort((a, b) => a[1].name.localeCompare(b[1].name, 'hu')).map(([k, m]) => [k, m.name]);
   const models = f.make ? Object.values(MODEL).filter(m => m.make === f.make).map(m => [m.id, m.name]) : [];
-  const fuels = [...new Set(S.listings.map(l => l.car.fuel))].sort().map(x => [x, x]);
+  const fuels = ['benzin', 'dízel', 'hibrid', 'plug-in hibrid', 'elektromos'].map(x => [x, x]);
   const ys = S.listings.map(l => l.car.year), y0 = ys.length ? Math.min(...ys) : 1995, y1 = ys.length ? Math.max(...ys) : G.nowYear();
   const so = SORTS.find(x => x[0] === f.sort) || SORTS[0];
   const adv = `<div class="adv">

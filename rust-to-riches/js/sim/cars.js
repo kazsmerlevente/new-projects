@@ -37,8 +37,10 @@ export function overall(comps) {
 // Faults count fully if known; unknown faults are what a buyer cannot see.
 export function value(car, nowYear, { includeHidden = false } = {}) {
   const m = modelOf(car), age = ageOf(car, nowYear);
-  if (car.isNew) return m.price; // a new car from a franchise dealer sells at list price
-  let v = baseValue(m, car.year, nowYear);
+  // hybrid versions of a model cost more new and keep part of that premium (a plug-in loses more of it)
+  const hyF = m.fuel === 'hibrid' ? 1 : car.fuel === 'hibrid' ? 1.08 : car.fuel === 'plug-in hibrid' ? 1.05 : 1;
+  if (car.isNew) return Math.round(m.price * (car.fuel === 'plug-in hibrid' ? 1.14 : hyF) / 100) * 100; // a new car from a franchise dealer sells at list price
+  let v = baseValue(m, car.year, nowYear) * hyF;
   const expected = Math.max(1, age) * 15000;
   const odo = car.km;
   const kmF = clamp(1 - (odo - expected) / expected * 0.16, 0.72, 1.12);
@@ -74,10 +76,14 @@ export function generateCar(rnd, nowYear, opts = {}) {
   const baseCond = opts.cond ?? clamp(92 - age * 2.4 + gauss(rnd) * 14, 18, 98);
   const comps = {};
   for (const k in COMPONENTS) comps[k] = Math.round(clamp(baseCond + gauss(rnd) * 10, 10, 100));
+  // hybrid versions of newer cars: the share of that year's cars that are full or plug-in hybrids
+  const share = st => { let p = 0; for (const [y, q] of st || []) if (year >= y) p = q; return p; };
+  const hyb = model.ev ? null : rnd() < share(model.ph) ? 'plug-in hibrid' : rnd() < share(model.hy) ? 'hibrid' : null;
+  const fuel = model.ev ? 'elektromos' : hyb || (model.fuel ? model.fuel : (model.seg.includes('kisautó') ? (rnd() < 0.8 ? 'benzin' : 'dízel') : (rnd() < 0.5 ? 'benzin' : 'dízel')));
   const car = {
     id: newId('c'), model: model.id, year, km, color: wpick(rnd, COLORS).name,
-    fuel: model.ev ? 'elektromos' : model.fuel ? model.fuel : (model.seg.includes('kisautó') ? (rnd() < 0.8 ? 'benzin' : 'dízel') : (rnd() < 0.5 ? 'benzin' : 'dízel')),
-    gearbox: model.ev || model.fuel === 'hibrid' ? 'automata' : (rnd() < (model.seg.includes('prémium') ? 0.7 : 0.25) ? 'automata' : 'manuális'),
+    fuel,
+    gearbox: model.ev || /hibrid/.test(fuel) ? 'automata' : (rnd() < (model.seg.includes('prémium') ? 0.7 : 0.25) ? 'automata' : 'manuális'),
     comps, faults: [], history: [],
   };
   // Faults: more likely on old and tired cars.
@@ -86,6 +92,8 @@ export function generateCar(rnd, nowYear, opts = {}) {
   for (const f of FAULTS) {
     if (age < f.age) continue;
     if (f.id === 'automata' && car.gearbox !== 'automata') continue;
+    if (f.id === 'hibridakku' && !/hibrid/.test(car.fuel)) continue;
+    if (/hibrid/.test(car.fuel) && ['kuplung', 'kettos'].includes(f.id)) continue;
     if ((f.id === 'dpf' || f.id === 'turbo' || f.id === 'injektor') && car.fuel !== 'dízel' && rnd() < 0.6) continue;
     if (model.ev && ['vezerles', 'olajfogy', 'hengerfej', 'turbo', 'injektor', 'dpf', 'kettos', 'kuplung'].includes(f.id)) continue;
     const p = f.odo ? chance * 0.25 : chance * (f.cost > 1000 ? 0.35 : 0.6);
