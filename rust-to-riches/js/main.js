@@ -63,7 +63,7 @@ let diffSel = null;
 
 // ---------- In game ----------
 let M = null, C = null; // 3D view modules, loaded on demand
-const ui = { tab: 'market', view: null, f: { q: '', sort: 'new', max: '' }, dirty: true, lastMin: -1, sheetMin: false };
+const ui = { tab: 'market', view: null, f: newFilter(), dirty: true, lastMin: -1, sheetMin: false };
 const TABS = [['market', 'Piac'], ['cars', 'Autóim'], ['staff', 'Csapat'], ['props', 'Ingatlanok'], ['money', 'Pénzügyek'], ['log', 'Napló']];
 
 async function enterGame() {
@@ -258,17 +258,85 @@ const bars = comps => `<div class="bars">${Object.entries(COMPONENTS).map(([k, c
 const faultList = (fs, emptyText) => fs.length ? `<ul class="faults">${fs.map(f => `<li class="${f.fixed ? 'fixed' : ''}"><span>${esc(faultName(f))}${f.fixed ? ' (javítva)' : ''}</span><b>${FAULT[f.id].odo ? 'értékcsökkentő' : (f.fixed ? '' : 'kb. ' + eur(f.cost))}</b></li>`).join('')}</ul>` : `<p class="muted">${emptyText}</p>`;
 const specs = c => `<div class="specs"><div><span>Évjárat</span>${c.year}${genLabel(c.model, c.year) ? ` <small>· ${genLabel(c.model, c.year)}</small>` : ''}</div><div><span>Kilométer</span>${km(c.km)}</div><div><span>Üzemanyag</span>${c.fuel}</div><div><span>Váltó</span>${c.gearbox}</div><div><span>Kategória</span>${modelOf(c).seg}</div><div><span>Karosszéria</span>${(b => `${b.doors} ajtós ${b.name}`)(bodyOf(c, modelOf(c).body))}</div><div><span>Szín</span>${c.color}</div></div>`;
 
+// ---- Market search: detailed filters (each with from / to limits) and sorting either way ----
+function refilter() { const b = $('pbody'), st = b.scrollTop; renderPanel(true); b.scrollTop = st; } // keeps the scroll position while filtering
+function newFilter() {
+  return { q: '', make: '', model: '', body: [], fuel: [], gear: [], seg: [], seller: '', urgent: false, unseen: false,
+    yMin: '', yMax: '', pMin: '', pMax: '', kmMin: '', kmMax: '', cMin: '', cMax: '', dMax: '', age: '', sort: 'posted', dir: 'desc', open: false };
+}
+const COND_STEPS = [['rossz', 0], ['gyenge', 40], ['átlagos', 55], ['jó', 70], ['kiváló', 85]]; // seller-stated condition, lower limits
+const BODY_KEY = b => (b === 'fast' ? 'hatch' : b);
+const BODIES = [['hatch', 'ferdehátú'], ['sedan', 'szedán'], ['wagon', 'kombi'], ['suv', 'SUV'], ['mpv', 'egyterű'], ['coupe', 'kupé'], ['van', 'kisbusz'], ['pickup', 'pickup']];
+const SORTS = [['posted', 'Feladás ideje', 'desc'], ['ask', 'Ár', 'asc'], ['year', 'Évjárat', 'desc'], ['km', 'Kilométer', 'asc'], ['cond', 'Állapot (hirdetés szerint)', 'desc'], ['dist', 'Távolság', 'asc'], ['name', 'Név (ABC)', 'asc'], ['value', 'Ár a piaci értékhez képest', 'asc']];
+const num = v => (v === '' || v == null ? null : +v);
+function marketRows() {
+  const S = G.S, f = ui.f, p = G.playerPos(), now = S.t;
+  const distKm = l => Math.hypot(l.x - p.x, l.z - p.z) / 10; // map units are 100 m
+  const inRange = (v, a, b) => (num(a) == null || v >= num(a)) && (num(b) == null || v <= num(b));
+  const ls = S.listings.filter(l => {
+    const c = l.car, m = modelOf(c);
+    if (f.q) { const q = f.q.toLowerCase(); if (!(carName(c).toLowerCase().includes(q) || G.whereOf(l).toLowerCase().includes(q))) return false; }
+    if (f.make && m.make !== f.make) return false;
+    if (f.model && c.model !== f.model) return false;
+    if (f.body.length && !f.body.includes(BODY_KEY(bodyOf(c, m.body).body))) return false;
+    if (f.fuel.length && !f.fuel.includes(c.fuel)) return false;
+    if (f.gear.length && !f.gear.includes(c.gearbox)) return false;
+    if (f.seg.length && !f.seg.includes(m.seg)) return false;
+    if (f.seller === 'dealer' && !l.seller.dealer) return false;
+    if (f.seller === 'private' && l.seller.dealer) return false;
+    if (f.urgent && !l.urgent) return false;
+    if (f.unseen && l.visited) return false;
+    if (!inRange(c.year, f.yMin, f.yMax) || !inRange(l.ask, f.pMin, f.pMax) || !inRange(c.km, f.kmMin, f.kmMax)) return false;
+    if (f.cMin !== '' && l.claim.claimed < +f.cMin) return false;
+    if (f.cMax !== '') { const i = COND_STEPS.findIndex(x => x[1] === +f.cMax), top = i + 1 < COND_STEPS.length ? COND_STEPS[i + 1][1] : 101; if (l.claim.claimed >= top) return false; }
+    if (num(f.dMax) != null && distKm(l) > +f.dMax) return false;
+    if (num(f.age) != null && now - l.posted > +f.age * 86400000) return false;
+    return true;
+  });
+  const key = { posted: l => l.posted, ask: l => l.ask, year: l => l.car.year, km: l => l.car.km, cond: l => l.claim.claimed, dist: distKm, name: l => carName(l.car), value: l => l.ask / Math.max(1, value(l.car)) }[f.sort] || (l => l.posted);
+  const sg = f.dir === 'asc' ? 1 : -1;
+  ls.sort((a, b) => { const x = key(a), y = key(b); return (typeof x === 'string' ? x.localeCompare(y, 'hu') : x - y) * sg; });
+  return { ls, distKm };
+}
+function activeFilters() {
+  const f = ui.f, d = newFilter();
+  return Object.keys(d).filter(k => !['sort', 'dir', 'open', 'q'].includes(k) && JSON.stringify(f[k]) !== JSON.stringify(d[k])).length;
+}
 function viewMarket() {
-  const S = G.S, f = ui.f, y = G.nowYear(), p = G.playerPos();
-  let ls = S.listings.slice();
-  if (f.q) { const q = f.q.toLowerCase(); ls = ls.filter(l => carName(l.car).toLowerCase().includes(q) || G.whereOf(l).toLowerCase().includes(q)); }
-  if (f.max) ls = ls.filter(l => l.ask <= +f.max);
-  const dist = l => Math.hypot(l.x - p.x, l.z - p.z);
-  ls.sort({ new: (a, b) => b.posted - a.posted, cheap: (a, b) => a.ask - b.ask, year: (a, b) => b.car.year - a.car.year, near: (a, b) => dist(a) - dist(b) }[f.sort]);
+  const S = G.S, f = ui.f, { ls, distKm } = marketRows(), n = activeFilters();
+  const opt = (list, cur, none) => `<option value="">${none}</option>` + list.map(([v, t]) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  const chips = (key, list) => `<div class="fchips">${list.map(([v, t]) => `<button class="fchip ${f[key].includes(v) ? 'on' : ''}" data-fchip="${key}|${esc(v)}" aria-pressed="${f[key].includes(v)}">${esc(t)}</button>`).join('')}</div>`;
+  const range = (label, a, b, unit, step, ph) => `<div class="rng"><span>${label}</span><input type="number" data-f="${a}" value="${esc(f[a])}" placeholder="${ph[0]}" step="${step}" min="0" inputmode="numeric" aria-label="${label} ettől"><i>–</i><input type="number" data-f="${b}" value="${esc(f[b])}" placeholder="${ph[1]}" step="${step}" min="0" inputmode="numeric" aria-label="${label} eddig"><em>${unit}</em></div>`;
+  const makes = Object.entries(MAKES).sort((a, b) => a[1].name.localeCompare(b[1].name, 'hu')).map(([k, m]) => [k, m.name]);
+  const models = f.make ? Object.values(MODEL).filter(m => m.make === f.make).map(m => [m.id, m.name]) : [];
+  const fuels = [...new Set(S.listings.map(l => l.car.fuel))].sort().map(x => [x, x]);
+  const segs = [...new Set(Object.values(MODEL).map(m => m.seg))].sort((a, b) => a.localeCompare(b, 'hu')).map(x => [x, x]);
+  const ys = S.listings.map(l => l.car.year), y0 = ys.length ? Math.min(...ys) : 1995, y1 = ys.length ? Math.max(...ys) : G.nowYear();
+  const so = SORTS.find(x => x[0] === f.sort) || SORTS[0];
+  const adv = `<div class="adv">
+    <div class="two"><label>Márka<select data-f="make">${opt(makes, f.make, 'Összes márka')}</select></label>
+    <label>Típus<select data-f="model" ${f.make ? '' : 'disabled'}>${opt(models, f.model, f.make ? 'Összes típus' : 'Előbb válassz márkát')}</select></label></div>
+    <b>Karosszéria</b>${chips('body', BODIES)}
+    <b>Kategória</b>${chips('seg', segs)}
+    <b>Üzemanyag</b>${chips('fuel', fuels)}
+    <b>Váltó</b>${chips('gear', [['manuális', 'manuális'], ['automata', 'automata']])}
+    ${range('Évjárat', 'yMin', 'yMax', '', 1, [y0, y1])}
+    ${range('Ár', 'pMin', 'pMax', '€', 100, ['0', 'bármennyi'])}
+    ${range('Kilométer', 'kmMin', 'kmMax', 'km', 1000, ['0', 'bármennyi'])}
+    <div class="rng"><span>Állapot</span><select data-f="cMin" aria-label="Állapot legalább">${opt(COND_STEPS.map(([t, v]) => [v, t]), f.cMin, 'bármilyen')}</select><i>–</i><select data-f="cMax" aria-label="Állapot legfeljebb">${opt(COND_STEPS.map(([t, v]) => [v, t]), f.cMax, 'bármilyen')}</select><em></em></div>
+    <div class="rng one"><span>Távolság</span><input type="number" data-f="dMax" value="${esc(f.dMax)}" placeholder="bármennyi" step="5" min="0" inputmode="numeric" aria-label="Legnagyobb távolság"><em>km-en belül (légvonalban)</em></div>
+    <div class="two"><label>Feladva<select data-f="age">${opt([[1, 'az elmúlt 1 napban'], [3, 'az elmúlt 3 napban'], [7, 'az elmúlt héten']], f.age, 'bármikor')}</select></label>
+    <label>Eladó<select data-f="seller">${opt([['private', 'magánszemély'], ['dealer', 'kereskedő']], f.seller, 'bárki')}</select></label></div>
+    <div class="row"><label class="ck"><input type="checkbox" data-f="urgent" ${f.urgent ? 'checked' : ''}> Csak sürgős</label><label class="ck"><input type="checkbox" data-f="unseen" ${f.unseen ? 'checked' : ''}> Amit még nem néztem meg</label></div>
+    <p class="hint">Az állapot az eladó szerinti állapot. A valóságot csak a helyszínen, átnézéssel vagy szervizes átvizsgálással tudod meg.</p>
+  </div>`;
   return `<h2>Használtautó-piac</h2><p class="muted">${S.listings.length} hirdetés Budapesten és vidéken. Az autót csak a helyszínen, személyesen veheted meg.</p>
-  <div class="filters"><input type="text" id="fq" placeholder="Keresés: márka, típus, kerület" value="${esc(f.q)}" aria-label="Keresés"><input type="number" id="fmax" placeholder="Max. ár (€)" value="${esc(f.max)}" inputmode="numeric" aria-label="Maximális ár">
-  <select id="fsort" aria-label="Rendezés" style="grid-column:1/-1">${[['new', 'Legújabb hirdetés elöl'], ['cheap', 'Legolcsóbb elöl'], ['year', 'Legfiatalabb elöl'], ['near', 'Legközelebb hozzám']].map(([k, n]) => `<option value="${k}" ${f.sort === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-  <div class="list">${ls.map(l => `<button class="item ph" data-open-listing="${l.id}">${pimg(l.car)}<span class="t">${esc(carName(l.car))}</span><span class="p">${eur(l.ask)}</span><span class="s">${l.urgent ? '<span class="tag u">Sürgős</span>' : ''}${l.seller.dealer ? '<span class="tag d">Kereskedő</span>' : ''}${l.visited ? '<span class="tag g">Megnézted</span>' : ''}${l.car.year} · ${km(l.car.km)} · ${l.car.fuel} · ${esc(G.whereOf(l))} · hirdetés szerint ${l.claim.label}</span></button>`).join('') || '<p class="muted">Nincs a szűrésnek megfelelő hirdetés.</p>'}</div>`;
+  <div class="filters"><input type="text" id="fq" placeholder="Keresés: márka, típus, település, kerület" value="${esc(f.q)}" aria-label="Keresés" style="grid-column:1/-1">
+  <select data-f="sort" aria-label="Rendezés">${SORTS.map(([k, t]) => `<option value="${k}" ${f.sort === k ? 'selected' : ''}>Rendezés: ${t}</option>`).join('')}</select>
+  <button class="btn sm" data-fdir title="Sorrend megfordítása">${f.dir === 'asc' ? '▲ Növekvő' : '▼ Csökkenő'}</button></div>
+  <div class="advbar"><button class="btn sm ${f.open ? 'main' : ''}" data-fadv aria-expanded="${f.open}">Részletes keresés${n ? ` (${n})` : ''} ${f.open ? '▴' : '▾'}</button>${n ? '<button class="btn sm" data-fclear>Szűrők törlése</button>' : ''}<span class="muted">${ls.length} találat</span></div>
+  ${f.open ? adv : ''}
+  <div class="list">${ls.map(l => `<button class="item ph" data-open-listing="${l.id}">${pimg(l.car)}<span class="t">${esc(carName(l.car))}</span><span class="p">${eur(l.ask)}</span><span class="s">${l.urgent ? '<span class="tag u">Sürgős</span>' : ''}${l.seller.dealer ? '<span class="tag d">Kereskedő</span>' : ''}${l.visited ? '<span class="tag g">Megnézted</span>' : ''}${l.car.year} · ${km(l.car.km)} · ${l.car.fuel} · ${l.car.gearbox} · ${esc(G.whereOf(l))} (${Math.round(distKm(l))} km) · hirdetés szerint ${l.claim.label}</span></button>`).join('') || '<p class="muted">Nincs a szűrésnek megfelelő hirdetés.</p>'}</div>`;
 }
 
 function travelBox(dest, kind, id) {
@@ -443,13 +511,26 @@ function viewLog() {
 // Panel interactions
 $('pbody').addEventListener('input', e => {
   if (e.target.id === 'fq') { ui.f.q = e.target.value; ui.refocus = true; renderPanel(true); }
-  if (e.target.id === 'fmax') { ui.f.max = e.target.value; }
 });
 $('pbody').addEventListener('change', e => {
-  if (e.target.id === 'fsort') { ui.f.sort = e.target.value; renderPanel(true); }
-  if (e.target.id === 'fmax') { renderPanel(true); }
+  const fk = e.target.dataset && e.target.dataset.f;
+  if (fk) { // market search fields: numbers apply when you leave the field or press Enter
+    const f = ui.f;
+    f[fk] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+    if (fk === 'make') f.model = '';
+    if (fk === 'sort') f.dir = (SORTS.find(x => x[0] === f.sort) || SORTS[0])[2]; // each sort starts in its natural direction
+    refilter();
+  }
 });
 $('pbody').addEventListener('click', e => {
+  const ch = e.target.closest('[data-fchip]'), fb = e.target.closest('[data-fdir],[data-fadv],[data-fclear]');
+  if (ch) { const [k, v] = ch.dataset.fchip.split('|'), a = ui.f[k]; ui.f[k] = a.includes(v) ? a.filter(x => x !== v) : [...a, v]; refilter(); return; }
+  if (fb) {
+    if (fb.hasAttribute('data-fdir')) ui.f.dir = ui.f.dir === 'asc' ? 'desc' : 'asc';
+    if (fb.hasAttribute('data-fadv')) ui.f.open = !ui.f.open;
+    if (fb.hasAttribute('data-fclear')) ui.f = { ...newFilter(), q: ui.f.q, sort: ui.f.sort, dir: ui.f.dir, open: ui.f.open };
+    refilter(); return;
+  }
   const t = e.target.closest('button'); if (!t) return;
   const S = G.S, v = ui.view || {};
   if (t.dataset.openListing) { open({ listing: t.dataset.openListing }); const l = G.listing(t.dataset.openListing); if (l) M.focus(l.x, l.z, 30); return; }
