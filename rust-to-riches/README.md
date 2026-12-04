@@ -52,7 +52,7 @@ A logó betűtípusa Anton (SIL Open Font License), görbékké alakítva.
 Térképadatok: © OpenStreetMap-közreműködők, ODbL licenc (openstreetmap.org/copyright). A kivonat forrása a BBBike (download.bbbike.org). Textúrák, 3D kellékek és HDRI égbolt: Poly Haven, CC0.
 
 ### v0.3: vállalkozás
-- **Számítógép:** minden hivatalos ügy e-mailben érkezik (hatóság, bank, jelentkezők, alkalmazottak jelentései, havi elszámolás).
+- **Üzenetek** (régebben Számítógép): az idő olvasás közben is telik a beállított sebességgel, csak a menü állítja meg. Minden hivatalos ügy e-mailben érkezik (hatóság, bank, jelentkezők, alkalmazottak jelentései, havi elszámolás).
 - **Iroda:** telephelyen alakítható ki (irodakonténer 2 munkahellyel, 3 500 €, 7 nap); a IV. és XVII. kerületi telephelyen már van iroda.
 - **Kereskedés:** irodás telephelyen engedélyt lehet kérni (3 000 €, 14–21 nap). Utána ott az autók hirdetési díj nélkül árulhatók, és több, kicsit jobban fizető vevő jön.
 - **Toborzás:** álláshirdetés (80 €, 14 nap), az önéletrajzok e-mailben jönnek: kor, végzettség, tapasztalat, hasonló munkakörben töltött évek, pályakezdő vagy sem. A fizetési igény ezektől függ; kevesebbet is lehet ajánlani, de akkor visszautasíthatja.

@@ -215,6 +215,7 @@ $('menuBtn').addEventListener('click', () => {
     if (a === 'title') { G.save(); location.reload(); }
     if (a === 'close') close();
   });
+  ui.menu = true; // only the menu stops the clock
 });
 
 // ---------- Panel ----------
@@ -634,7 +635,7 @@ $('pbody').addEventListener('click', e => {
 function modal(html, onAction) {
   const root = $('modalRoot');
   root.innerHTML = `<div class="modal"><div class="dlg" role="dialog" aria-modal="true">${html}</div></div>`;
-  const close = () => { root.innerHTML = ''; };
+  const close = () => { root.innerHTML = ''; ui.menu = false; };
   root.querySelector('.modal').addEventListener('click', e => {
     if (e.target.classList.contains('modal')) return close();
     const b = e.target.closest('[data-a]'); if (b) onAction(b.dataset.a, close, root);
@@ -715,9 +716,9 @@ function loop(now) {
   const S = G.S;
   const dt = Math.min(0.25, (now - last) / 1000); last = now;
   if (S && !$('game').classList.contains('gone')) {
-    if (S.speed && !S.over && !$('modalRoot').children.length) G.advance(dt * BASE_RATE / 60 * S.speed);
+    if (S.speed && !S.over && !ui.menu) G.advance(dt * BASE_RATE / 60 * S.speed);
     const min = Math.floor(S.t / 60000);
-    if (min !== ui.lastMin) { ui.lastMin = min; renderHud(); renderStatus(); }
+    if (min !== ui.lastMin) { ui.lastMin = min; renderHud(); renderStatus(); pcTick(); }
     if (ui.dirty || now - lastPanel > 2500) { lastPanel = now; renderPanel(false); }
     if (now - lastSync > 300) { lastSync = now; const v = ui.view || {}; M.syncMap(S, PROPERTIES, SHOP, v.listing || v.prop || (ui.tab === 'props' ? 'props' : null)); syncPlace(); }
     if (C.pumpPhotos(8).length) fillPhotos();
@@ -774,10 +775,10 @@ $('pbody').addEventListener('click', e => { const b = e.target.closest('[data-t-
 function renderPcBtn() { const n = G.S ? B.unread() : 0; $('pcN').textContent = n ? n : ''; $('pcN').className = n ? 'n' : ''; }
 $('pcBtn').addEventListener('click', () => openPC('mail'));
 function openPC(app = 'mail', mailId = null) {
-  ui.pc = { app, mail: mailId };
+  ui.pc = { app, mail: mailId }; ui.menu = false;
   if (mailId) B.readMail(mailId);
   const root = $('modalRoot');
-  root.innerHTML = `<div class="modal"><div class="dlg pc" role="dialog" aria-modal="true" aria-label="Számítógép"></div></div>`;
+  root.innerHTML = `<div class="modal"><div class="dlg pc" role="dialog" aria-modal="true" aria-label="Üzenetek"></div></div>`;
   const close = () => { root.innerHTML = ''; ui.pc = null; renderPcBtn(); ui.dirty = true; };
   root.querySelector('.modal').addEventListener('click', e => {
     if (e.target.classList.contains('modal')) return close();
@@ -864,6 +865,14 @@ function renderPC() {
     <h3>Beérkezett jelentkezések (${open.length})</h3>${open.map(m => { const c = m.data.cand; return `<button class="mrow ${m.read ? '' : 'unread'}" data-app="mail" data-mail="${m.id}"><span class="mf">${esc(c.name)}, ${c.age}</span><span class="mt">${eur(c.demand)}/hó</span><span class="ms">${c.junior ? 'Pályakezdő' : `${c.exp} év tapasztalat, ${c.roleExp} év hasonló munkakörben`}</span></button>`; }).join('') || '<p class="muted">Még nincs jelentkező.</p>'}`}`;
   }
   else if (app === 'brands') body = brandsApp();
-  root.innerHTML = `<div class="pcbar"><b>Számítógép</b><span class="hint">${esc(S.company)}</span><button class="btn sm" data-close>Bezárás</button></div><div class="pcwrap"><nav class="pcapps">${apps.map(([k, n]) => `<button class="${app === k ? 'on' : ''}" data-app="${k}">${n}</button>`).join('')}</nav><div class="pcmain">${body}</div></div>`;
+  root.innerHTML = `<div class="pcbar"><b>Üzenetek</b><span class="hint">${esc(S.company)} · <span id="pcClock">${pcClock()}</span></span><button class="btn sm" data-close>Bezárás</button></div><div class="pcwrap"><nav class="pcapps">${apps.map(([k, n]) => `<button class="${app === k ? 'on' : ''}" data-app="${k}">${n}</button>`).join('')}</nav><div class="pcmain">${body}</div></div>`;
   if (app === 'bank') loanPreview();
+  ui.pc.n = S.mail.length;
+}
+// While the messages are open the game runs on: the clock in the bar ticks, and new mail shows up in the lists.
+const pcClock = () => `${fmtDate(G.S.t)}${G.S.speed ? '' : ' · szünet'}`;
+function pcTick() {
+  if (!ui.pc || !$('modalRoot').querySelector('.pc')) return;
+  const el = $('pcClock'); if (el) el.textContent = pcClock();
+  if (G.S.mail.length !== ui.pc.n && !ui.pc.mail && (ui.pc.app === 'mail' || ui.pc.app === 'jobs')) { const m = $('modalRoot').querySelector('.pcmain'), st = m ? m.scrollTop : 0; renderPC(); const m2 = $('modalRoot').querySelector('.pcmain'); if (m2) m2.scrollTop = st; }
 }
