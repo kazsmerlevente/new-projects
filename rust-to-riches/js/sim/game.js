@@ -111,9 +111,18 @@ export function load() {
     const s = JSON.parse(raw); setNextId(s.nextId || 1000); delete s.nextId; delete s.rs;
     S = s; rnd = makeRng(s.seed ^ (s.t / 60000));
     if (!S.geo) migrateGeo();
+    dropRemovedModels(S);
     hooks.load.forEach(f => f(S));
     emit('reset'); return S;
   } catch (e) { return null; }
+}
+
+// Models taken out of the game: their listings go, cars already owned or ordered become the nearest model of the same make.
+const REMOVED = { 'fiato-dukato': y => (y <= 2018 ? 'fiato-punta' : 'fiato-tippo') };
+function dropRemovedModels(s) {
+  s.listings = s.listings.filter(l => !REMOVED[l.car.model]);
+  for (const c of s.cars) if (REMOVED[c.model]) c.model = REMOVED[c.model](c.year);
+  for (const o of s.newOrders || []) if (REMOVED[o.model]) o.model = REMOVED[o.model](new Date(s.t).getFullYear());
 }
 
 // Saves from before the real map: move every position onto real Budapest.

@@ -101,7 +101,6 @@ export const MODELS = [
   { id: 'fiato-cinque',    make: 'fiato',   name: 'Cinque',   seg: 'kisautó',     body: 'hatch', price: 19500, from: 2007, to: 2026, pop: 5 },
   { id: 'fiato-punta', make: 'fiato', name: 'Punta', seg: 'kisautó', body: 'hatch', price: 16000, from: 1996, to: 2018, pop: 7 },
   { id: 'fiato-tippo', make: 'fiato', name: 'Tippo', seg: 'kompakt', body: 'sedan', price: 22000, from: 2015, to: 2026, pop: 4 },
-  { id: 'fiato-dukato', make: 'fiato', name: 'Dukato', seg: 'furgon', body: 'van', price: 42000, from: 1996, to: 2026, pop: 3, fuel: 'dízel' },
   { id: 'seato-ibizo', make: 'seato', name: 'Ibizo', seg: 'kisautó', body: 'hatch', price: 20000, from: 1996, to: 2026, pop: 6 },
   { id: 'seato-leono', make: 'seato', name: 'Leono', seg: 'kompakt', body: 'hatch', price: 28000, from: 1999, to: 2026, pop: 6 },
   { id: 'seato-ateco', make: 'seato', name: 'Ateco', seg: 'SUV', body: 'suv', price: 33000, from: 2016, to: 2026, pop: 3 },
