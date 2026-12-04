@@ -174,10 +174,13 @@ export function carShape(car, year) {
   const xw0 = xaf - [0.32, 0.17, 0.12][era] + (small ? 0.1 : 0) + (G.aw || 0), xw1 = xw0 - (H - belt - 0.03) / Math.tan(rake);
   const fast = body === 'fast' || body === 'coupe' || (!G.body && FAST.has(model.id));
   const nose = hoodF - (era === 0 ? 0.08 : 0.085) + (G.nose || 0);
+  // rd: how rounded the body is (0 = crisp, 1 = soft like a Golf V-VIII): rounder corners seen from above, sides that tuck in
+  // below the waist, a more arched roof and softer windscreen and tailgate edges
+  const rd = G.round != null ? G.round : era === 0 ? 0 : 0.35;
   // the top line from the front bumper over the hood, roof and down the back
   // old cars: low, flat hood rising at the scuttle; newer ones: a tall, blunt front and a straight, gently crowned hood up to the windscreen
   const P = era === 0 ? [[xf, nose], [xf - 0.1, hoodF - 0.03], [xf - 0.25, hoodF], ...[0.35, 0.7].map(u => [lerp(xf - 0.25, xw0, u), lerp(hoodF, belt + 0.03, u) + 0.008 * Math.sin(Math.PI * u)]), [xw0, belt + 0.03], [xw1, H - 0.035]]
-    : [[xf, nose], [xf - 0.05, hoodF - 0.03], [xf - 0.18, hoodF], ...[0.3, 0.55, 0.8].map(u => [lerp(xf - 0.18, xw0, u), lerp(hoodF, belt + 0.04, u) + 0.014 * Math.sin(Math.PI * u)]), [xw0, belt + 0.04], [xw1 + (xw0 - xw1) * 0.08, H - 0.05], [xw1, H - 0.02]];
+    : [[xf, nose], [xf - 0.05, hoodF - 0.03], [xf - 0.18, hoodF], ...[0.3, 0.55, 0.8].map(u => [lerp(xf - 0.18, xw0, u), lerp(hoodF, belt + 0.04, u) + 0.014 * Math.sin(Math.PI * u)]), [xw0, belt + 0.04], [xw1 + (xw0 - xw1) * (0.08 + 0.06 * rd), H - 0.05 - 0.01 * rd], [xw1 - 0.06 * rd, H - 0.02 + 0.008 * rd]];
   let xr1, xCs, deck = null;
   if (t === 'sedan' && !fast) {
     xr1 = xar + 0.3; deck = belt + 0.06 + (era === 2 ? 0.03 : 0);
@@ -191,7 +194,7 @@ export function carShape(car, year) {
   } else if (t === 'hatch') {
     xr1 = xr + (G.tail || 0.32); // how far forward the roof ends: larger = more sloping tailgate
     // roof peaks over the front seats and falls gently to the spoiler; the tailgate below it is fairly upright
-    P.push([xw1 + (xr1 - xw1) * 0.3, H], [xr1 + 0.5, H - (era ? 0.05 : 0.035)], [xr1, H - (era ? 0.1 : 0.08)], [xr + 0.1, belt + 0.1], [xr + 0.04, belt - 0.05], [xr, belt - 0.3]);
+    P.push([xw1 + (xr1 - xw1) * 0.3, H], [xr1 + 0.5, H - (era ? 0.05 : 0.035) - 0.012 * rd], [xr1 + 0.06 * rd, H - (era ? 0.1 : 0.08) - 0.01 * rd], [xr + 0.1, belt + 0.1], [xr + 0.04, belt - 0.05], [xr, belt - 0.3]);
     xCs = xar + (G.cp != null ? G.cp : era === 0 ? 0.25 : 0.1); // where the side glass ends (m ahead of the rear axle)
   } else { // wagon, suv
     xr1 = xr + (G.tail || 0.3);
@@ -206,9 +209,9 @@ export function carShape(car, year) {
   const beltAt = x => belt + 0.045 * clamp((xw0 - x) / (xw0 - xr), 0, 1) + kick * sstep(xar + 0.55, xar - 0.05, x);
   const bottom = x => gc + 0.03 + sstep(xaf + r * 0.8, xf, x) * (era === 0 ? 0.11 : 0.07) + sstep(xar - r * 0.8, xr, x) * 0.07;
   // plan view: rounded corners front and back
-  const cf = [0.3, 0.33, 0.33][era], cr = [0.24, 0.28, 0.3][era], pf = [3, 2.5, 2.5][era], pr = [3.2, 2.6, 2.4][era];
+  const cf = [0.3, 0.33, 0.33][era] + 0.18 * rd, cr = [0.24, 0.28, 0.3][era] + 0.12 * rd, pf = [3, 2.5, 2.5][era] - 0.75 * rd, pr = [3.2, 2.6, 2.4][era] - 0.6 * rd;
   const plan = x => { if (x > xf - cf) { const u = (x - xf + cf) / cf; return Math.pow(Math.max(0, 1 - Math.pow(u, pf)), 1 / pf); } if (x < xr + cr) { const u = (xr + cr - x) / cr; return Math.pow(Math.max(0, 1 - Math.pow(u, pr)), 1 / pr); } return 1; };
-  return { gs: G, y0: gen ? gen.y0 : car.year, model, t, era, suv, small, fast, L, W, H, wb, r, hw, xf, xr, xaf, xar, gc, belt, hoodF, nose, rake, xw0, xw1, xr1, xCs, xB, deck, top, beltAt, bottom, plan,
+  return { rd, gs: G, y0: gen ? gen.y0 : car.year, model, t, era, suv, small, fast, L, W, H, wb, r, hw, xf, xr, xaf, xar, gc, belt, hoodF, nose, rake, xw0, xw1, xr1, xCs, xB, deck, top, beltAt, bottom, plan,
     doors: body === 'coupe' || bodyOf(car, model.body).doors === 3 ? 3 : 5, tw: 0.19 + (W - 1.62) * 0.25 + (suv ? 0.02 : 0) };
 }
 
@@ -217,7 +220,7 @@ const NJ = 17; // points on half a cross section
 function section(S, x) {
   const g = S.plan(x), hw = S.hw * g, yb = S.bottom(x), yt = S.top(x);
   const cab = x < S.xw0 + 0.05 && x > S.xr + 0.02 && yt > S.beltAt(x) + 0.12;
-  const crown = cab ? 0.03 : 0.045, edgeY = yt - crown;
+  const rd = S.rd, crown = (cab ? 0.03 : 0.045) + 0.03 * rd, edgeY = yt - crown;
   const yS = Math.max(yb + 0.17, Math.min(S.beltAt(x), edgeY) - 0.13);
   let bt = Math.max(Math.min(S.beltAt(x), edgeY - 0.008), yS + 0.03);
   const ey = Math.max(edgeY, bt + 0.006), gh = ey - bt;
@@ -226,8 +229,8 @@ function section(S, x) {
   const sh = rearIn * 0.8; // the glass also starts further in, leaving a broad shoulder on top of the rear wing
   const wr = hw * lerp(0.93 - sh, (S.suv ? 0.85 : S.era === 0 ? 0.8 : 0.83) - rearIn, sstep(0.03, 0.3, gh));
   const z6 = hw * (0.975 - sh);
-  const p = [[0, yb], [hw * 0.62, yb], [hw * 0.9, yb + 0.03], [hw * 0.968, yb + 0.14], [hw * 0.995, (yb + 0.14 + yS) / 2], [hw * 1.005, yS], [z6, bt]];
-  for (const s of [0.06, 0.3, 0.62, 0.88]) p.push([lerp(z6 * 0.99, wr, Math.pow(s, 1.15)), bt + gh * s]);
+  const p = [[0, yb], [hw * (0.62 - 0.06 * rd), yb], [hw * (0.9 - 0.06 * rd), yb + 0.03 + 0.015 * rd], [hw * (0.968 - 0.045 * rd), yb + 0.14], [hw * 0.995, (yb + 0.14 + yS) / 2], [hw * 1.005, yS], [z6, bt]];
+  for (const s of [0.06, 0.3, 0.62, 0.88]) p.push([lerp(z6 * 0.99, wr, Math.pow(s, 1.15 - 0.35 * rd)), bt + gh * s]);
   p.push([wr, ey]);
   for (const f of [0.84, 0.62, 0.36, 0.12, 0]) p.push([wr * f, ey + crown * (1 - f * f)]);
   return { p, bt, ey, gh, wr, hw, yb };
@@ -405,7 +408,8 @@ function drawAtlas(S, car, size, rnd) {
 
   if (era > 0) { // shoulder crease along the side (light edge above, shade below), and two creases on the hood
     const cy = x => S.beltAt(x) - (era === 2 ? 0.1 : 0.14), xs = [xf - 0.35, S.xaf, (S.xaf + S.xar) / 2, S.xar, xr + 0.12];
-    line(SX, xs.map(x => [x, cy(x) + 0.006]), 'rgba(255,255,255,0.38)', 2.2); line(SX, xs.map(x => [x, cy(x) - 0.012]), 'rgba(0,0,0,0.16)', 5);
+    const ck = 1 - 0.45 * S.rd; // rounder bodies have a softer crease
+    line(SX, xs.map(x => [x, cy(x) + 0.006]), `rgba(255,255,255,${0.38 * ck})`, 2.2); line(SX, xs.map(x => [x, cy(x) - 0.012]), `rgba(0,0,0,${0.16 * ck})`, 5 + 3 * S.rd);
     line(SX, xs.map(x => [x, cy(x) - 0.03]), 'rgba(0,0,0,0.07)', 8);
     // a softer crease low on the doors, between the wheel arches
     const ly = S.bottom(0) + 0.2, xl = [S.xaf - S.r - 0.12, S.xar + S.r + 0.12];
