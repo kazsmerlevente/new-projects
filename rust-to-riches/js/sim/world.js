@@ -1,86 +1,187 @@
-// Stylised Budapest. 1 map unit = 100 m. x grows east, z grows south, (0,0) is near Deák tér.
+// Budapest from OpenStreetMap data (© OpenStreetMap contributors, ODbL).
+// 1 map unit = 100 m. x grows east, z grows south, (0,0) is near Deák tér (47.4975 N, 19.0546 E).
+// Routing runs on the real road network once the view hands it over (setRoadNet); before that a straight line is used.
 
-// The Danube's centreline as (z, x) points, north to south.
-export const RIVER = [[-160, -34], [-120, -26], [-85, -20], [-55, -17], [-30, -14], [-10, -12], [5, -10], [20, -8], [40, -4], [60, 0], [85, 2], [110, -2], [160, -10]];
-export const RIVER_W = 4.2;
-
-export function riverX(z) {
-  if (z <= RIVER[0][0]) return RIVER[0][1];
-  for (let i = 1; i < RIVER.length; i++) {
-    const [z1, x1] = RIVER[i];
-    if (z <= z1) { const [z0, x0] = RIVER[i - 1]; return x0 + (x1 - x0) * (z - z0) / (z1 - z0); }
-  }
-  return RIVER[RIVER.length - 1][1];
-}
-export const isBuda = (x, z) => x < riverX(z);
-
-export const BRIDGES = [
-  { name: 'Megyeri híd', z: -78 }, { name: 'Árpád híd', z: -40 }, { name: 'Margit híd', z: -20 },
-  { name: 'Lánchíd', z: -3 }, { name: 'Erzsébet híd', z: 5 }, { name: 'Szabadság híd', z: 13 },
-  { name: 'Petőfi híd', z: 26 }, { name: 'Rákóczi híd', z: 37 }, { name: 'M0 híd', z: 100 },
-];
-
+// District centres from the real boundaries; r: radius of a circle of the same area; w: how many cars are sold there.
 export const DISTRICTS = [
-  { n: 'I.', name: 'Budavár', x: -20, z: -4, r: 6 },
-  { n: 'II.', name: 'Pasarét', x: -38, z: -26, r: 14 },
-  { n: 'III.', name: 'Óbuda', x: -34, z: -62, r: 16 },
-  { n: 'IV.', name: 'Újpest', x: 8, z: -78, r: 13 },
-  { n: 'V.', name: 'Belváros', x: -4, z: 0, r: 4 },
-  { n: 'VI.', name: 'Terézváros', x: 4, z: -8, r: 4 },
-  { n: 'VII.', name: 'Erzsébetváros', x: 9, z: 1, r: 4 },
-  { n: 'VIII.', name: 'Józsefváros', x: 13, z: 12, r: 6 },
-  { n: 'IX.', name: 'Ferencváros', x: 9, z: 28, r: 8 },
-  { n: 'X.', name: 'Kőbánya', x: 42, z: 16, r: 12 },
-  { n: 'XI.', name: 'Újbuda', x: -27, z: 26, r: 12 },
-  { n: 'XII.', name: 'Hegyvidék', x: -50, z: 2, r: 12 },
-  { n: 'XIII.', name: 'Angyalföld', x: 4, z: -34, r: 9 },
-  { n: 'XIV.', name: 'Zugló', x: 32, z: -16, r: 11 },
-  { n: 'XV.', name: 'Rákospalota', x: 42, z: -56, r: 12 },
-  { n: 'XVI.', name: 'Mátyásföld', x: 74, z: -30, r: 14 },
-  { n: 'XVII.', name: 'Rákosmente', x: 100, z: 12, r: 16 },
-  { n: 'XVIII.', name: 'Pestszentlőrinc', x: 66, z: 48, r: 15 },
-  { n: 'XIX.', name: 'Kispest', x: 40, z: 40, r: 8 },
-  { n: 'XX.', name: 'Pesterzsébet', x: 26, z: 58, r: 8 },
-  { n: 'XXI.', name: 'Csepel', x: 14, z: 80, r: 12 },
-  { n: 'XXII.', name: 'Budafok', x: -24, z: 72, r: 11 },
-  { n: 'XXIII.', name: 'Soroksár', x: 38, z: 88, r: 12 },
+  { n: 'I.', name: 'Budavár', x: -15.3, z: 0.6, r: 10.4, w: 2.4, buda: true },
+  { n: 'II.', name: 'Pasarét', x: -61.4, z: -49.7, r: 33.9, w: 8.9, buda: true },
+  { n: 'III.', name: 'Óbuda', x: -20.3, z: -78.7, r: 35.2, w: 13, buda: true },
+  { n: 'IV.', name: 'Újpest', x: 29, z: -88.7, r: 24.9, w: 10 },
+  { n: 'V.', name: 'Belváros', x: -4.2, z: -3.1, r: 9.1, w: 2.6 },
+  { n: 'VI.', name: 'Terézváros', x: 7.4, z: -11.7, r: 8.7, w: 3.9 },
+  { n: 'VII.', name: 'Erzsébetváros', x: 17, z: -5.7, r: 8.2, w: 5.2 },
+  { n: 'VIII.', name: 'Józsefváros', x: 23.7, z: 9.6, r: 14.7, w: 7.6 },
+  { n: 'IX.', name: 'Ferencváros', x: 31.7, z: 36, r: 19.9, w: 6 },
+  { n: 'X.', name: 'Kőbánya', x: 78.6, z: 16.5, r: 32, w: 7.8 },
+  { n: 'XI.', name: 'Újbuda', x: -25, z: 43.3, r: 32.5, w: 14.5, buda: true },
+  { n: 'XII.', name: 'Hegyvidék', x: -54, z: -8.1, r: 29, w: 5.7, buda: true },
+  { n: 'XIII.', name: 'Angyalföld', x: 14.6, z: -43.1, r: 19.4, w: 12 },
+  { n: 'XIV.', name: 'Zugló', x: 44.9, z: -28, r: 23.9, w: 12.5 },
+  { n: 'XV.', name: 'Rákospalota', x: 64.4, z: -72.1, r: 29.3, w: 8 },
+  { n: 'XVI.', name: 'Mátyásföld', x: 112.5, z: -22.9, r: 32.6, w: 7.3 },
+  { n: 'XVII.', name: 'Rákosmente', x: 161.1, z: 24, r: 41.6, w: 8.9 },
+  { n: 'XVIII.', name: 'Pestszentlőrinc', x: 114.4, z: 78.8, r: 35, w: 10.3 },
+  { n: 'XIX.', name: 'Kispest', x: 65.4, z: 57.4, r: 17.2, w: 6 },
+  { n: 'XX.', name: 'Pesterzsébet', x: 48.3, z: 71.2, r: 19.6, w: 6.3 },
+  { n: 'XXI.', name: 'Csepel', x: 11, z: 80.9, r: 28.8, w: 7.6 },
+  { n: 'XXII.', name: 'Budafok', x: -40.4, z: 96.2, r: 32.6, w: 5.6, buda: true },
+  { n: 'XXIII.', name: 'Soroksár', x: 72.2, z: 120.5, r: 35.8, w: 2.3 },
 ];
 export const DISTRICT = Object.fromEntries(DISTRICTS.map(d => [d.n, d]));
+export const DANUBE_BRIDGES = ['Megyeri híd', 'Árpád híd', 'Margit híd', 'Széchenyi lánchíd', 'Erzsébet híd', 'Szabadság híd', 'Petőfi híd', 'Rákóczi híd', 'Deák Ferenc híd'];
 
-// A random spot in a district, kept off the river.
-export function spotIn(d, rnd) {
-  for (let i = 0; i < 20; i++) {
-    const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * d.r;
-    const x = d.x + Math.cos(a) * r, z = d.z + Math.sin(a) * r;
-    if (Math.abs(x - riverX(z)) > RIVER_W + 2 && isBuda(x, z) === isBuda(d.x, d.z)) return { x: +x.toFixed(1), z: +z.toFixed(1) };
+// ---------- road network ----------
+const SPEED = [80, 60, 45, 40, 34, 24, 12, 5]; // km/h by road class
+let NET = null;
+export const hasRoadNet = () => !!NET;
+export const roadNet = () => NET;
+
+function decodeRing(flat) { const out = []; let x = 0, z = 0; for (let i = 0; i < flat.length; i += 2) { x += flat[i]; z += flat[i + 1]; out.push([x, z]); } return out; }
+function inRing(x, z, ring) {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, zi] = ring[i], [xj, zj] = ring[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; }
+  return c;
+}
+// roads: roads.json; districts: base.json districts (name, poly). All in metres.
+export function setRoadNet(roads, districts) {
+  const nN = roads.nodes.length / 2, nx = new Float64Array(nN), nz = new Float64Array(nN);
+  for (let i = 0, x = 0, z = 0; i < nN; i++) { x += roads.nodes[2 * i]; z += roads.nodes[2 * i + 1]; nx[i] = x; nz[i] = z; }
+  const E = roads.edges, cls = new Uint8Array(nN).fill(9);
+  const deg = new Uint32Array(nN + 1);
+  for (const e of E) { if (e[2] > 5) continue; deg[e[0]]++; if (!(e[4] & 4)) deg[e[1]]++; cls[e[0]] = Math.min(cls[e[0]], e[2]); cls[e[1]] = Math.min(cls[e[1]], e[2]); }
+  const start = new Uint32Array(nN + 1); for (let i = 0; i < nN; i++) start[i + 1] = start[i] + deg[i];
+  const fill = start.slice(0, nN), to = new Uint32Array(start[nN]), eid = new Int32Array(start[nN]), w = new Float32Array(start[nN]);
+  E.forEach((e, k) => {
+    if (e[2] > 5) return;
+    const t = Math.max(1, e[5]) / (SPEED[e[2]] / 3.6);
+    let p = fill[e[0]]++; to[p] = e[1]; eid[p] = k; w[p] = t;
+    if (!(e[4] & 4)) { p = fill[e[1]]++; to[p] = e[0]; eid[p] = -k - 1; w[p] = t; }
+  });
+  // spatial grid of drivable nodes
+  const CELL = 250, grid = new Map();
+  for (let i = 0; i < nN; i++) if (cls[i] <= 5) { const k = Math.floor(nx[i] / CELL) * 100000 + Math.floor(nz[i] / CELL); (grid.get(k) || grid.set(k, []).get(k)).push(i); }
+  // residential nodes of each district: listings and sellers live there
+  const polys = (districts || []).map(d => ({ n: d.name.split(' ')[0], rings: d.poly.map(p => decodeRing(p[0])) }))
+    .map(d => { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const r of d.rings) for (const [x, z] of r) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } return { ...d, bb: [x0, z0, x1, z1] }; });
+  const homes = {};
+  for (let i = 0; i < nN; i++) {
+    if (cls[i] !== 5 || deg[i] === 0) continue;
+    for (const d of polys) { const [x0, z0, x1, z1] = d.bb; if (nx[i] < x0 || nx[i] > x1 || nz[i] < z0 || nz[i] > z1) continue; if (d.rings.some(r => inRing(nx[i], nz[i], r))) { (homes[d.n] ||= []).push(i); break; } }
   }
-  return { x: d.x, z: d.z };
+  NET = { nN, nx, nz, cls, start, to, eid, w, grid, CELL, edges: E, names: roads.names, homes, polys, cache: new Map(),
+    dist: new Float64Array(nN), prev: new Int32Array(nN), stamp: new Uint32Array(nN), run: 0 };
+  return NET;
+}
+
+function nearestNode(x, z) { // metres
+  const { grid, CELL, nx, nz } = NET; let best = -1, bd = Infinity, found = -1;
+  const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+  for (let r = 0; r < 12; r++) {
+    for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
+      if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+      for (const n of grid.get((cx + i) * 100000 + cz + j) || []) { const d = (nx[n] - x) ** 2 + (nz[n] - z) ** 2; if (d < bd) { bd = d; best = n; } }
+    }
+    if (best >= 0 && found < 0) found = r;
+    if (found >= 0 && r >= found + 1) break;
+  }
+  return best;
+}
+
+// Dijkstra by travel time. Returns the list of signed edge ids, or null.
+function shortest(a, b) {
+  const N = NET; N.run++; const { start, to, eid, w, dist, prev, stamp, nx, nz } = N, run = N.run;
+  const heap = [], hk = [];
+  const push = (n, d) => { heap.push(n); hk.push(d); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= hk[i]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; [hk[p], hk[i]] = [hk[i], hk[p]]; i = p; } };
+  const pop = () => { const n = heap[0], last = heap.pop(), lk = hk.pop(); if (heap.length) { heap[0] = last; hk[0] = lk; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && hk[l] < hk[m]) m = l; if (r < heap.length && hk[r] < hk[m]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; [hk[m], hk[i]] = [hk[i], hk[m]]; i = m; } } return n; };
+  stamp[a] = run; dist[a] = 0; prev[a] = 0x7fffffff; push(a, 0);
+  const bx = nx[b], bz = nz[b];
+  while (heap.length) {
+    const u = pop(); if (u === b) break;
+    const du = dist[u];
+    for (let p = start[u]; p < start[u + 1]; p++) {
+      const v = to[p], nd = du + w[p];
+      if (stamp[v] !== run || nd < dist[v]) { stamp[v] = run; dist[v] = nd; prev[v] = p; push(v, nd + Math.hypot(nx[v] - bx, nz[v] - bz) / 25); }
+    }
+  }
+  if (stamp[b] !== run) return null;
+  const path = []; let v = b;
+  while (v !== a) { const p = prev[v]; path.push(eid[p]); const e = NET.edges[eid[p] >= 0 ? eid[p] : -eid[p] - 1]; v = eid[p] >= 0 ? e[0] : e[1]; }
+  return path.reverse();
+}
+function edgePts(k) { // metres, from e[0] to e[1]
+  const e = NET.edges[k], pts = [[NET.nx[e[0]], NET.nz[e[0]]]];
+  let x = pts[0][0], z = pts[0][1]; const g = e[6];
+  for (let i = 0; i < g.length; i += 2) { x += g[i]; z += g[i + 1]; pts.push([x, z]); }
+  pts.push([NET.nx[e[1]], NET.nz[e[1]]]);
+  return pts;
+}
+function simplify(pts, tol) { // Douglas-Peucker on {x,z}
+  if (pts.length < 3) return pts;
+  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+  const st = [[0, pts.length - 1]];
+  while (st.length) {
+    const [i, j] = st.pop(); const a = pts[i], b = pts[j], dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1e-9;
+    let md = 0, mi = -1;
+    for (let k = i + 1; k < j; k++) { const d = Math.abs((pts[k].x - a.x) * dz - (pts[k].z - a.z) * dx) / L; if (d > md) { md = d; mi = k; } }
+    if (md > tol) { keep[mi] = 1; st.push([i, mi], [mi, j]); }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+
+// Route between two points (map units). Returns { pts, km, bridge }.
+export function route(a, b) {
+  if (NET) {
+    const na = nearestNode(a.x * 100, a.z * 100), nb = nearestNode(b.x * 100, b.z * 100);
+    if (na >= 0 && nb >= 0) {
+      const key = na + '|' + nb;
+      let r = NET.cache.get(key);
+      if (!r) {
+        const path = na === nb ? [] : shortest(na, nb);
+        if (path) {
+          let pts = [{ x: NET.nx[na] / 100, z: NET.nz[na] / 100 }], m = 0, bridge = null;
+          for (const s of path) {
+            const k = s >= 0 ? s : -s - 1, e = NET.edges[k]; let ep = edgePts(k); if (s < 0) ep = ep.reverse();
+            for (let i = 1; i < ep.length; i++) pts.push({ x: ep[i][0] / 100, z: ep[i][1] / 100 });
+            m += e[5];
+            if (!bridge && e[4] & 1 && DANUBE_BRIDGES.includes(NET.names[e[3]])) bridge = NET.names[e[3]];
+          }
+          r = { pts: simplify(pts, 0.12), m, bridge };
+          NET.cache.set(key, r); if (NET.cache.size > 400) NET.cache.delete(NET.cache.keys().next().value);
+        }
+      }
+      if (r) {
+        const first = r.pts[0], last = r.pts[r.pts.length - 1];
+        const pts = [{ x: a.x, z: a.z }, ...r.pts, { x: b.x, z: b.z }];
+        const extra = Math.hypot(first.x - a.x, first.z - a.z) + Math.hypot(last.x - b.x, last.z - b.z);
+        return { pts, km: Math.max(0.3, (r.m / 100 + extra) * 0.1), bridge: r.bridge };
+      }
+    }
+  }
+  const pts = [{ x: a.x, z: a.z }, { x: b.x, z: b.z }];
+  return { pts, km: Math.max(0.5, Math.hypot(a.x - b.x, a.z - b.z) * 0.1 * 1.35), bridge: null };
+}
+
+// A random street address in a district.
+export function spotIn(d, rnd) {
+  const list = NET && NET.homes[d.n];
+  if (list && list.length) { const n = list[Math.floor(rnd() * list.length)]; return { x: +(NET.nx[n] / 100).toFixed(2), z: +(NET.nz[n] / 100).toFixed(2) }; }
+  const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * d.r * 0.6;
+  return { x: +(d.x + Math.cos(a) * r).toFixed(1), z: +(d.z + Math.sin(a) * r).toFixed(1) };
 }
 
 export function nearestDistrict(x, z) {
+  if (NET) for (const d of NET.polys) if (d.rings.some(r => inRing(x * 100, z * 100, r))) return DISTRICT[d.n] || DISTRICTS[0];
   let best = DISTRICTS[0], bd = Infinity;
   for (const d of DISTRICTS) { const q = (d.x - x) ** 2 + (d.z - z) ** 2; if (q < bd) { bd = q; best = d; } }
   return best;
 }
-
-// Route between two points; crosses the river on the best bridge. Returns points and length in km.
-export function route(a, b) {
-  const pts = [{ x: a.x, z: a.z }];
-  if (isBuda(a.x, a.z) !== isBuda(b.x, b.z)) {
-    let best = null, bl = Infinity;
-    for (const br of BRIDGES) {
-      const bx = riverX(br.z);
-      const l = Math.hypot(a.x - bx, a.z - br.z) + Math.hypot(b.x - bx, b.z - br.z);
-      if (l < bl) { bl = l; best = br; }
-    }
-    const bx = riverX(best.z), side = isBuda(a.x, a.z) ? -1 : 1;
-    pts.push({ x: bx + side * (RIVER_W + 1.5), z: best.z }, { x: bx - side * (RIVER_W + 1.5), z: best.z });
-    pts.bridge = best.name;
-  }
-  pts.push({ x: b.x, z: b.z });
-  let len = 0;
-  for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
-  return { pts, km: Math.max(0.5, len * 0.1 * 1.3), bridge: pts.bridge };
+// Name of the street nearest to a point, for addresses.
+export function streetAt(x, z) {
+  if (!NET) return '';
+  const n = nearestNode(x * 100, z * 100); if (n < 0) return '';
+  for (let p = NET.start[n]; p < NET.start[n + 1]; p++) { const s = NET.eid[p], e = NET.edges[s >= 0 ? s : -s - 1], nm = NET.names[e[3]]; if (nm) return nm; }
+  return '';
 }
 
 // Position along a route, t in 0..1.

@@ -1,6 +1,6 @@
 # Rust to Riches
 
-Autókereskedő-szimulátor böngészőben, 3D-ben. Fejlesztő: **Trendon Gaming**.
+Autókereskedő-szimulátor böngészőben: valós budapesti 2D térkép, a helyszínek 3D-ben. Fejlesztő: **Trendon Gaming**.
 
 ## Futtatás
 Statikus oldal, nincs build lépés. A JavaScript modulok miatt **webszerverről** kell megnyitni (fájlként dupla kattintással nem indul):
@@ -20,12 +20,16 @@ Netlify: Base directory és Publish directory = `rust-to-riches`, Build command 
 - `js/sim/`: a szimuláció (nincs benne DOM)
   - `game.js`: állapot, idő, mentés, minden játékos-művelet (utazás, vásárlás, alku, szerviz, eladás, ingatlanok, havi költségek)
   - `cars.js`: autók generálása, állapot, rejtett hibák, értékbecslés és értékvesztés
-  - `world.js`: stilizált Budapest (Duna, hidak, kerületek), útvonal és utazási idő
+  - `world.js`: a valós Budapest kerületei, útvonaltervezés a valódi úthálózaton (A*), hidak, utcanevek, utazási idő
   - `biz.js`: vállalkozás: iroda, kereskedési engedély, e-mail, toborzás, alkalmazottak munkája, bank és hitelek (a `game.js` hookjain keresztül kapcsolódik)
 - `js/data/catalog.js`: kitalált márkák és modellek (valós autókra emlékeztetnek, de nem másolatok), hibák listája
-- `js/view/map3d.js`: a 3D nézet. Két módja van: a helyszín (ahol a játékos éppen van) és a városi térkép (utak forgalommal, belvárosi körfolyosós tömbök, lakótelepek, kertvárosi házak, Duna, hidak, Parlament, Budai Vár, Gellért-hegy, Bazilika, Margitsziget, Puskás Aréna, napszakok, éjszaka kivilágított ablakok)
-- `js/view/local3d.js`: helyszínek belső terekkel, mindegyikben számítógéppel: albérleti szoba utcai parkolással, garázs, telephely (őrbódé, irodakonténer vagy irodaépület, kereskedői tábla), az eladó háza, a szerviz
-- `js/view/cars3d.js`: az autók 3D modellje karosszériatípus, márka, kor és állapot szerint (rozsda, horpadás, fakult fény, karcok, kopott gumi, sárgult lámpa, acélfelni a régieken), és a „fotóstúdió”, amely az autók képét rendereli a panelhez
+- `js/view/view.js`: a nézet: utazás közben a 2D térkép, megérkezéskor a helyszín 3D-ben (napszak, éjszakai világítás)
+- `js/view/map2d.js`: felülnézeti térkép OpenStreetMap-adatokból: utak osztály szerint, hidak, villamos- és vasútvonalak, víz, parkok, erdők, területhasználat, 365 ezer épület, kerülethatárok, utca- és városrésznevek; csempékre bontva, nagyításkor töltődik
+- `js/view/local3d.js`: a helyszínek valós léptékben, PBR-anyagokkal, emberek nélkül: bérház az utcán (lakás az emeleten, lent az autóink mások autói között), garázssor, telephely irodakonténerrel vagy irodaépülettel, magánszemély eladó (kertes ház vagy belvárosi bérház), kereskedő eladó (bemutatóterem, eladó autók sorai), szerviz
+- `js/view/cars3d.js`: az autók modellje: minden típus a megfelelő valós autó méreteiből (hossz, szélesség, magasság, tengelytáv, kerékméret) épül sima, kihúzott karosszériaként; márkajellegű hűtőrács és lámpák, évjárat szerinti formavilág, részletes felnik, féktárcsa, rendszám; állapot szerint rozsda, horpadás, fakult fény, karcok, kopott gumi. Itt van a „fotóstúdió” is, amely az autók képét rendereli a panelhez
+- `js/view/assets.js`: a Poly Haven-anyagok (textúrák, modellek, HDRI égbolt) betöltése
+- `assets/map/`: a térképadatok (`tools/map/build_map.py` készíti egy OSM-kivonatból)
+- `assets/ph/`: textúrák, kellékek és égbolt a Poly Havenről (CC0)
 - `vendor/three/`: Three.js 0.170 (MIT licenc)
 - `assets/brand/`: logók
 
@@ -39,6 +43,8 @@ Netlify: Base directory és Publish directory = `rust-to-riches`, Build command 
 - Ingatlanok bérelhetők (2 havi kaució) és megvásárolhatók (+4% illeték és díj).
 
 A logó betűtípusa Anton (SIL Open Font License), görbékké alakítva.
+
+Térképadatok: © OpenStreetMap-közreműködők, ODbL licenc (openstreetmap.org/copyright). A kivonat forrása a BBBike (download.bbbike.org). Textúrák, 3D kellékek és HDRI égbolt: Poly Haven, CC0.
 
 ### v0.3: vállalkozás
 - **Számítógép:** minden hivatalos ügy e-mailben érkezik (hatóság, bank, jelentkezők, alkalmazottak jelentései, havi elszámolás).
@@ -55,3 +61,12 @@ A logó betűtípusa Anton (SIL Open Font License), görbékké alakítva.
 - Az eladónál a ház előtt áll az autó, mellette az eladó.
 - Minden hirdetésnek és autónak van képe, amely a típusához és az állapotához igazodik.
 
+
+### v0.5: valós Budapest, élethű helyszínek és autók
+- A térkép felülnézeti 2D, a valódi Budapest OpenStreetMap-adataiból: minden utca, híd, park, víz és épület a helyén. Húzással mozgatható, görgővel vagy két ujjal nagyítható; ráközelítve látszanak az épületek és az utcanevek.
+- Az utazás a valódi úthálózaton történik, a térképen kék vonal mutatja; a Dunán a valódi hidakon kelsz át.
+- A hirdetések valós utcákon vannak (az utcanév a helyszínnél is látszik). A régi mentések betöltéskor átkerülnek az új térképre.
+- A helyszínek 3D-ben, valós léptékben, emberek nélkül: a lakás egy belvárosi bérház emeletén van, lent az utcán áll az autód a többiek között; garázssor redőnyökkel; a kezdő telephelyen irodakonténer, később irodaépület; magánszemély eladó kertes házzal vagy bérházzal; kereskedő eladó bemutatóteremmel; szerviz. Éjszaka kigyúlnak a lámpák.
+- Az autók a valós megfelelőjük méreteivel készülnek, márkajellegű orral, évjárat szerinti formával és részletes kerekekkel.
+
+Térképadatok újragenerálása: `python3 tools/map/build_map.py Budapest.osm.pbf assets/map` (kell hozzá: `pip install osmium shapely`).

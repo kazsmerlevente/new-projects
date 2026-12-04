@@ -1,7 +1,7 @@
 // Game state, time and every player action. No DOM in here.
 import { MODEL, MAKES, FIRST_NAMES, LAST_NAMES, FAULT, COMPONENTS } from '../data/catalog.js';
-import { makeRng, pick, generateCar, value, overall, sellerClaim, addFault, newId, setNextId, getNextId, carName, hiddenFaults, faultName, modelOf } from './cars.js';
-import { DISTRICTS, DISTRICT, spotIn, route, tripMinutes, tripCost, MODES } from './world.js';
+import { makeRng, pick, wpick, generateCar, value, overall, sellerClaim, addFault, newId, setNextId, getNextId, carName, hiddenFaults, faultName, modelOf } from './cars.js';
+import { DISTRICTS, DISTRICT, spotIn, route, tripMinutes, tripCost, MODES, streetAt } from './world.js';
 
 export const SAVE_KEY = 'r2r-save';
 export const BASE_RATE = 10;          // game minutes per real minute at "1×"
@@ -12,15 +12,15 @@ export const AD_FEE = 15;
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
 export const PROPERTIES = {
-  'lakas-viii': { name: 'Albérlet, utcai parkolás', d: 'VIII.', x: 15, z: 13, slots: 2, rent: 0, buy: null, kind: 'utca', note: 'A lakás bérleti díja a megélhetési költségben van.' },
-  'garazs-xiii': { name: 'Garázs (2 autó)', d: 'XIII.', x: 6, z: -36, slots: 2, rent: 300, buy: 46000, kind: 'garázs' },
-  'telep-x': { name: 'Kis telephely (5 autó)', d: 'X.', x: 44, z: 18, slots: 5, rent: 2000, buy: 310000, kind: 'telephely', dealerReady: true, office: 0, note: 'Engedélyekkel kereskedéssé alakítható. Iroda még nincs.' },
-  'garazs-xi': { name: 'Garázs (1 autó)', d: 'XI.', x: -24, z: 30, slots: 1, rent: 160, buy: 24000, kind: 'garázs' },
-  'garazs-xiv': { name: 'Garázssor (4 autó)', d: 'XIV.', x: 30, z: -12, slots: 4, rent: 520, buy: 82000, kind: 'garázs' },
-  'telep-iv': { name: 'Telephely irodával (8 autó)', d: 'IV.', x: 10, z: -74, slots: 8, rent: 2900, buy: 420000, kind: 'telephely', dealerReady: true, office: 3 },
-  'telep-xvii': { name: 'Telephely nagy irodával (12 autó)', d: 'XVII.', x: 96, z: 14, slots: 12, rent: 3600, buy: 520000, kind: 'telephely', dealerReady: true, office: 5 },
+  'lakas-viii': { name: 'Albérelt lakás, utcai parkolás', d: 'VIII.', x: 16.0, z: 3.2, street: 'Auróra utca', slots: 2, rent: 0, buy: null, kind: 'utca', note: 'A lakás bérleti díja a megélhetési költségben van.' },
+  'garazs-xiii': { name: 'Garázs (2 autó)', d: 'XIII.', x: 15.1, z: -47.3, street: 'Rozsnyay utca', slots: 2, rent: 300, buy: 46000, kind: 'garázs' },
+  'telep-x': { name: 'Kis telephely (5 autó)', d: 'X.', x: 70.6, z: 19.5, street: 'Szlávy utca', slots: 5, rent: 2000, buy: 310000, kind: 'telephely', dealerReady: true, office: 0, note: 'Engedélyekkel kereskedéssé alakítható. Iroda még nincs.' },
+  'garazs-xi': { name: 'Garázs (1 autó)', d: 'XI.', x: -24.5, z: 35.2, street: 'Etele tér', slots: 1, rent: 160, buy: 24000, kind: 'garázs' },
+  'garazs-xiv': { name: 'Garázssor (4 autó)', d: 'XIV.', x: 48.1, z: -20.4, street: 'Benkő utca', slots: 4, rent: 520, buy: 82000, kind: 'garázs' },
+  'telep-iv': { name: 'Telephely irodával (8 autó)', d: 'IV.', x: 21.1, z: -69.0, street: 'Temesvári utca', slots: 8, rent: 2900, buy: 420000, kind: 'telephely', dealerReady: true, office: 3 },
+  'telep-xvii': { name: 'Telephely nagy irodával (12 autó)', d: 'XVII.', x: 142.9, z: 19.1, street: 'Újlak köz', slots: 12, rent: 3600, buy: 520000, kind: 'telephely', dealerReady: true, office: 5 },
 };
-export const SHOP = { name: 'Kovács és Fia Autójavító', d: 'XIV.', x: 36, z: -20 };
+export const SHOP = { name: 'Kovács és Fia Autójavító', d: 'XIV.', x: 37.4, z: -14.0, street: 'Szugló utca' };
 
 export const DIFFICULTIES = {
   hard: { name: 'Nehéz', money: 2000, home: 'lakas-viii', props: ['lakas-viii'],
@@ -70,7 +70,7 @@ export function newGame(diffKey, company) {
   const d = DIFFICULTIES[diffKey];
   const start = new Date(); start.setHours(8, 0, 0, 0);
   S = {
-    v: 1, seed, rngCalls: 0, diff: diffKey, company: company || 'Saját vállalkozás',
+    v: 1, geo: 2, seed, rngCalls: 0, diff: diffKey, company: company || 'Saját vállalkozás',
     t: start.getTime(), speed: 1, money: d.money, cars: [], listings: [], sales: [], jobs: [],
     props: d.props.map(id => ({ id, own: id === 'lakas-viii' ? 'lakás' : 'bérelt', since: start.getTime() })),
     player: { at: { kind: 'prop', id: d.home }, task: null, carId: null },
@@ -106,9 +106,27 @@ export function load() {
     const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null;
     const s = JSON.parse(raw); setNextId(s.nextId || 1000); delete s.nextId; delete s.rs;
     S = s; rnd = makeRng(s.seed ^ (s.t / 60000));
+    if (!S.geo) migrateGeo();
     hooks.load.forEach(f => f(S));
     emit('reset'); return S;
   } catch (e) { return null; }
+}
+
+// Saves from before the real map: move every position onto real Budapest.
+function migrateGeo() {
+  const posOf = d => d.kind === 'prop' ? PROPERTIES[d.id] : d.kind === 'shop' ? SHOP : d.kind === 'listing' && listing(d.id) ? listing(d.id) : PROPERTIES[S.props[0].id];
+  for (const l of S.listings) { const sp = spotIn(DISTRICT[l.district] || DISTRICTS[4], rnd); l.x = sp.x; l.z = sp.z; l.street = streetAt(sp.x, sp.z); }
+  const t = S.player.task;
+  if (t && t.type === 'trip') { const p = posOf(t.dest); t.pts = [{ x: p.x, z: p.z }, { x: p.x, z: p.z }]; S.player.at = { kind: 'travel', x: p.x, z: p.z }; }
+  else if (S.player.at.kind === 'listing') { const p = posOf(S.player.at); S.player.at.x = p.x; S.player.at.z = p.z; }
+  else if (S.player.at.kind === 'travel') S.player.at = { kind: 'prop', id: S.props[0].id };
+  for (const c of S.cars) if (c.place.kind === 'transit') { const p = PROPERTIES[c.place.to]; c.place.from = { x: p.x, z: p.z }; }
+  for (const e of S.staff || []) {
+    const home = PROPERTIES[e.base] || PROPERTIES[S.props[0].id];
+    e.pos = { x: home.x, z: home.z };
+    if (e.trip) { const l = typeof e.trip.data === 'string' && listing(e.trip.data), p = e.trip.purpose === 'back' || !l ? home : l; e.trip.pts = [{ x: p.x, z: p.z }, { x: p.x, z: p.z }]; }
+  }
+  S.geo = 2;
 }
 
 // ---------- Queries ----------
@@ -130,7 +148,7 @@ export function playerPos() {
 }
 export function placeName(at) {
   if (at.kind === 'prop') return `${PROPERTIES[at.id].name}, ${PROPERTIES[at.id].d} kerület`;
-  if (at.kind === 'listing') { const l = listing(at.id); return l ? `${l.seller.name}, ${l.district} kerület` : 'Eladó címe'; }
+  if (at.kind === 'listing') { const l = listing(at.id); return l ? `${l.seller.name}, ${l.street ? l.street + ', ' : ''}${l.district} kerület` : 'Eladó címe'; }
   return 'Úton';
 }
 // Is the personal car where the player is?
@@ -158,13 +176,13 @@ function spawnListing(initial = false) {
   ask = Math.max(400, Math.round(ask / 50) * 50);
   const truth = value(c, y, { includeHidden: true });
   const floor = Math.max(Math.round(ask * (urgent ? 0.82 : 0.86 + rnd() * 0.1) / 10) * 10, Math.round(Math.min(ask, truth * 0.8) / 10) * 10);
-  const d = pick(rnd, DISTRICTS.filter(x => rnd() < 0.5 + x.r / 30));
+  const d = wpick(rnd, DISTRICTS);
   const spot = spotIn(d, rnd);
   const posted = initial ? S.t - Math.floor(rnd() * 5) * DAY : S.t;
   const l = {
     id: newId('l'), car: c, ask, floor, urgent, posted, expires: posted + (3 + Math.floor(rnd() * 12)) * DAY,
     seller: { name: dealer ? `${pick(rnd, LAST_NAMES)} Autó Kft.` : `${pick(rnd, LAST_NAMES)} ${pick(rnd, FIRST_NAMES)}`, dealer, honesty },
-    claim, district: d.n, x: spot.x, z: spot.z, visited: false, looked: false, inspected: false, tries: 0, agreed: null, reservedUntil: 0,
+    claim, district: d.n, x: spot.x, z: spot.z, street: streetAt(spot.x, spot.z), visited: false, looked: false, inspected: false, tries: 0, agreed: null, reservedUntil: 0,
   };
   S.listings.push(l);
   return l;

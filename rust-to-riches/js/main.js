@@ -3,7 +3,14 @@ import * as G from './sim/game.js';
 import { PROPERTIES, SHOP, DIFFICULTIES, SPEEDS, BASE_RATE, LIVING_COST, CAR_FEE, AD_FEE, eur, fmtDate } from './sim/game.js';
 import { MODEL, MAKES, COMPONENTS, FAULT } from './data/catalog.js';
 import { carName, overall, condLabel, value, knownFaults, faultName, modelOf } from './sim/cars.js';
-import { DISTRICT, MODES } from './sim/world.js';
+import { DISTRICT, MODES, setRoadNet } from './sim/world.js';
+
+// Map data (OpenStreetMap): the sim routes on the road network, the view draws the city from it.
+const mapBase = new URL('../assets/map/', import.meta.url).href;
+const GEO = Promise.all(['base.json', 'roads.json', 'bld/index.json'].map(f => fetch(mapBase + f).then(r => { if (!r.ok) throw new Error(f); return r.json(); })))
+  .then(([base, roads, bld]) => { setRoadNet(roads, base.districts); return { base, roads, bld }; })
+  .catch(e => { console.error('Térképadat nem tölthető be', e); return null; });
+const withGeo = fn => async () => { const b = document.activeElement; if (b && b.tagName === 'BUTTON') b.disabled = true; await GEO; if (b && b.tagName === 'BUTTON') b.disabled = false; fn(); };
 import * as B from './sim/biz.js';
 
 const $ = id => document.getElementById(id);
@@ -36,12 +43,12 @@ let diffSel = null;
   $('diffs').addEventListener('click', e => { const b = e.target.closest('.dcard'); if (!b) return; diffSel = b.dataset.d; document.querySelectorAll('.dcard').forEach(x => x.classList.toggle('sel', x === b)); $('start').disabled = false; });
   $('newGame').addEventListener('click', () => { $('titleMain').classList.add('gone'); $('setup').classList.remove('gone'); $('company').focus(); });
   $('backTitle').addEventListener('click', () => { $('setup').classList.add('gone'); $('titleMain').classList.remove('gone'); });
-  $('start').addEventListener('click', () => {
+  $('start').addEventListener('click', withGeo(() => {
     if (!diffSel) return;
     if (G.hasSave()) { confirmDlg('Új játék', 'A korábbi mentésed felülíródik. Biztosan új játékot kezdesz?', 'Új játék', () => { G.newGame(diffSel, $('company').value.trim()); enterGame(); }); return; }
     G.newGame(diffSel, $('company').value.trim()); enterGame();
-  });
-  $('cont').addEventListener('click', () => { if (G.load()) enterGame(); else $('note').textContent = 'A mentés nem tölthető be.'; });
+  }));
+  $('cont').addEventListener('click', withGeo(() => { if (G.load()) enterGame(); else $('note').textContent = 'A mentés nem tölthető be.'; }));
 }
 
 // ---------- In game ----------
@@ -54,13 +61,13 @@ async function enterGame() {
   setTimeout(() => $('title').classList.add('gone'), 800);
   $('game').classList.remove('gone');
   if (!M) {
-    [M, C] = await Promise.all([import('./view/map3d.js'), import('./view/cars3d.js')]);
+    [M, C] = await Promise.all([import('./view/view.js'), import('./view/cars3d.js')]);
     M.initMap($('map'), $('labels'), pick => {
       if (pick.pc) openPC('mail');
       else if (pick.car) open({ car: pick.car }, 'cars');
       else if (pick.listing) open({ listing: pick.listing }, 'market');
       else if (pick.prop) open({ prop: pick.prop }, 'props');
-    });
+    }, await GEO);
     requestAnimationFrame(loop);
   }
   const p = G.playerPos(); M.focus(p.x, p.z, 45);
@@ -85,14 +92,14 @@ function placeSpec() {
   if (at.kind === 'prop') {
     const d = PROPERTIES[at.id], p = G.prop(at.id) || {};
     const cars = S.cars.filter(c => c.place.kind === 'prop' && c.place.id === at.id);
-    const kind = d.kind === 'utca' ? 'room' : d.kind === 'garázs' ? 'garage' : 'lot';
-    const spec = { kind, place: at.id, slots: d.slots, office: p.office || 0, builtOffice: !!d.office, dealer: p.dealer || '', company: S.company, cars, nowYear: y };
+    const kind = d.kind === 'utca' ? 'home' : d.kind === 'garázs' ? 'garage' : 'lot';
+    const spec = { kind, place: at.id, street: d.street, seed: at.id.length * 31 + d.slots, slots: d.slots, office: p.office || 0, builtOffice: !!d.office, dealer: p.dealer || '', company: S.company, cars, nowYear: y };
     return [spec, `${kind}|${at.id}|${spec.office}|${spec.dealer}|${ck(cars)}`];
   }
   if (at.kind === 'listing') {
     const l = at.id && G.listing(at.id), own = S.cars.find(c => c.place.kind === 'player');
     const seed = Math.abs(Math.round((at.x || 0) * 7 + (at.z || 0) * 13));
-    return [{ kind: 'seller', place: 'l' + at.id, car: l ? l.car : null, listingId: at.id, ownCar: own, seed, nowYear: y }, `seller|${at.id}|${l ? ck([l.car]) : ''}|${own ? ck([own]) : ''}`];
+    return [{ kind: 'seller', place: 'l' + at.id, car: l ? l.car : null, listingId: at.id, ownCar: own, seed, nowYear: y, street: l && l.street, dealerName: l && l.seller.dealer ? l.seller.name : null, urban: !!(l && ['V.', 'VI.', 'VII.', 'VIII.', 'IX.', 'XIII.', 'I.'].includes(l.district)) }, `seller|${at.id}|${l ? ck([l.car]) : ''}|${own ? ck([own]) : ''}`];
   }
   if (at.kind === 'shop') {
     const cars = S.cars.filter(c => c.place.kind === 'shop' || c.place.kind === 'player');
@@ -525,7 +532,7 @@ function loop(now) {
     if (now - lastSync > 300) { lastSync = now; const v = ui.view || {}; M.syncMap(S, PROPERTIES, SHOP, v.listing || v.prop || (ui.tab === 'props' ? 'props' : null)); syncPlace(); }
     if (C.pumpPhotos(8).length) fillPhotos();
     M.syncStaff(S.staff.map(e => ({ id: e.id, ...B.staffPos(e), moving: !!e.trip })));
-    M.frame(S, G.playerPos(), PROPERTIES);
+    M.frame(S, G.playerPos());
   }
   requestAnimationFrame(loop);
 }
