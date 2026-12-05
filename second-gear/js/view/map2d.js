@@ -306,6 +306,9 @@ function glyph(g, type, x, y, s) { // simple white symbols
   else if (type === 'tyre') { g.lineWidth = 3.2; g.beginPath(); g.arc(0, 0, 6.5, 0, 7); g.stroke(); g.beginPath(); g.arc(0, 0, 2, 0, 7); g.fill(); }
   else if (type === 'parts') { g.beginPath(); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, r = i % 2 ? 6 : 8.5; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.arc(0, 0, 2.6, 0, 7); g.fill(); }
   else if (type === 'scrap') { g.beginPath(); g.moveTo(-9, 6); g.lineTo(-6, -2); g.lineTo(-1, 0); g.lineTo(2, -6); g.lineTo(9, -3); g.lineTo(8, 6); g.closePath(); g.fill(); }
+  else if (type === 'check') { g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(-7, 0); g.lineTo(-2, 5); g.lineTo(8, -6); g.stroke(); }
+  else if (type === 'sparkle') { g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 - Math.PI / 2, r = i % 2 ? 2.6 : 9; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); }
+  else if (type === 'gavel') { g.rotate(-0.7); g.fillRect(-7, -6, 14, 6); g.fillRect(-1.4, 0, 2.8, 10); }
   else if (type === 'person') { g.beginPath(); g.arc(0, -4, 3.2, 0, 7); g.fill(); g.beginPath(); g.arc(0, 6, 6, Math.PI, 0); g.fill(); }
   g.restore();
 }

@@ -333,6 +333,7 @@ export function staffBuy(mailId) {
   c.place = { kind: 'transit', to: dest, until: S().t + (3 + Math.floor(R() * 4)) * HOUR, from: { x: l.x, z: l.z } };
   S().listings = S().listings.filter(x => x !== l);
   S().cars.push(c); S().stats.bought++;
+  G.hooks.bought.forEach(f => f(c));
   if (e) e.stats.bought++;
   m.done = true;
   G.log(`Megvetted: ${carName(c)} ${eur(price)} összegért. A tréler ide hozza: ${PROPERTIES[dest].name}.`, 'good');

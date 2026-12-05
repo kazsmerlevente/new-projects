@@ -97,7 +97,7 @@ hooks.daily.push(() => {
     const f = s.franchises.find(x => x.id === o.fr), y = G.nowYear();
     const c = generateCar(G.R, y, { model: o.model, year: y, cond: 100 });
     for (const k in c.comps) c.comps[k] = 100;
-    c.faults = []; c.km = 5 + Math.floor(R() * 25); c.isNew = true; c.color = o.color || c.color;
+    c.faults = []; c.km = 5 + Math.floor(R() * 25); c.isNew = true; c.color = o.color || c.color; c.mot = s.t + 4 * 365 * 86400000;
     c.paid = o.cost; c.spent = 0; c.boughtAt = s.t; c.history.push({ t: s.t, text: `Új autó, gyári rendelés (${importer(o.make)})` });
     c.place = { kind: 'prop', id: f ? f.prop : o.prop };
     s.cars.push(c); s.newOrders = s.newOrders.filter(x => x !== o);

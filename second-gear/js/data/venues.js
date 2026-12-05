@@ -19,7 +19,12 @@ export const TYPES = {
   bonto:     { name: 'Autóbontó', glyph: 'scrap', col: '#7c5a2b' },
   alkatresz: { name: 'Autóalkatrész-bolt', glyph: 'parts', col: '#1f6fb2' },
   haszon:    { name: 'Haszonjármű-értékesítés és -bérlés', glyph: 'truck', col: '#2e7d32' },
+  vizsga:    { name: 'Műszaki vizsgaállomás', glyph: 'check', col: '#6a4c93' },
+  kozmetika: { name: 'Autókozmetika', glyph: 'sparkle', col: '#0e8f9a' },
+  aukcio:    { name: 'Autóaukció', glyph: 'gavel', col: '#a8323e' },
 };
+// The weekly auction: day of week (3: Wednesday) and hour.
+export const AUCTION_DAY = 3, AUCTION_HOUR = 10;
 
 const BP = [
   // repair shops
@@ -45,6 +50,16 @@ const BP = [
   // commercial vehicles
   { id: 'haszon-x', type: 'haszon', name: 'Pest Haszonjármű Centrum', d: 'X.', x: 95.0, z: 1.2, street: 'Jászberényi út', h: [8, 17, 12] },
   { id: 'haszon-xx', type: 'haszon', name: 'Kisteher-Bérlő Kft.', d: 'XX.', x: 50.4, z: 80.1, street: 'Határ út', h: [7, 18, 12] },
+  // technical inspection stations
+  { id: 'vizsga-xi', type: 'vizsga', name: 'Budafoki Vizsgaállomás', d: 'XI.', x: -8.6, z: 58.2, street: 'Budafoki út', h: [7, 17, 12] },
+  { id: 'vizsga-xiv', type: 'vizsga', name: 'Zuglói Műszaki Vizsgaközpont', d: 'XIV.', x: 66.1, z: -38.4, street: 'Mogyoródi út', h: [7, 18, 0] },
+  { id: 'vizsga-iv', type: 'vizsga', name: 'Megyeri Vizsgabázis', d: 'IV.', x: 30.3, z: -95.6, street: 'Megyeri út', h: [8, 17, 12] },
+  // detailing
+  { id: 'kozm-ii', type: 'kozmetika', name: 'Fényes Autókozmetika', d: 'II.', x: -31.4, z: -24.8, street: 'Szilágyi Erzsébet fasor', h: [8, 18, 14] },
+  { id: 'kozm-ix', type: 'kozmetika', name: 'Ferencvárosi Autóápoló Stúdió', d: 'IX.', x: 26.2, z: 31.5, street: 'Soroksári út', h: [8, 19, 15] },
+  { id: 'kozm-xiii', type: 'kozmetika', name: 'Polír Pont', d: 'XIII.', x: 9.1, z: -52.3, street: 'Váci út', h: [9, 18, 13] },
+  // auction
+  { id: 'aukcio-xviii', type: 'aukcio', name: 'Pesti Autóaukció', d: 'XVIII.', x: 121.5, z: 68.4, street: 'Gyömrői út', h: [8, 17, 0] },
 ];
 
 // The bigger towns: centre and a few main roads; shops are spread around the centre.
@@ -59,7 +74,7 @@ const TOWNS = [
   { town: 'Székesfehérvár', pre: 'Alba', x: -484.2, z: 338.8, roads: ['Berényi út', 'Balatoni út'] },
   { town: 'Nyíregyháza', pre: 'Nyírség', x: 2002.3, z: -506.6, roads: ['Debreceni út', 'Tokaji út'] },
 ];
-const OFF = [[12, 6], [-10, 9], [8, -12], [-14, -6], [4, 15], [-6, -14], [15, -4]];
+const OFF = [[12, 6], [-10, 9], [8, -12], [-14, -6], [4, 15], [-6, -14], [15, -4], [-17, 3], [3, -18], [18, 11], [-9, 17]];
 function townVenues() {
   const out = [];
   for (const t of TOWNS) {
@@ -76,6 +91,9 @@ function townVenues() {
       add('gumis', `${t.pre} Gumiszerviz`, { h: [8, 17, 12] });
     }
     add('alkatresz', `AutóPont Alkatrész ${t.town}`, { h: [7, 18, 13], price: 1.02, deliver: 15 });
+    add('vizsga', `${t.pre} Vizsgaállomás`, { h: [7, 17, 12] });
+    add('kozmetika', `${t.pre} Autókozmetika`, { h: [8, 18, 13] });
+    if (t.town === 'Győr') add('aukcio', 'Nyugat-dunántúli Autóaukció', { h: [8, 17, 0] });
   }
   return out;
 }

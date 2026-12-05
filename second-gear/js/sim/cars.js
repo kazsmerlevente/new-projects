@@ -35,6 +35,10 @@ export function overall(comps) {
 }
 
 // Faults count fully if known; unknown faults are what a buyer cannot see.
+// The game clock, for what depends on the date and not just the year (the technical inspection's expiry).
+let CLOCK = 0;
+export const setClock = t => { CLOCK = t; };
+const DAY_MS = 86400000;
 export function value(car, nowYear, { includeHidden = false } = {}) {
   const m = modelOf(car), age = ageOf(car, nowYear);
   // hybrid versions of a model cost more new and keep part of that premium (a plug-in loses more of it)
@@ -53,6 +57,8 @@ export function value(car, nowYear, { includeHidden = false } = {}) {
   v *= 0.55 + 0.65 * cond / 100;
   // a car that was a write-off stays one in the registry: buyers pay less for it even when it is perfectly repaired
   if (car.salvage) v *= 0.85;
+  // the technical inspection: an expired one puts buyers off, a fresh one (18+ months left) is worth a little extra
+  if (car.mot != null && CLOCK) v *= car.mot < CLOCK ? 0.94 : car.mot - CLOCK >= 540 * DAY_MS ? 1.03 : 1;
   const clean = v;
   for (const f of car.faults) {
     if (f.fixed || (!f.known && !includeHidden)) continue;
