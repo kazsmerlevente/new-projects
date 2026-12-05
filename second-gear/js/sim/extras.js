@@ -45,7 +45,9 @@ export const kozmCost = c => Math.round((140 + 70 * cls(c) + (c.faults.some(f =>
 export const KOZM_HOURS = 6;
 
 // ---------- Booking an outside service: inspection or detailing ----------
-const svcVenue = (svc, id) => { const v = VENUES[id]; return v && v.type === (svc === 'mot' ? 'vizsga' : 'kozmetika') ? v : null; };
+export const SVC_NAME = { mot: 'műszaki vizsga', ered: 'eredetiségvizsgálat', kozm: 'autókozmetika' };
+export const svcType = svc => svc === 'kozm' ? 'kozmetika' : 'vizsga';
+const svcVenue = (svc, id) => { const v = VENUES[id]; return v && v.type === svcType(svc) ? v : null; };
 export function svcDate(v) {
   const d = new Date(S().t + DAY); d.setHours(0, 0, 0, 0);
   // inspection stations are booked a day or two ahead, detailing studios take the car the next morning
@@ -54,7 +56,7 @@ export function svcDate(v) {
 }
 export function svcQuote(c, svc, venueId) {
   const v = svcVenue(svc, venueId); if (!v) return null;
-  return { v, cost: svc === 'mot' ? MOT_FEE : kozmCost(c), pickup: G.pickupFee(v, c), at: svcDate(v), hours: svc === 'mot' ? 1.5 : KOZM_HOURS };
+  return { v, cost: svc === 'mot' ? MOT_FEE : svc === 'ered' ? ORIGIN_FEE : kozmCost(c), pickup: G.pickupFee(v, c), at: svcDate(v), hours: svc === 'mot' ? 1.5 : svc === 'ered' ? 1 : KOZM_HOURS };
 }
 // Places of a type nearest to the car (or the player).
 export function nearest(type, c, n = 6) {
@@ -65,6 +67,7 @@ export function bookSvc(carId, svc, venueId) {
   const c = G.car(carId); if (!c || c.place.kind !== 'prop') return { err: 'Az autónak az egyik helyeden kell állnia.' };
   if (c.booking || c.svc) return { err: 'Erre az autóra már van időpontod.' };
   if (svc === 'kozm' && c.kozm) return { err: 'Ez az autó már járt autókozmetikában.' };
+  if (svc === 'ered' && originOk(c)) return { err: 'Ennek az autónak érvényes eredetiségvizsgálata van.' };
   const q = svcQuote(c, svc, venueId); if (!q) return { err: 'Nincs ilyen hely.' };
   c.svc = { svc, at: q.at, venue: q.v.id };
   G.log(`Időpont: ${q.v.name}, ${fmtDate(q.at)}, ${carName(c)}. Akkor jönnek érte; ${eur(q.cost + q.pickup)} (szállítással) akkor fizetendő.`);
@@ -80,7 +83,7 @@ function startSvc(c) {
   if (G.saleOf(c.id)) return drop('az autó meg van hirdetve.');
   const q = svcQuote(c, b.svc, v.id);
   if (S().money < q.cost + q.pickup) return drop(`nem volt elég pénzed (${eur(q.cost + q.pickup)} kellett volna).`);
-  G.pay(q.cost + q.pickup, `${v.name}: ${carName(c)} (${b.svc === 'mot' ? 'műszaki vizsga' : 'autókozmetika'}, szállítással)`); c.spent = (c.spent || 0) + q.cost + q.pickup;
+  G.pay(q.cost + q.pickup, `${v.name}: ${carName(c)} (${SVC_NAME[b.svc]}, szállítással)`); c.spent = (c.spent || 0) + q.cost + q.pickup;
   const until = addOpenHours(v, S().t + HOUR, q.hours);
   c.place = { kind: 'shop', until, back: c.place.id, work: [], venue: v.id, svc: b.svc };
   G.log(`Elvitték ide: ${v.name}, ${carName(c)}. Visszahozzák: ${fmtDate(until)}.`, 'info', { open: { car: c.id } });
@@ -105,6 +108,43 @@ G.shopDone.mot = c => {
     G.log(`Átment a műszaki vizsgán: ${carName(c)}. Két évig érvényes, ez az árán is meglátszik.`, 'good', { open: { car: c.id } });
   }
 };
+// ---------- Originality check (eredetiségvizsgálat) ----------
+// Needed for the registration, valid for 60 days. A careful buyer has it done before the sale, with the seller: a stolen
+// car is then found before any money changes hands (a thief usually finds an excuse not to go). Done after the purchase,
+// a stolen car is taken by the police and the price is lost.
+export const ORIGIN_FEE = 80, ORIGIN_DAYS = 60;
+export const originOk = c => !!(c.origin && c.origin + ORIGIN_DAYS * DAY > S().t);
+G.shopDone.ered = c => {
+  const v = VENUES[c.place.venue];
+  c.place = { kind: 'prop', id: c.place.back };
+  if (c.stolen) { G.confiscate(c, `Az eredetiségvizsgálaton (${v.name}) kiderült, hogy az autót lopták: az alvázszám körözött járműé.`); return; }
+  c.origin = S().t; c.history.push({ t: S().t, text: `Eredetiségvizsgálat: rendben (${v.name})` });
+  G.log(`Eredetiségvizsgálat rendben: ${carName(c)}. Most már átírható.`, 'good', { open: { car: c.id } });
+};
+export function originCheckListing(id) {
+  const l = G.listing(id), at = S().player.at;
+  if (!l || at.kind !== 'listing' || at.id !== id || G.busy()) return { err: 'Ehhez az eladónál kell lenned.' };
+  if (l.car.origin || l.checkRefused) return { err: 'Ezt már megkérdezted.' };
+  if (S().money < ORIGIN_FEE) return { err: 'Nincs rá elég pénzed.' };
+  // a thief nearly always finds an excuse; now and then an honest private seller just cannot be bothered either
+  if (R() < (l.car.stolen ? 0.75 : l.seller.dealer ? 0 : 0.08)) {
+    l.checkRefused = true;
+    G.log(`${l.seller.name} kitér előle: „Most nem érek rá vizsgára menni, és amúgy is minden papír rendben van.” Gyanús.`, 'warn', { open: { listing: id } });
+    G.emit('cars'); return { ok: true, refused: true };
+  }
+  G.pay(ORIGIN_FEE, `Eredetiségvizsgálat vétel előtt: ${carName(l.car)}`);
+  S().player.task = { type: 'wait', end: S().t + 2 * HOUR, label: 'Eredetiségvizsgálat az eladóval' };
+  if (l.car.stolen) {
+    S().listings = S().listings.filter(x => x !== l);
+    S().player.at = { kind: 'listing', id: null, x: l.x, z: l.z };
+    G.log(`Az eredetiségvizsgálaton kiderült, hogy az autót lopták. A vizsgaállomás értesítette a rendőrséget, az eladót előállították. Szerencsére még nem fizettél: csak a vizsga díja (${eur(ORIGIN_FEE)}) és az időd ment rá. Keress másik autót!`, 'bad');
+  } else {
+    l.car.origin = S().t;
+    G.log(`Eredetiségvizsgálat rendben: ${carName(l.car)}. Ha megveszed, ${ORIGIN_DAYS} napig érvényes az átíráshoz.`, 'good', { open: { listing: id } });
+  }
+  G.emit('cars'); return { ok: true };
+}
+
 G.shopDone.kozm = c => {
   const v = VENUES[c.place.venue];
   c.place = { kind: 'prop', id: c.place.back };
@@ -131,6 +171,7 @@ hooks.bought.push(c => {
 });
 export const unregistered = () => S().cars.filter(c => c.reg === false);
 function doRegister(c, who) {
+  if (!originOk(c)) return { err: 'Az átíráshoz érvényes eredetiségvizsgálat kell: vidd el egy vizsgaállomásra.' };
   const fee = regFee(c);
   if (S().money < fee) return { err: `Nincs elég pénzed (${eur(fee)}).` };
   G.pay(fee, `Átírás online (vagyonszerzési illeték, ügyintézés): ${carName(c)}`); c.spent = (c.spent || 0) + fee;
@@ -171,6 +212,11 @@ function staffRegistrations() {
     const e = s.staff.find(x => x.id === c.regBy);
     if (!e) { c.regBy = null; G.log(`Az átírás (${carName(c)}) gazdátlan maradt: a munkatárs már nem dolgozik nálad.`, 'warn', { open: { car: c.id } }); continue; }
     if (e.trip || e.busyUntil > s.t) continue;
+    // without an originality check they book one first, at the nearest station
+    if (!originOk(c)) {
+      if (!c.svc && !c.booking && c.place.kind === 'prop' && !(c.place.kind === 'shop')) { const v = nearest('vizsga', c, 1)[0]; const r = bookSvc(c.id, 'ered', v.id); if (r.ok) { e.busyUntil = s.t + 15 * MIN; G.log(`${e.name} időpontot foglalt eredetiségvizsgálatra: ${carName(c)}, ${fmtDate(r.at)}.`); } }
+      continue;
+    }
     // an overloaded employee puts it off, or gets the form wrong and has to submit it again
     if (R() < errRate(e)) {
       staffSlip(e);

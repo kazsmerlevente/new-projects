@@ -371,6 +371,11 @@ function travelBox(dest, kind, id) {
   return `<div class="box"><b>Odamegyek</b>${rows}${!opts.car && G.personalCar() && G.personalCar().place.kind === 'prop' ? '<span class="hint">Az autód máshol áll, ezért most csak tömegközlekedéssel vagy taxival mehetsz.</span>' : ''}</div>`;
 }
 
+function originRow(l) {
+  if (l.car.origin) return `<span class="hint" style="color:var(--good)">✔ Eredetiségvizsgálat: rendben (${X.ORIGIN_DAYS} napig érvényes az átíráshoz).</span>`;
+  if (l.checkRefused) return `<span class="hint" style="color:var(--warn)">Az eladó nem akart eredetiségvizsgálatra menni. Gyanús: lehet, hogy az autóval valami nincs rendben (bár néha a becsületes eladó is csak lusta elmenni).</span>`;
+  return `<div class="row"><button class="btn sm" data-a="origin">Eredetiségvizsgálat az eladóval (${eur(X.ORIGIN_FEE)}, 2 óra)</button></div><span class="hint">Az átíráshoz amúgy is kell. Ha vétel előtt csináltatod, egy lopott autó még azelőtt kiderül, hogy fizetnél.</span>`;
+}
 function repBox(l) {
   const r = sellerRep(l), d = G.dealerOf(l);
   const txt = d ? (d.rating >= 4.3 ? 'Jó hírű kereskedés: a vevők szerint korrekt, a hibákat általában elmondja, de az árai magasabbak.' : d.rating >= 3.3 ? 'Átlagos megítélésű kereskedés.' : 'Rossz hírű kereskedés: olcsóbb, de a vevők gyakran panaszkodnak eltitkolt hibákra.')
@@ -388,6 +393,7 @@ function viewListing(id) {
     const bo = G.buyOptions(id);
     act = `<div class="box"><b>Az eladónál vagy</b>
       <div class="row">${!l.looked ? `<button class="btn sm" data-a="look">Körbenézem (30 perc, ingyen)</button>` : ''}${!l.inspected ? `<button class="btn sm" data-a="inspect">${G.hasVehicle('szerelo') ? 'Diagnosztika a szerelőautóval (ingyen, 1,5 óra)' : `Szervizes átvizsgálás (${eur(G.inspectCost(c))}, 2 óra)`}</button>` : ''}</div>
+      ${originRow(l)}
       ${l.agreed ? `<p>Megegyeztetek: <b>${eur(l.agreed)}</b></p>` : l.tries >= 3 ? `<p class="muted">Az eladó nem alkuszik tovább. Ár: ${eur(l.counter || l.ask)}</p>` : `<div class="row"><input type="number" id="offerIn" placeholder="Ajánlatod (€)" value="${l.counter || Math.round(l.ask * 0.88 / 50) * 50}" style="flex:1" inputmode="numeric" aria-label="Ajánlatod"><button class="btn sm" data-a="haggle">Ajánlatot teszek</button></div><span class="hint">Még ${3 - l.tries} ajánlatot tehetsz. A talált hibákkal érvelhetsz az ár ellen.</span>`}
       <button class="btn main" data-a="buy">Megveszem ${eur(l.agreed || (l.tries >= 3 && l.counter) || l.ask)} összegért</button>
       ${S.money < price ? `<span class="hint" style="color:var(--bad)">Nincs elég pénzed.</span>` : ''}</div>`;
@@ -411,7 +417,7 @@ function viewListing(id) {
 function carStatus(c) {
   const S = G.S, pl = c.place;
   if (pl.kind === 'prop') return `${PROPERTIES[pl.id].name}${c.booking ? `, szervizidőpont: ${fmtDate(c.booking.at)} (${esc((G.VENUES[c.booking.venue] || SHOP).name)})` : ''}${c.svc ? `, időpont: ${fmtDate(c.svc.at)} (${esc(G.VENUES[c.svc.venue].name)})` : ''}`;
-  if (pl.kind === 'shop' && pl.svc) return `${pl.svc === 'mot' ? 'Műszaki vizsgán' : 'Autókozmetikában'} (${esc(G.VENUES[pl.venue].name)}), visszahozzák: ${fmtDate(pl.until)}`;
+  if (pl.kind === 'shop' && pl.svc) return `${{ mot: 'Műszaki vizsgán', ered: 'Eredetiségvizsgálaton', kozm: 'Autókozmetikában' }[pl.svc]} (${esc(G.VENUES[pl.venue].name)}), visszahozzák: ${fmtDate(pl.until)}`;
   if (pl.kind === 'shop' && pl.ws) return `Saját műhelyben (${PROPERTIES[pl.ws].name}), ${Math.round(SV.jobProgress(c) * 100)}% kész`;
   if (pl.kind === 'shop') return `Szervizben (${esc((G.VENUES[pl.venue] || SHOP).name)}), kész: ${fmtDate(pl.until)}`;
   if (pl.kind === 'transit') return `Tréleren, érkezik: ${fmtDate(pl.until)}`;
@@ -448,7 +454,7 @@ function viewCar(id) {
       <div class="row"><input type="number" id="askIn" value="${suggested}" style="flex:1" inputmode="numeric" aria-label="Eladási ár"><button class="btn sm main" data-a="list">${G.prop(c.place.id) && G.prop(c.place.id).dealer === 'open' ? 'Kiállítom a kereskedésben (ingyen)' : `Meghirdetem (${AD_FEE} €)`}</button></div>
       <span class="hint">Becsült piaci érték: ${eur(val)}. Magasabb árnál kevesebb vevő jelentkezik, de alkudni mindig fognak.</span>
       <button class="btn sm" data-a="trader">Azonnal eladom felvásárlónak: ${eur(G.traderPrice(c))}</button></div>`;
-    if (c.svc) act += `<div class="box"><b>${c.svc.svc === 'mot' ? 'Műszaki vizsga' : 'Autókozmetika'}: ${fmtDate(c.svc.at)}, ${esc(G.VENUES[c.svc.venue].name)}</b><span class="hint">Akkor jönnek érte, és akkor kell fizetni.</span><button class="btn sm danger" data-a="unsvc">Időpont lemondása</button></div>`;
+    if (c.svc) act += `<div class="box"><b>${{ mot: 'Műszaki vizsga', ered: 'Eredetiségvizsgálat', kozm: 'Autókozmetika' }[c.svc.svc]}: ${fmtDate(c.svc.at)}, ${esc(G.VENUES[c.svc.venue].name)}</b><span class="hint">Akkor jönnek érte, és akkor kell fizetni.</span><button class="btn sm danger" data-a="unsvc">Időpont lemondása</button></div>`;
     else act += `<div class="box"><b>Vizsga és kozmetika</b><div class="row"><button class="btn sm" data-a="mot">Műszaki vizsgára viszem…</button><button class="btn sm" data-a="kozm" ${c.kozm ? 'disabled' : ''}>${c.kozm ? 'Már járt kozmetikában' : 'Autókozmetikába viszem…'}</button></div><span class="hint">A friss (legalább másfél évig érvényes) műszaki vizsga kb. 3%-kal emeli az árat, a lejárt kb. 6%-kal csökkenti. A kozmetika polírozással, kárpittisztítással a karosszérián és a belső téren javít, többet, mint a saját takarítás.</span></div>`;
     if (c.booking) act += `<div class="box"><b>Szervizidőpont: ${fmtDate(c.booking.at)}, ${esc((G.VENUES[c.booking.venue] || SHOP).name)}</b><span class="hint">Akkor jönnek érte, és akkor kell fizetni. Ha addig meghirdeted vagy elviszed máshová, az időpont elmarad.</span><button class="btn sm danger" data-a="unbook">Időpont lemondása</button></div>`;
     act += `<div class="box"><b>Javítás és felújítás</b><div class="row"><button class="btn sm" data-a="shop">Szervizbe viszem…</button><button class="btn sm" data-a="detail" ${c.detailed ? 'disabled' : ''}>${c.detailed ? 'Már kitakarítottad' : 'Kitakarítom magam (4 óra, 25 €)'}</button></div><span class="hint">Szerviz: ${esc(SHOP.name)}, ${SHOP.d} ker. Hétköznap 8–17, szombaton 8–12. Elszállítják és visszahozzák (40 €). Első szabad időpont: ${fmtDate(G.shopDate())}.</span></div>`;
@@ -556,7 +562,7 @@ function viewVenue(id) {
   if (v.type === 'vizsga' || v.type === 'kozmetika') {
     const mot = v.type === 'vizsga', mine = S.cars.filter(c => (c.place.kind === 'shop' && c.place.venue === id) || (c.svc && c.svc.venue === id));
     act += `<div class="box"><b>${mot ? `Műszaki vizsga: ${eur(X.MOT_FEE)} + szállítás` : 'Polírozás, kárpittisztítás: kb. 200–320 €, kategóriától függően'}</b><span class="hint">${mot
-      ? `Elhozzák az autót, megvizsgálják, és visszaviszik. Megbukik, ha fék-, futómű-, gumi-, rozsda- vagy súlyos karosszériahibája van; a vizsgán a rejtett ilyen hibák is kiderülnek. Ha átmegy, ${X.MOT_YEARS} évig érvényes.`
+      ? `Elhozzák az autót, megvizsgálják, és visszaviszik. Megbukik, ha fék-, futómű-, gumi-, rozsda- vagy súlyos karosszériahibája van; a vizsgán a rejtett ilyen hibák is kiderülnek. Ha átmegy, ${X.MOT_YEARS} évig érvényes. Eredetiségvizsgálatot is végeznek (${eur(X.ORIGIN_FEE)}), ez az átíráshoz kell: a lopott autó itt derül ki.`
       : `Egy nap alatt végeznek: a karosszéria és a belső tér is szebb lesz, a kopott kárpitot is rendbe hozzák. Autónként egyszer van értelme.`} Első szabad időpont: ${fmtDate(X.svcDate(v))}. Az autó lapjáról küldheted ide.</span>
     ${mine.length ? `<span class="hint">Autóid itt: ${mine.map(c => esc(carName(c))).join(', ')}.</span>` : ''}</div>`;
   }
@@ -715,6 +721,7 @@ $('pbody').addEventListener('click', e => {
     if (a === 'showmap' && l) { setView('map'); M.focus(l.x, l.z, 30); return; }
     if (a === 'look') res(G.lookAround(id));
     if (a === 'inspect') res(G.inspect(id));
+    if (a === 'origin') res(X.originCheckListing(id));
     if (a === 'haggle') res(G.haggle(id, +$('offerIn').value));
     if (a === 'buy') buyDialog(id);
     return;
@@ -736,7 +743,7 @@ $('pbody').addEventListener('click', e => {
     if (a === 'shop') shopDialog(id);
     if (a === 'unbook') res(G.cancelBooking(id));
     if (a === 'unsvc') res(X.cancelSvc(id));
-    if (a === 'mot' || a === 'kozm') svcDialog(c, a);
+    if (a === 'mot' || a === 'kozm' || a === 'ered') svcDialog(c, a);
     if (a === 'reg') confirmDlg('Átírás online', `${carName(c)}: ${eur(X.regFee(c))} illeték és díj, fél óra ügyintézés.`, 'Intézem', () => res(X.register(id)));
     if (a === 'regby') { const v = $('regEmp').value; res(X.assignReg(id, v === 'any' ? (B.leastLoaded() || {}).id : v)); }
     if (a === 'unregby') res(X.assignReg(id, null));
@@ -794,16 +801,18 @@ function confirmDlg(title, text, ok, fn) {
 // Registration of a bought car: online, by the player or an employee.
 function regBox(c) {
   const S = G.S, by = c.regBy && S.staff.find(e => e.id === c.regBy);
-  return `<div class="box warnbox"><b>Át kell írni a cég nevére: ${fmtDate(c.regDue)}-ig</b><span class="hint">Amíg nincs átírva, nem hirdetheted meg. Online intézhető: kb. ${eur(X.regFee(c))} illeték és díj.${c.regFined ? ' A határidő lejárt, a bírságot már kiszabták.' : ` Határidő után ${eur(X.REG_FINE)} bírság jár.`} Kereskedési engedéllyel nem kell átírni: az autó a kereskedői készletbe kerül.</span>
-    ${by ? `<span class="hint">${esc(by.name)} intézi, munkaidőben (H–P 8–17).</span><div class="row"><button class="btn sm" data-a="unregby">Visszaveszem</button><button class="btn sm main" data-a="reg" ${G.busy() ? 'disabled' : ''}>Inkább most magam intézem</button></div>`
-      : `<div class="row"><button class="btn sm main" data-a="reg" ${G.busy() ? 'disabled' : ''}>Átíratom online (fél óra)</button></div>
+  const orig = X.originOk(c) ? '<span class="hint" style="color:var(--good)">✔ Eredetiségvizsgálat megvan.</span>'
+    : `<span class="hint">Előbb eredetiségvizsgálat kell (${eur(X.ORIGIN_FEE)} + szállítás, vizsgaállomáson)${by ? `: ${esc(by.name)} ezt is lefoglalja` : ''}.</span>${c.svc && c.svc.svc === 'ered' ? '' : '<div class="row"><button class="btn sm" data-a="ered">Eredetiségvizsgálatra viszem…</button></div>'}`;
+  return `<div class="box warnbox"><b>Át kell írni a cég nevére: ${fmtDate(c.regDue)}-ig</b>${orig}<span class="hint">Amíg nincs átírva, nem hirdetheted meg. Online intézhető: kb. ${eur(X.regFee(c))} illeték és díj.${c.regFined ? ' A határidő lejárt, a bírságot már kiszabták.' : ` Határidő után ${eur(X.REG_FINE)} bírság jár.`} Kereskedési engedéllyel nem kell átírni: az autó a kereskedői készletbe kerül.</span>
+    ${by ? `<span class="hint">${esc(by.name)} intézi, munkaidőben (H–P 8–17).</span><div class="row"><button class="btn sm" data-a="unregby">Visszaveszem</button><button class="btn sm main" data-a="reg" ${G.busy() || !X.originOk(c) ? 'disabled' : ''}>Inkább most magam intézem</button></div>`
+      : `<div class="row"><button class="btn sm main" data-a="reg" ${G.busy() || !X.originOk(c) ? 'disabled' : ''}>Átíratom online (fél óra)</button></div>
     ${S.staff.length ? `<div class="row"><select id="regEmp" aria-label="Munkatárs">${S.staff.map(e => `<option value="${e.id}">${esc(e.name)} (leterheltség ${B.loadOf(e).total}%)</option>`).join('')}${S.staff.length > 1 ? '<option value="any">Mindig a legkevésbé leterhelt munkatárs</option>' : ''}</select><button class="btn sm" data-a="regby">Rábízom</button><button class="btn sm" data-a="regauto">Mindig így legyen</button></div>` : '<span class="hint">Ha lesz alkalmazottad, rábízhatod.</span>'}`}
     ${S.regAuto ? `<span class="hint">Az új autók átírását automatikusan ${S.regAuto === 'any' ? 'a legkevésbé leterhelt munkatárs' : esc((S.staff.find(e => e.id === S.regAuto) || {}).name || '')} intézi.</span>` : ''}</div>`;
 }
 // Technical inspection or detailing: the nearest places, the price and the first free date.
 function svcDialog(c, svc) {
-  const type = svc === 'mot' ? 'vizsga' : 'kozmetika', qs = X.nearest(type, c).map(v => X.svcQuote(c, svc, v.id));
-  modal(`<h2>${svc === 'mot' ? 'Műszaki vizsga' : 'Autókozmetika'}</h2><p class="hint">${esc(carName(c))}. Az időpontban elviszik, és ${svc === 'mot' ? 'a vizsga után' : 'elkészülés után'} visszahozzák. Fizetni az elszállításkor kell.${svc === 'mot' && X.motFaults(c).length ? ` Figyelem: ismert hibái miatt most megbukna (${X.motFaults(c).map(f => esc(faultName(f))).join(', ')}).` : ''}</p>
+  const type = X.svcType(svc), qs = X.nearest(type, c).map(v => X.svcQuote(c, svc, v.id)), nm = X.SVC_NAME[svc];
+  modal(`<h2>${nm[0].toUpperCase() + nm.slice(1)}</h2><p class="hint">${esc(carName(c))}. Az időpontban elviszik, és ${svc === 'kozm' ? 'elkészülés után' : 'a vizsga után'} visszahozzák. Fizetni az elszállításkor kell.${svc === 'mot' && X.motFaults(c).length ? ` Figyelem: ismert hibái miatt most megbukna (${X.motFaults(c).map(f => esc(faultName(f))).join(', ')}).` : ''}</p>
   ${qs.map(q => `<button class="btn opt" data-a="v:${q.v.id}"><span>${esc(q.v.name)}<br><small>${esc(q.v.locShort)} · első időpont: ${fmtDate(q.at)} · szállítás ${eur(q.pickup)}</small></span><b>${eur(q.cost + q.pickup)}</b></button>`).join('')}
   <button class="btn" data-a="no">Mégse</button>`, (a, close) => {
     close(); if (!a.startsWith('v:')) return;
