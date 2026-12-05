@@ -38,17 +38,17 @@ export const ROLES = {
 };
 const NEEDS = { elektr: 'diag', gumi: 'gumi' };
 
-export const isWorkshop = id => (PROPERTIES[id].bays || 0) > 0;
+export const isWorkshop = id => G.baysOf(id) > 0;
 export const ws = id => G.prop(id);
 export const mechsAt = id => S().mechs.filter(m => m.base === id);
 export const myWorkshops = () => S().props.filter(p => isWorkshop(p.id)).map(p => p.id);
 export const ready = id => { const p = G.prop(id); return !!(p && p.equip && p.equip.alap && p.svcPermit); };
-export const mechSeats = id => (PROPERTIES[id].bays || 0) * MECHS_PER_BAY;
+export const mechSeats = id => G.baysOf(id) * MECHS_PER_BAY;
 
 hooks.load.push(s => { s.mechs ||= []; s.mechAd ||= null; for (const p of s.props) p.equip ||= {}; });
 hooks.newGame.push(s => { s.mechs = []; });
 
-export function equipCost(id, k) { const e = EQUIPMENT[k]; return e.perBay ? e.price * PROPERTIES[id].bays : e.price; }
+export function equipCost(id, k) { const e = EQUIPMENT[k]; return e.perBay ? e.price * G.baysOf(id) : e.price; }
 export function buyEquip(id, k) {
   const p = G.prop(id); if (!p || !isWorkshop(id)) return { err: 'Ez nem a te műhelyed.' };
   if (p.equip[k]) return { err: 'Ez már megvan.' };
@@ -68,6 +68,38 @@ export function applyPermit(id) {
   mail('Budapest Főváros Kormányhivatala', 'Bejelentés nyilvántartásba véve: gépjárműjavítás', [`A ${PROPERTIES[id].name} (${PROPERTIES[id].d} ker.) telephelyen a gépjárműjavító tevékenységet nyilvántartásba vettük.`, `A veszélyes hulladék (fáradt olaj, akkumulátor, szűrők) elszállítására kötött szerződés havi díja ${eur(PERMIT.monthly)}.`], { kind: 'good' });
   return { ok: true };
 }
+
+// ---------- workshops built on a yard ----------
+// Not for sale or rent on their own: only built next to a medium or large yard, equipment included.
+export const YARD_WS = {
+  muhely:  { name: 'Kis műhely', bays: 4, cost: 40000, upkeep: 650, days: 21, equip: ['alap', 'gumi'], note: '4 állás, emelők, szerszámok és gumiszerelő gép. Fenntartás 650 €/hó.' },
+  csarnok: { name: 'Szervizcsarnok', bays: 8, cost: 100000, upkeep: 1600, days: 45, equip: ['alap', 'gumi', 'diag'], note: '8 állás, emelők, szerszámok, gumiszerelő gép és diagnosztikai műszer. Fenntartás 1600 €/hó.' },
+};
+export const WS_UPGRADE = 70000; // a small workshop extended into a hall
+export function wsOptions(id) {
+  const p = G.prop(id), d = PROPERTIES[id];
+  if (!p || !d.ws || p.wsBuild) return [];
+  return d.ws.filter(k => k !== p.ws && !(p.ws === 'csarnok')).map(k => ({ k, ...YARD_WS[k], price: p.ws === 'muhely' && k === 'csarnok' ? WS_UPGRADE : YARD_WS[k].cost }));
+}
+export function buildWs(id, k) {
+  const o = wsOptions(id).find(x => x.k === k);
+  if (!o) return { err: 'Ez itt nem építhető.' };
+  if (S().money < o.price) return { err: `Nincs elég pénzed (${eur(o.price)}).` };
+  const p = G.prop(id), d = PROPERTIES[id];
+  G.pay(o.price, `${p.ws ? 'Bővítés szervizcsarnokká' : o.name + ' építése'}: ${d.name}`);
+  p.wsBuild = { k, until: S().t + o.days * DAY };
+  mail('Csarnokép Kft.', `Szerződés: ${o.name.toLowerCase()} építése`, [`Köszönjük a megbízást! A ${d.name} (${d.d} ker.) telephelyen megkezdjük a munkát.`, `Várható átadás: ${fmtDate(p.wsBuild.until)}, a gépeket beüzemelve adjuk át.`, p.ws ? 'Az építkezés alatt a régi műhely tovább működik.' : 'Dolgozni a szerviztevékenység bejelentése után lehet benne.']);
+  return { ok: true };
+}
+hooks.daily.push(() => {
+  for (const p of S().props) if (p.wsBuild && p.wsBuild.until <= S().t) {
+    const w = YARD_WS[p.wsBuild.k]; delete p.wsBuild;
+    p.ws = Object.keys(YARD_WS).find(k => YARD_WS[k] === w); p.bays = w.bays;
+    for (const e of w.equip) p.equip[e] ||= S().t;
+    G.log(`Elkészült: ${w.name.toLowerCase()} (${PROPERTIES[p.id].name}).`, 'good');
+    mail('Csarnokép Kft.', `Átadás: ${w.name.toLowerCase()}`, [`Átadtuk itt: ${PROPERTIES[p.id].name}.`, `${w.bays} állás, beüzemelt gépekkel. ${p.svcPermit ? 'Szerelőket felvehetsz.' : 'A munkához még be kell jelenteni a szerviztevékenységet.'}`], { kind: 'good' });
+  }
+});
 
 // ---------- hiring mechanics ----------
 export function postMechAd(id, role) {
@@ -177,7 +209,7 @@ hooks.hourly.push(() => {
     const p = G.prop(wsId); if (!ready(wsId)) continue;
     const mechs = mechsAt(wsId).filter(m => s.t - m.hired > 12 * HOUR); if (!mechs.length) continue;
     const boss = mechs.some(m => m.role === 'vezeto') ? 1.12 : 1;
-    const jobs = jobsAt(wsId).slice(0, PROPERTIES[wsId].bays);
+    const jobs = jobsAt(wsId).slice(0, G.baysOf(wsId));
     let idle = 0;
     for (const m of mechs) {
       const r = ROLES[m.role], sp = (0.6 + m.skill / 140) * boss;
@@ -210,7 +242,8 @@ hooks.monthly.push(charge => {
   }
   for (const wsId of myWorkshops()) {
     const p = G.prop(wsId);
-    if (p.equip.alap) charge(BAY_UPKEEP * PROPERTIES[wsId].bays, `Műhely rezsije (energia, fűtés, sűrített levegő): ${PROPERTIES[wsId].name}`);
+    if (p.ws) charge(YARD_WS[p.ws].upkeep, `${YARD_WS[p.ws].name} fenntartása (energia, fűtés, karbantartás): ${PROPERTIES[wsId].name}`);
+    else if (p.equip.alap) charge(BAY_UPKEEP * G.baysOf(wsId), `Műhely rezsije (energia, fűtés, sűrített levegő): ${PROPERTIES[wsId].name}`);
     if (p.svcPermit) charge(PERMIT.monthly, `Veszélyes hulladék elszállítása: ${PROPERTIES[wsId].name}`);
     if (p.equip.diag) charge(EQUIPMENT.diag.monthly, `Diagnosztikai szoftverlicenc: ${PROPERTIES[wsId].name}`);
   }

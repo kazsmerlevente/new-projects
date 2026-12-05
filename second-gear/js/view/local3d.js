@@ -250,6 +250,23 @@ export function buildScene(spec) {
     for (let x = x0 + 4; x < x1; x += 5.6) { b.plane(0.1, 2.1, m.white, x, 0.012, zFront + 4.5); b.plane(0.1, 2.1, m.white, x, 0.012, zBack - 4.5); }
     return { near: zFront + 4.5, far: zBack - 4.5 };
   };
+  // a service hall with roller doors facing +z; returns the bay positions
+  const serviceHall = (sx, z0, D, n, col, sub, wallMat = m.panel) => {
+    const SW = n * 5.5, SH = 5.2, out = [];
+    b.box(SW, SH, 0.3, wallMat, sx, 0, z0 - D / 2 + 0.15); b.box(0.3, SH, D, wallMat, sx + SW / 2 - 0.15, 0, z0); b.box(0.3, SH, D, wallMat, sx - SW / 2 + 0.15, 0, z0);
+    b.box(SW + 0.5, 0.45, D + 0.5, m.tin, sx, SH, z0);
+    b.plane(SW, D, m.garageFloor, sx, 0.02, z0);
+    b.box(SW, SH - 4.2, 0.3, wallMat, sx, 4.2, z0 + D / 2 - 0.15);
+    for (let k = 0; k < n; k++) {
+      const dx = sx - SW / 2 + 2.75 + k * 5.5; shutter(b, dx, z0 + D / 2, 3.6, 4.2, true, rnd);
+      for (let q = 0; q <= 1; q++) { const xl = q ? dx + 1.8 : dx - 2.75, xr = q ? dx + 2.75 : dx - 1.8; b.box(xr - xl, 4.2, 0.3, wallMat, (xl + xr) / 2, 0, z0 + D / 2 - 0.15); }
+      for (const sd of [-1, 1]) b.box(0.35, 3.8, 0.35, m.blueLift, dx + sd * 1.6, 0, z0);
+      out.push([dx, 0.02, z0, -Math.PI / 2]);
+      if (k % 2 === 0) { const l = new THREE.PointLight('#eaf2ff', 0, 14, 1.4); l.position.set(dx + 2.75, SH - 1, z0); root.add(l); lights.push({ l, max: 11, inside: true, always: true }); }
+    }
+    const sw = Math.min(SW - 1, 8), ss = new THREE.Mesh(new THREE.PlaneGeometry(sw, 0.9), textSign('SZERVIZ', sub, sw, 0.9, col)); ss.position.set(sx, 4.65, z0 + D / 2 + 0.02); root.add(ss);
+    return out;
+  };
 
   if (spec.kind === 'home' || (spec.kind === 'seller' && spec.urban)) {
     // A street of old apartment blocks; our cars park in front of our building.
@@ -345,6 +362,12 @@ export function buildScene(spec) {
       const sg = new THREE.Mesh(new THREE.PlaneGeometry(7, 0.8), textSign(spec.company || 'Autókereskedés', null, 7, 0.8)); sg.position.set(bx, 0.3 + Hh + 0.45, oz + Dd / 2 + 0.02); root.add(sg);
       const inner = new THREE.PointLight('#fff2dc', 0, 14, 1.5); inner.position.set(bx, 3.5, oz); root.add(inner); lights.push({ l: inner, max: 10, inside: true });
       put(root, 'exterior_aircon_unit', 'exterior_aircon_unit', bx + W / 2 + 0.25, 1.4, oz - 1, Math.PI / 2);
+      if (spec.officeType === 'bővített') { // the added upper floor
+        const y1 = 0.3 + Hh + 0.9;
+        b.box(W, 3.4, Dd, m.panel, bx, y1, oz); b.box(W - 1, 1.7, 0.06, m.shopGlass, bx, y1 + 0.9, oz + Dd / 2 + 0.01);
+        b.box(W + 0.3, 0.35, Dd + 0.3, m.tin, bx, y1 + 3.4, oz);
+        const l2 = new THREE.PointLight('#fff2dc', 0, 12, 1.5); l2.position.set(bx, y1 + 2.4, oz); root.add(l2); lights.push({ l: l2, max: 8, inside: true });
+      }
     } else {
       // a 20-foot office container on concrete blocks
       const cw = 6.06, cd = 2.44, ch = 2.59, cy = 0.3, cxx = ox, czz = oz;
@@ -382,75 +405,110 @@ export function buildScene(spec) {
       put(root, 'security_light', 'security_light', px, 6.85, pz, 0, 1.4);
       const l = new THREE.PointLight('#f4f2ea', 0, 28, 1.4); l.position.set(px * 0.92, 6.4, pz * 0.92); root.add(l); lights.push({ l, max: 40 });
     }
+    // own workshop or service hall next to the lot
+    let wsBays = [], nx = hw + 16;
+    if (spec.bays) {
+      const SW = spec.bays * 5.5, D = 14, sx = hw + 2 + SW / 2, z0 = -hd + 1 + D / 2;
+      b.plane(SW + 4, hd - z0 + D / 2 + 1, m.concFloor, sx, 0.015, (z0 - D / 2 + hd) / 2 + 0.5);
+      wsBays = serviceHall(sx, z0, D, spec.bays, '#FF7A1A', spec.bays > 4 ? 'Szervizcsarnok' : 'Javítás · Karbantartás', m.corrugated);
+      nx = hw + 4 + SW + 14;
+    }
     // neighbours: an industrial hall, trees, a road with traffic barrier
-    b.box(24, 7, 18, m.corrugated, hw + 16, 0, -4); b.box(24.4, 0.4, 18.4, m.iron, hw + 16, 7, -4);
-    for (let k = 0; k < 3; k++) shutter(b, hw + 8 + k * 6, 5.1, 4, 4.2, false, rnd);
+    b.box(24, 7, 18, m.corrugated, nx, 0, -4); b.box(24.4, 0.4, 18.4, m.iron, nx, 7, -4);
+    for (let k = 0; k < 3; k++) shutter(b, nx - 8 + k * 6, 5.1, 4, 4.2, false, rnd);
     for (let i = 0; i < 7; i++) put(root, 'tree_small_02', null, -hw - 4 - (i % 2) * 3, 0, -hd + i * lotD / 6, rnd() * 6, 1.4 + rnd() * 0.4);
     put(root, 'concrete_road_barrier', 'concrete_road_barrier', hw + 3, 0, hd - 1, 0);
-    focus = { target: [0, 1.2, 0], dist: Math.max(24, lotW * 0.95), theta: 0.42, phi: 1.0 }; bounds = lotW + 30;
+    slots.unshift(...wsBays.slice(0, spec.repairN || 0));
+    const extra = spec.bays ? spec.bays * 5.5 + 4 : 0;
+    focus = { target: [extra / 2, 1.2, 0], dist: Math.max(24, (lotW + extra) * 0.85), theta: 0.42, phi: 1.0 }; bounds = lotW + extra + 30; maxDist = Math.max(60, (lotW + extra) * 1.6);
   } else if (spec.kind === 'showroom') {
-    // the player's own showroom: glass-fronted hall, service hall, pylon, display rows
-    const col = BRAND_COL[spec.brandKey] || '#1d2b4f';
-    b.plane(200, 200, m.grass, 0, -0.01, 0);
-    street(12, 26, -80, 80);
-    b.plane(76, 34, m.pavers, -4, 0.02, -5);
-    const W = 26, D = 16, H = 6.5, x0 = -10, z0 = -12;
-    // floor, back and side walls, roof with a coloured fascia band
+    // a car showroom: glass-fronted hall, service hall, pylon, display rows. Each building has its own look.
+    const L = spec.look || { wall: 'panel', col: '#1d2b4f', roof: 'flat', pylon: 'tall' };
+    const col = BRAND_COL[spec.brandKey] || L.col, big = (spec.display || 6) > 6;
+    const wall = L.wall === 'brick' ? m.brick : L.wall === 'white' ? m.stucco('#f1f1ec') : L.wall === 'dark' ? brandMat('#2b2d33') : m.panel;
+    const W = big ? 36 : 24, D = big ? 20 : 15, H = L.upper ? 8.6 : 6.5, x0 = big ? -12 : -10, z0 = -4 - D / 2, zf = z0 + D / 2;
+    const SW = (spec.bays || 0) * 5.5, hallR = x0 + W / 2 + (SW ? SW + 0.3 : 0);
+    const cols = 8, frontN = big ? 8 : 6, lotN = Math.max(8, (spec.slots || 30) + 4 - (spec.display || 6) - frontN), rows = Math.ceil(lotN / cols);
+    const lotR = x0 - W / 2 - 4, lotL = lotR - cols * 2.8, xL = lotL - 8, xR = hallR + 14;
+    b.plane(xR - xL + 80, 120 + rows * 6, m.grass, (xL + xR) / 2, -0.01, -rows * 3);
+    street(12, 26, xL - 30, xR + 30);
+    b.plane(xR - xL, 16, m.pavers, (xL + xR) / 2, 0.02, 4);
+    // floor, walls, roof, coloured fascia
     b.box(W, 0.25, D, m.plinth, x0, 0, z0);
     b.plane(W - 0.6, D - 0.6, m.showFloor, x0, 0.26, z0);
-    b.box(W, H, 0.35, m.panel, x0, 0.25, z0 - D / 2 + 0.17);
-    b.box(0.35, H, D, m.panel, x0 - W / 2 + 0.17, 0.25, z0); b.box(0.35, H, D, m.panel, x0 + W / 2 - 0.17, 0.25, z0);
+    b.box(W, H, 0.35, wall, x0, 0.25, z0 - D / 2 + 0.17);
+    b.box(0.35, H, D, wall, x0 - W / 2 + 0.17, 0.25, z0);
+    if (!SW) b.box(0.35, H, D, wall, x0 + W / 2 - 0.17, 0.25, z0);
     b.box(W + 0.8, 0.5, D + 0.8, m.tin, x0, H + 0.25, z0);
-    b.box(W + 0.9, 1.1, 0.12, brandMat(col), x0, H - 0.35, z0 + D / 2 + 0.45);
-    b.box(0.12, 1.1, D + 0.9, brandMat(col), x0 + W / 2 + 0.45, H - 0.35, z0);
-    // glass curtain wall with mullions and an entrance
-    b.box(W - 0.5, H - 0.2, 0.06, m.clearGlass, x0, 0.3, z0 + D / 2 - 0.1);
-    for (let k = 0; k <= 10; k++) b.box(0.09, H - 0.2, 0.16, m.alu, x0 - (W - 0.5) / 2 + k * (W - 0.5) / 10, 0.3, z0 + D / 2 - 0.08);
-    b.box(W - 0.5, 0.09, 0.16, m.alu, x0, 3.0, z0 + D / 2 - 0.08);
-    b.box(0.09, H - 0.2, D - 0.6, m.alu, x0 + W / 2 - 0.4, 0.3, z0); // side glass frame
-    b.box(0.06, H - 0.3, D - 0.8, m.clearGlass, x0 + W / 2 - 0.35, 0.3, z0);
-    b.box(3.2, 0.12, 2.4, m.alu, x0 + 4, 3.2, z0 + D / 2 + 1.1); // entrance canopy
-    // ceiling light strips and lights inside
-    for (let r = 0; r < 3; r++) b.box(W - 4, 0.06, 0.25, m.bulbOn, x0, H - 0.05, z0 - D / 2 + 3 + r * 5);
-    for (const lx of [-7, 0, 7]) { const l = new THREE.PointLight('#fff6ea', 0, 22, 1.2); l.position.set(x0 + lx, H - 0.6, z0); root.add(l); lights.push({ l, max: 26, inside: true, always: true }); }
-    // reception desk and lounge
-    b.box(3, 1.1, 0.8, m.white, x0 - 8, 0.26, z0 - 4); b.box(3.1, 0.06, 0.9, brandMat(col), x0 - 8, 1.36, z0 - 4);
-    for (let i = 0; i < 3; i++) b.box(0.9, 0.45, 0.9, m.iron, x0 - 10 + i * 1.3, 0.26, z0 - 6.2);
-    const inside = [[x0 - 4, 0.26, z0 + 1.5, -Math.PI / 2 + 0.6], [x0 + 3, 0.26, z0 + 2, -Math.PI / 2 - 0.5], [x0 + 8, 0.26, z0 - 3, -Math.PI / 2 + 0.3]];
-    // service hall on the right
-    const bays = [];
-    if (spec.bays) {
-      const SW = spec.bays * 5.5, sx = x0 + W / 2 + SW / 2 + 0.3, SH = 5.2;
-      b.box(SW, SH, 0.3, m.panel, sx, 0, z0 - D / 2 + 0.15); b.box(0.3, SH, D, m.panel, sx + SW / 2 - 0.15, 0, z0);
-      b.box(SW + 0.5, 0.45, D + 0.5, m.tin, sx, SH, z0);
-      b.plane(SW, D, m.garageFloor, sx, 0.02, z0);
-      b.box(SW, SH - 4.2, 0.3, m.panel, sx, 4.2, z0 + D / 2 - 0.15);
-      for (let k = 0; k < spec.bays; k++) {
-        const dx = sx - SW / 2 + 2.75 + k * 5.5; shutter(b, dx, z0 + D / 2, 3.6, 4.2, true, rnd);
-        for (let q = 0; q <= 1; q++) { const xl = q ? dx + 1.8 : dx - 2.75, xr = q ? dx + 2.75 : dx - 1.8; b.box(xr - xl, 4.2, 0.3, m.panel, (xl + xr) / 2, 0, z0 + D / 2 - 0.15); }
-        for (const sd of [-1, 1]) b.box(0.35, 3.8, 0.35, m.blueLift, dx + sd * 1.6, 0, z0);
-        bays.push([dx, 0.02, z0, -Math.PI / 2]);
-        const l = new THREE.PointLight('#eaf2ff', 0, 12, 1.4); l.position.set(dx, SH - 1, z0); root.add(l); lights.push({ l, max: 9, inside: true, always: true });
-      }
-      const ss = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(SW - 1, 7), 0.9), textSign('SZERVIZ', spec.brand ? `${spec.brand} márkaszerviz` : 'Javítás · Karbantartás', Math.min(SW - 1, 7), 0.9, col)); ss.position.set(sx, 4.65, z0 + D / 2 + 0.02); root.add(ss);
+    b.box(W + 0.9, 1.1, 0.12, brandMat(col), x0, H - 0.35, zf + 0.45);
+    b.box(0.12, 1.1, D + 0.9, brandMat(col), x0 - W / 2 - 0.45, H - 0.35, z0);
+    // glass curtain wall with mullions
+    const nm = Math.round(W / 2.5);
+    b.box(W - 0.5, H - 0.2, 0.06, m.clearGlass, x0, 0.3, zf - 0.1);
+    for (let k = 0; k <= nm; k++) b.box(0.09, H - 0.2, 0.16, m.alu, x0 - (W - 0.5) / 2 + k * (W - 0.5) / nm, 0.3, zf - 0.08);
+    b.box(W - 0.5, 0.09, 0.16, m.alu, x0, 3.0, zf - 0.08);
+    if (L.upper) { // mezzanine with offices at the back, a floor band across the glass
+      b.box(W - 0.8, 0.3, D * 0.38, m.white, x0, 4.1, z0 - D / 2 + D * 0.19 + 0.2);
+      b.box(W - 0.8, 1.0, 0.05, m.clearGlass, x0, 4.4, z0 - D / 2 + D * 0.38 + 0.2);
+      b.box(W - 0.5, 0.35, 0.18, wall, x0, 4.1, zf - 0.05);
     }
-    // main sign over the glass and the pylon by the street
-    const sg = new THREE.Mesh(new THREE.PlaneGeometry(12, 1.0), textSign(spec.brand || spec.company, spec.brand ? spec.company : spec.dealer === 'open' ? 'Autókereskedés' : 'Autószalon', 12, 1.0, col)); sg.position.set(x0, H - 0.35, z0 + D / 2 + 0.53); root.add(sg);
-    b.box(1.8, 7.5, 0.6, brandMat(col), 22, 0.02, 9); b.box(2.0, 0.3, 0.8, m.alu, 22, 0, 9);
-    const py = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6), textSign(spec.brand ? spec.brand.slice(0, 1) : 'R', '', 1.6, 1.6, col)); py.position.set(22, 6.2, 9.31); root.add(py);
-    const py2 = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 3), textSign(spec.brand || spec.company, spec.brand ? 'Új autók · Szerviz' : 'Használt autók', 1.6, 3, col)); py2.position.set(22, 2.6, 9.31); root.add(py2);
+    // roof forms
+    if (L.roof === 'canopy') {
+      b.box(W + 2.4, 0.45, 5, L.wall === 'white' ? m.white : brandMat('#2b2d33'), x0, H + 0.05, zf + 2.4);
+      b.box(W + 2.4, 0.2, 0.1, brandMat(col), x0, H + 0.2, zf + 4.95);
+      for (let k = 0; k < Math.round(W / 4); k++) b.box(0.6, 0.04, 0.6, m.bulbOn, x0 - W / 2 + 2 + k * 4, H, zf + 2.4);
+    } else if (L.roof === 'saw') {
+      const nT = Math.max(3, Math.round(D / 4)), tz = D / nT, rise = 1.7, ang = Math.atan2(rise, tz), len = Math.hypot(rise, tz);
+      for (let k = 0; k < nT; k++) {
+        const zc = z0 - D / 2 + (k + 0.5) * tz;
+        b.box(W + 0.6, 0.12, len, m.tin, x0, H + 0.5 + rise / 2 - 0.06, zc, 0, ang);
+        b.box(W + 0.6, rise, 0.08, m.glass, x0, H + 0.5, zc + tz / 2 - 0.04);
+      }
+    } else if (L.roof === 'curve') {
+      const r = D / 2 + 0.6, vault = new THREE.Mesh(new THREE.CylinderGeometry(r, r, W + 0.8, 28, 1, true, 0, Math.PI), new THREE.MeshStandardMaterial({ color: '#c9ced3', roughness: 0.4, metalness: 0.7, side: THREE.DoubleSide }));
+      vault.rotation.z = Math.PI / 2; vault.scale.set(0.32, 1, 1); vault.position.set(x0, H + 0.7, z0); vault.castShadow = true; root.add(vault);
+      for (const sx of [-1, 1]) { const cap = new THREE.Mesh(new THREE.CircleGeometry(r, 28, 0, Math.PI), wall); cap.rotation.y = Math.PI / 2; cap.scale.set(1, 0.32, 1); cap.position.set(x0 + sx * (W / 2 + 0.4), H + 0.7, z0); root.add(cap); }
+    }
+    if (L.tower) { // glass entrance tower with a coloured crown
+      const tx = x0 - W / 2 + 3.5, tz = zf + 1.2, TH = H + 4;
+      b.box(5, TH, 5, wall, tx, 0, tz); b.box(4.2, TH - 1.6, 0.06, m.shopGlass, tx, 0.3, tz + 2.53);
+      b.box(5.3, 1.3, 5.3, brandMat(col), tx, TH, tz);
+      const ts = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.1), textSign(spec.brand ? spec.brand : spec.company, '', 4.4, 1.1, col)); ts.position.set(tx, TH + 0.65, tz + 2.67); root.add(ts);
+    } else b.box(3.2, 0.12, 2.4, m.alu, x0 + 4, 3.2, zf + 1.1); // entrance canopy
+    // ceiling light strips and lights inside
+    for (let r = 0; r < (big ? 4 : 3); r++) b.box(W - 4, 0.06, 0.25, m.bulbOn, x0, H - 0.05, z0 - D / 2 + 3 + r * (D - 5) / (big ? 3 : 2));
+    for (let i = 0; i < (big ? 4 : 3); i++) { const l = new THREE.PointLight('#fff6ea', 0, 22, 1.2); l.position.set(x0 - W / 2 + (i + 0.5) * W / (big ? 4 : 3), H - 0.6, z0); root.add(l); lights.push({ l, max: 26, inside: true, always: true }); }
+    // reception desk and lounge in the back corner
+    b.box(3, 1.1, 0.8, m.white, x0 - W / 2 + 2.5, 0.26, z0 - D / 2 + 1.3); b.box(3.1, 0.06, 0.9, brandMat(col), x0 - W / 2 + 2.5, 1.36, z0 - D / 2 + 1.3);
+    for (let i = 0; i < 3; i++) b.box(0.9, 0.45, 0.9, m.iron, x0 - W / 2 + 1.4, 0.26, z0 - D / 2 + 3.2 + i * 1.3);
+    // the display: 6 or 12 cars inside
+    const inside = [], ic = big ? 4 : 3, ir = big ? 3 : 2, ix0 = x0 - W / 2 + 4.5, iw = (W - 6) / ic, iz0 = z0 - D / 2 + 2.6, id = (D - 5) / ir;
+    for (let r = 0; r < ir; r++) for (let c = 0; c < ic; c++) inside.push([ix0 + (c + 0.5) * iw, 0.26, iz0 + (r + 0.5) * id, -Math.PI / 2 + ((r + c) % 2 ? 0.45 : -0.45)]);
+    // service hall on the right
+    const bays = SW ? serviceHall(x0 + W / 2 + SW / 2 + 0.3, z0, D, spec.bays, col, spec.brand ? `${spec.brand} márkaszerviz` : 'Javítás · Karbantartás') : [];
+    // main sign and the pylons by the street
+    const sg = new THREE.Mesh(new THREE.PlaneGeometry(12, 1.0), textSign(spec.brand || spec.company, spec.brand ? spec.company : spec.dealer === 'open' ? 'Autókereskedés' : 'Autószalon', 12, 1.0, col)); sg.position.set(x0 + (L.tower ? 3 : 0), H - 0.35, zf + 0.53); root.add(sg);
+    const pylon = px => {
+      b.box(1.8, 7.5, 0.6, brandMat(col), px, 0.02, 9); b.box(2.0, 0.3, 0.8, m.alu, px, 0, 9);
+      const py = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6), textSign(spec.brand ? spec.brand.slice(0, 1) : (spec.company || 'A').slice(0, 1), '', 1.6, 1.6, col)); py.position.set(px, 6.2, 9.31); root.add(py);
+      const py2 = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 3), textSign(spec.brand || spec.company, spec.brand ? 'Új autók · Szerviz' : 'Használt autók', 1.6, 3, col)); py2.position.set(px, 2.6, 9.31); root.add(py2);
+    };
+    if (L.pylon === 'low') {
+      b.box(5, 1.9, 0.6, brandMat(col), x0 + W / 2 - 3, 0.02, 9.2);
+      const ls = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.5), textSign(spec.brand || spec.company, spec.brand ? 'Új autók · Szerviz' : 'Autószalon', 4.6, 1.5, col)); ls.position.set(x0 + W / 2 - 3, 1.0, 9.51); root.add(ls);
+    } else if (L.pylon === 'twin') { pylon(lotR + 1); pylon(hallR - 2); } else pylon(hallR - 2);
     // flags, kerb planting, lamps
-    for (let i = 0; i < 6; i++) { const fx = -36 + i * 6; b.cyl(0.05, 6, m.galv, fx, 0, 10.2); const f = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 2.6), new THREE.MeshStandardMaterial({ color: i % 2 ? col : '#f4f4f0', side: THREE.DoubleSide, roughness: 0.8 })); f.position.set(fx + 0.43, 4.5, 10.2); f.userData.flag = i; root.add(f); }
-    b.box(60, 0.35, 1.2, m.plinth, -10, 0, 11.2); b.plane(59.6, 1.0, m.grass, -10, 0.36, 11.2);
-    for (let i = 0; i < 5; i++) put(root, 'tree_small_02', null, -40 + i * 2.6, 0, -24 + (i % 2) * 2, rnd() * 6, 1.4 + rnd() * 0.4);
-    for (const lx of [-32, -10, 12]) streetLamp(root, lx, 12.4, 0, lights);
+    for (let i = 0; i < 6; i++) { const fx = lotL + i * 6; b.cyl(0.05, 6, m.galv, fx, 0, 10.2); const f = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 2.6), new THREE.MeshStandardMaterial({ color: i % 2 ? col : '#f4f4f0', side: THREE.DoubleSide, roughness: 0.8 })); f.position.set(fx + 0.43, 4.5, 10.2); f.userData.flag = i; root.add(f); }
+    b.box(xR - xL, 0.35, 1.2, m.plinth, (xL + xR) / 2, 0, 11.2); b.plane(xR - xL - 0.4, 1.0, m.grass, (xL + xR) / 2, 0.36, 11.2);
+    for (let i = 0; i < 5; i++) put(root, 'tree_small_02', null, xL + 2 + i * 2.6, 0, -24 - rows * 2 + (i % 2) * 2, rnd() * 6, 1.4 + rnd() * 0.4);
+    for (let lx = xL + 6; lx < xR; lx += 22) streetLamp(root, lx, 12.4, 0, lights);
     // display row in front, then the stock lot on the left
-    const front = []; for (let i = 0; i < 6; i++) front.push([-20 + i * 3.1, 0.02, 4.5, -Math.PI / 2 + 0.35]);
-    const lot = []; for (let r = 0; r < 4; r++) for (let c = 0; c < 8; c++) lot.push([-40 + c * 2.8 - (r % 2) * 0, 0.02, -18 + r * 6, -Math.PI / 2]);
-    b.plane(24, 26, m.asphalt2, -30.5, 0.03, -9);
-    for (let r = 0; r < 4; r++) for (let c = 0; c <= 8; c++) b.plane(0.1, 4.6, m.white, -41.4 + c * 2.8, 0.035, -18 + r * 6);
+    const front = []; for (let i = 0; i < frontN; i++) front.push([x0 - W / 2 + 2 + i * 3.1, 0.02, 4.5, -Math.PI / 2 + 0.35]);
+    const lot = []; for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) lot.push([lotL + 1.4 + c * 2.8, 0.02, -2 - r * 6, -Math.PI / 2]);
+    b.plane(cols * 2.8 + 3, rows * 6 + 2, m.asphalt2, lotL + cols * 1.4, 0.03, -2 - (rows - 1) * 3);
+    for (let r = 0; r < rows; r++) for (let c = 0; c <= cols; c++) b.plane(0.1, 4.6, m.white, lotL + c * 2.8, 0.035, -2 - r * 6);
     slots.push(...bays.slice(0, spec.repairN || 0), ...inside, ...front, ...lot);
-    focus = { target: [-6, 2.2, -2], dist: 34, theta: 0.42, phi: 1.12 }; bounds = 60; maxDist = 70;
+    focus = { target: [x0 + W * 0.15, 2.4, z0 + 3], dist: big ? 50 : 40, theta: 0.42, phi: 1.12 }; bounds = (xR - xL) / 2 + 30; maxDist = big ? 110 : 80;
   } else if ((spec.kind === 'seller' && spec.dealerName)) {
     // a used-car dealer: showroom, a lot full of cars for sale, the listed car in front. showroom: the player's own.
     const mine = spec.kind === 'showroom', put2 = mine ? slots : others;

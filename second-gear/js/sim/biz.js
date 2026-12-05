@@ -12,7 +12,6 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const r50 = n => Math.round(n / 50) * 50;
 const S = () => G.S;
 
-export const OFFICE_BUILD = { cost: 3500, days: 7, seats: 2 };
 export const DEALER_PERMIT = { cost: 3000 };
 export const JOB_AD = { cost: 80, days: 14 };
 export const EMPLOYER_TAX = 0.13;
@@ -21,9 +20,18 @@ export const SEVERANCE_MONTHS = 1;
 // ---------- Save migration ----------
 hooks.load.push(s => {
   s.mail ||= []; s.staff ||= []; s.loans ||= []; s.jobAd ||= null; s.bankReq ||= null;
+  s.market ||= {};
   for (const p of s.props) {
-    if (p.office === undefined) p.office = PROPERTIES[p.id].office || 0;
+    const d = PROPERTIES[p.id];
+    if (p.office === undefined) p.office = d.office || 0;
     if (p.dealer === undefined) p.dealer = null;
+    // v0.8: every yard comes with an office; the old container order is no longer needed
+    if (d.kind === 'telephely' && !p.officeType) {
+      delete p.officeUntil;
+      p.office = Math.max(p.office || 0, d.office);
+      p.officeType = p.office > d.office && d.officeUp ? d.officeUp.type : d.officeType;
+    }
+    if (!p.officeType && p.office) p.officeType = 'épület';
   }
   s.v = 3;
 });
@@ -44,7 +52,8 @@ hooks.newGame.push(s => {
   mail('Budapesti Vállalkozói Központ', 'Üdvözöljük, vállalkozó!',
     [`Gratulálunk, elindult a vállalkozása: ${s.company}.`,
       'Minden hivatalos ügy ezen a számítógépen, e-mailben érkezik: hatósági engedélyek, banki döntések, álláspályázatok, az alkalmazottai jelentései és a havi elszámolás.',
-      'Ha később saját telephelyet bérel, irodát alakíthat ki benne. Iroda nélkül nem vehet fel alkalmazottat, és kereskedési engedélyt sem kaphat.',
+      'Minden telephelyen van iroda (a kisebbeken konténer). Iroda nélkül nem vehet fel alkalmazottat, és kereskedési engedélyt sem kaphat.',
+      'A városban nyolc autószalon működik, jelenleg mind foglalt. Időnként egy-egy kiadó vagy eladó lesz: erről értesítést kap.',
       'A Bank alkalmazásban hitelt igényelhet. Sok sikert!']);
 });
 
@@ -55,14 +64,16 @@ hooks.monthlyDone.push((lines, total) => {
 
 // ---------- Office and dealership ----------
 export const propState = id => G.prop(id);
-export function buildOffice(id) {
-  const p = G.prop(id), d = PROPERTIES[id];
-  if (!p || d.kind !== 'telephely') return { err: 'Irodát csak saját vagy bérelt telephelyen alakíthatsz ki.' };
-  if (p.office > 0 || p.officeUntil) return { err: 'Itt már van, vagy épül iroda.' };
-  if (S().money < OFFICE_BUILD.cost) return { err: `Nincs elég pénzed (${eur(OFFICE_BUILD.cost)}).` };
-  G.pay(OFFICE_BUILD.cost, `Irodakonténer kialakítása: ${d.name}`);
-  p.officeUntil = S().t + OFFICE_BUILD.days * DAY;
-  mail('Mobil-Iroda Bt.', 'Megrendelés visszaigazolása: irodakonténer', [`Köszönjük a megrendelést! A ${d.name} (${d.d} ker.) telephelyre szállítjuk és bekötjük az irodakonténert.`, `Várható átadás: ${fmtDate(p.officeUntil)}.`, `Az iroda ${OFFICE_BUILD.seats} munkahelyes.`]);
+export const officeUp = id => { const p = G.prop(id), u = PROPERTIES[id].officeUp; return p && u && p.officeType !== u.type ? u : null; };
+export function upgradeOffice(id) {
+  const p = G.prop(id), d = PROPERTIES[id], u = officeUp(id);
+  if (!p) return { err: 'Ez nem a te telephelyed.' };
+  if (!u) return { err: 'Ezt az irodát nem lehet tovább bővíteni.' };
+  if (p.officeUntil) return { err: 'Az építkezés már folyik.' };
+  if (S().money < u.cost) return { err: `Nincs elég pénzed (${eur(u.cost)}).` };
+  G.pay(u.cost, `${u.name}: ${d.name}`);
+  p.officeUntil = S().t + u.days * DAY;
+  mail('Gyors-Ép Építőipari Kft.', `Szerződés: ${u.name.toLowerCase()}`, [`Köszönjük a megbízást! A ${d.name} (${d.d} ker.) telephelyen megkezdjük a munkát.`, `Várható átadás: ${fmtDate(p.officeUntil)}.`, `Elkészülte után az iroda ${u.seats} munkahelyes lesz. Az építkezés alatt a régi iroda használható.`]);
   return { ok: true };
 }
 
@@ -85,8 +96,9 @@ hooks.daily.push(() => {
   for (const p of s.props) {
     const d = PROPERTIES[p.id];
     if (p.officeUntil && p.officeUntil <= s.t) {
-      p.office = OFFICE_BUILD.seats; delete p.officeUntil;
-      mail('Mobil-Iroda Bt.', 'Az irodája elkészült', [`Átadtuk az irodakonténert itt: ${d.name}.`, `${OFFICE_BUILD.seats} munkahely, internet és fűtés bekötve. Most már felvehet alkalmazottat.`]);
+      const u = d.officeUp; delete p.officeUntil;
+      if (u) { p.office = Math.max(p.office, u.seats); p.officeType = u.type; G.log(`Elkészült: ${u.name.toLowerCase()} (${d.name}).`, 'good');
+        mail('Gyors-Ép Építőipari Kft.', 'Átadás: elkészült az iroda', [`Átadtuk itt: ${d.name}.`, `Az iroda most ${u.seats} munkahelyes, internet és fűtés bekötve.`], { kind: 'good' }); }
     }
     if (p.dealer === 'pending' && p.dealerAt <= s.t) {
       p.dealer = 'open';
@@ -95,6 +107,38 @@ hooks.daily.push(() => {
     }
   }
 });
+
+// ---------- Showroom market ----------
+// All showrooms are run by other businesses. Every 1–3 months one of them comes up for rent or sale for a few weeks.
+// An employee hears it first; without staff, the property-alert service the company subscribes to sends it.
+export const MARKET_MODE = { 'kiadó': 'kiadó', 'eladó': 'eladó', 'mindkettő': 'kiadó vagy eladó' };
+const notifier = () => { const e = S().staff[0]; return e ? { from: e.name, hi: 'Szia!', bye: e.name.split(' ').pop() } : { from: 'Ipari Ingatlanfigyelő', hi: 'Tisztelt Előfizetőnk!', bye: 'Ipari Ingatlanfigyelő, ingatlanriasztás' }; };
+function announce(id) {
+  const d = PROPERTIES[id], m = S().market[id], n = notifier(), big = d.market === 'nagy';
+  const deal = [m.mode !== 'eladó' ? `bérleti díj ${eur(d.rent)}/hó` : '', m.mode !== 'kiadó' ? `vételár ${eur(d.buy)}` : ''].filter(Boolean).join(', ');
+  mail(n.from, `${MARKET_MODE[m.mode][0].toUpperCase() + MARKET_MODE[m.mode].slice(1)} lett egy ${big ? 'nagy ' : ''}autószalon: ${d.street}`, [n.hi,
+    `${S().staff[0] ? 'Hallottam, hogy a' : 'Új hirdetés: a'} ${d.occupant} kiköltözik a ${d.street} ${d.d} kerületi szalonjából, az épület ${MARKET_MODE[m.mode]}.`,
+    `${d.note} Az autóknak ${d.slots} hely van a telephelyen.`, `Feltételek: ${deal}.`,
+    `${fmtDate(m.until)} körül biztosan elviszi valaki más. Most megjelent a térképen, és az Ingatlanok között is megtalálod.`, n.bye], { kind: 'good' });
+}
+export function marketTick() {
+  const s = S(); s.market ||= {};
+  for (const id of Object.keys(s.market)) if (s.market[id].until <= s.t) {
+    delete s.market[id];
+    if (!G.prop(id)) G.log(`Az autószalont (${PROPERTIES[id].street}) más vitte el.`);
+  }
+  if (!s.marketNext) s.marketNext = s.t + (20 + Math.floor(R() * 40)) * DAY;
+  if (s.t < s.marketNext) return;
+  s.marketNext = s.t + (30 + Math.floor(R() * 60)) * DAY;
+  const free = G.SALONS.filter(id => !G.prop(id) && !s.market[id]);
+  if (!free.length || Object.keys(s.market).length >= 2) return;
+  const id = pick(R, free);
+  s.market[id] = { mode: pick(R, ['kiadó', 'kiadó', 'eladó', 'mindkettő', 'mindkettő']), since: s.t, until: s.t + (30 + Math.floor(R() * 31)) * DAY };
+  announce(id);
+  return id;
+}
+hooks.newGame.push(s => { s.market = {}; s.marketNext = s.t + (20 + Math.floor(R() * 40)) * DAY; });
+hooks.daily.push(marketTick);
 
 // ---------- Hiring ----------
 export const seats = id => { const p = G.prop(id); return p ? p.office || 0 : 0; };

@@ -16,15 +16,33 @@ const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 export const PROPERTIES = {
   'lakas-viii': { name: 'Albérelt lakás, utcai parkolás', d: 'VIII.', x: 16.0, z: 3.2, street: 'Auróra utca', slots: 2, rent: 0, buy: null, kind: 'utca', note: 'A lakás bérleti díja a megélhetési költségben van.' },
   'garazs-xiii': { name: 'Garázs (2 autó)', d: 'XIII.', x: 15.1, z: -47.3, street: 'Rozsnyay utca', slots: 2, rent: 300, buy: 46000, kind: 'garázs' },
-  'telep-x': { name: 'Kis telephely (5 autó)', d: 'X.', x: 70.6, z: 19.5, street: 'Szlávy utca', slots: 5, rent: 2000, buy: 310000, kind: 'telephely', dealerReady: true, office: 0, note: 'Engedélyekkel kereskedéssé alakítható. Iroda még nincs.' },
+  'telep-x': { name: 'Kis telephely (8 autó)', d: 'X.', x: 70.6, z: 19.5, street: 'Szlávy utca', slots: 8, rent: 2000, buy: 310000, kind: 'telephely', size: 1, dealerReady: true, office: 1, officeType: 'konténer', note: 'Irodakonténer 1 munkahellyel. Műhely ide nem fér el.' },
   'garazs-xi': { name: 'Garázs (1 autó)', d: 'XI.', x: -24.5, z: 35.2, street: 'Etele tér', slots: 1, rent: 160, buy: 24000, kind: 'garázs' },
   'garazs-xiv': { name: 'Garázssor (4 autó)', d: 'XIV.', x: 48.1, z: -20.4, street: 'Benkő utca', slots: 4, rent: 520, buy: 82000, kind: 'garázs' },
-  'telep-iv': { name: 'Telephely irodával (8 autó)', d: 'IV.', x: 21.1, z: -69.0, street: 'Temesvári utca', slots: 8, rent: 2900, buy: 420000, kind: 'telephely', dealerReady: true, office: 3 },
-  'telep-xvii': { name: 'Telephely nagy irodával (12 autó)', d: 'XVII.', x: 142.9, z: 19.1, street: 'Újlak köz', slots: 12, rent: 3600, buy: 520000, kind: 'telephely', dealerReady: true, office: 5 },
-  'muhely-xv': { name: 'Szervizműhely (2 állás)', d: 'XV.', x: 71.8, z: -66.9, street: 'Városkapu utca', slots: 4, rent: 1600, buy: 240000, kind: 'műhely', bays: 2, note: 'Üres autószerelő műhely. Felszerelés, engedély és szerelők kellenek bele.' },
-  'muhely-xxi': { name: 'Szervizcsarnok (4 állás)', d: 'XXI.', x: 14.2, z: 75.7, street: 'Ív utca', slots: 8, rent: 3100, buy: 450000, kind: 'műhely', bays: 4, note: 'Nagy csarnok, fényezőkabinnak is van hely.' },
-  'szalon-xiii': { name: 'Autószalon telephellyel (Váci út)', d: 'XIII.', x: 11.6, z: -50.8, street: 'Váci út', slots: 30, rent: 9500, buy: 1650000, kind: 'szalon', dealerReady: true, office: 6, showroom: true, bays: 2, note: 'Bemutatóterem, iroda és kétállásos szerviz. Márkakereskedésre alkalmas.' },
-  'szalon-xi': { name: 'Nagy autószalon szervizzel (Budaörsi út)', d: 'XI.', x: -47.1, z: 39.2, street: 'Budaörsi út', slots: 45, rent: 14500, buy: 2500000, kind: 'szalon', dealerReady: true, office: 8, showroom: true, bays: 4, note: 'Nagy bemutatóterem és négyállásos szerviz a kereskedések utcájában.' },
+  'telep-iv': { name: 'Közepes telephely (16 autó)', d: 'IV.', x: 21.1, z: -69.0, street: 'Temesvári utca', slots: 16, rent: 2900, buy: 420000, kind: 'telephely', size: 2, dealerReady: true, office: 2, officeType: 'konténer',
+    officeUp: { type: 'épület', seats: 3, cost: 25000, days: 30, name: 'Kisebb irodaépület' }, ws: ['muhely'], note: 'Irodakonténer 2 munkahellyel. Helye van egy kisebb irodaépületnek és egy kis műhelynek.' },
+  'telep-xvii': { name: 'Nagy telephely (24 autó)', d: 'XVII.', x: 142.9, z: 19.1, street: 'Újlak köz', slots: 24, rent: 3600, buy: 520000, kind: 'telephely', size: 3, dealerReady: true, office: 5, officeType: 'épület',
+    officeUp: { type: 'bővített', seats: 8, cost: 30000, days: 30, name: 'Az irodaépület emeletráépítése' }, ws: ['muhely', 'csarnok'], note: 'Kisebb irodaépület 5 munkahellyel, később bővíthető. Kis műhely vagy szervizcsarnok építhető hozzá.' },
+  // Old stand-alone workshops: no longer on the market, kept for saves that already have one.
+  'muhely-xv': { name: 'Szervizműhely (2 állás)', d: 'XV.', x: 71.8, z: -66.9, street: 'Városkapu utca', slots: 4, rent: 1600, buy: 240000, kind: 'műhely', bays: 2, legacy: true },
+  'muhely-xxi': { name: 'Szervizcsarnok (4 állás)', d: 'XXI.', x: 14.2, z: 75.7, street: 'Ív utca', slots: 8, rent: 3100, buy: 450000, kind: 'műhely', bays: 4, legacy: true },
+  // Car showrooms: all in use by other businesses. Now and then one comes up for rent or sale (see biz.js, market).
+  'szalon-xiii': { name: 'Autószalon (Váci út)', d: 'XIII.', x: 11.6, z: -50.8, street: 'Váci út', slots: 40, rent: 7600, buy: 1320000, kind: 'szalon', market: 'kis', occupant: 'Duna Autóház', dealerReady: true, office: 6, showroom: true, display: 6, bays: 4,
+    look: { wall: 'panel', col: '#2F6FDC', roof: 'flat', pylon: 'tall' }, note: 'Üvegfalú bemutatóterem 6 autónak, iroda és négyállásos műhely.' },
+  'szalon-iii': { name: 'Autószalon (Szentendrei út)', d: 'III.', x: -10.8, z: -63.5, street: 'Szentendrei út', slots: 40, rent: 7200, buy: 1240000, kind: 'szalon', market: 'kis', occupant: 'Óbuda Motors', dealerReady: true, office: 6, showroom: true, display: 6, bays: 4,
+    look: { wall: 'brick', col: '#8C2A1C', roof: 'saw', pylon: 'low' }, note: 'Felújított téglacsarnok fűrészfogas tetővel, bemutatóterem 6 autónak, négyállásos műhely.' },
+  'szalon-xix': { name: 'Autószalon (Gyömrői út)', d: 'XIX.', x: 75.8, z: 47.7, street: 'Gyömrői út', slots: 40, rent: 6800, buy: 1150000, kind: 'szalon', market: 'kis', occupant: 'Kelet-Pest Autó', dealerReady: true, office: 6, showroom: true, display: 6, bays: 4,
+    look: { wall: 'white', col: '#1E8A6E', roof: 'canopy', pylon: 'tall' }, note: 'Fehér, kiugró előtetős szalon 6 autónak, négyállásos műhely.' },
+  'szalon-xi': { name: 'Nagy autószalon (Budaörsi út)', d: 'XI.', x: -47.1, z: 39.2, street: 'Budaörsi út', slots: 60, rent: 11600, buy: 2000000, kind: 'szalon', market: 'nagy', occupant: 'Buda Autópark', dealerReady: true, office: 8, showroom: true, display: 12, bays: 8,
+    look: { wall: 'panel', col: '#1d2b4f', roof: 'flat', upper: true, pylon: 'tall' }, note: 'Kétszintes szalon a kereskedések utcájában: 12 autós bemutatóterem és szervizcsarnok 8 állással.' },
+  'szalon-ix': { name: 'Nagy autószalon (Soroksári út)', d: 'IX.', x: 23.1, z: 47.7, street: 'Soroksári út', slots: 60, rent: 11200, buy: 1920000, kind: 'szalon', market: 'nagy', occupant: 'Ferencvárosi Autócentrum', dealerReady: true, office: 8, showroom: true, display: 12, bays: 8,
+    look: { wall: 'dark', col: '#FF7A1A', roof: 'canopy', tower: true, pylon: 'twin' }, note: 'Sötét homlokzat, üvegtorony a bejáratnál, 12 autós bemutatóterem, szervizcsarnok 8 állással.' },
+  'szalon-xviii': { name: 'Nagy autószalon (Üllői út)', d: 'XVIII.', x: 102.0, z: 73.3, street: 'Üllői út', slots: 60, rent: 10400, buy: 1800000, kind: 'szalon', market: 'nagy', occupant: 'Reptér Autóház', dealerReady: true, office: 8, showroom: true, display: 12, bays: 8,
+    look: { wall: 'white', col: '#C0392B', roof: 'curve', pylon: 'tall' }, note: 'Íves tetős szalon a reptéri út mellett, 12 autós bemutatóterem, szervizcsarnok 8 állással.' },
+  'szalon-x': { name: 'Nagy autószalon (Kerepesi út)', d: 'X.', x: 75.6, z: -8.0, street: 'Kerepesi út', slots: 60, rent: 10800, buy: 1860000, kind: 'szalon', market: 'nagy', occupant: 'Pólus Autóház', dealerReady: true, office: 8, showroom: true, display: 12, bays: 8,
+    look: { wall: 'panel', col: '#6B4FA0', roof: 'saw', upper: true, pylon: 'low' }, note: 'Fűrészfogas tetős csarnokszalon emeleti irodákkal, 12 autós bemutatóterem, szervizcsarnok 8 állással.' },
+  'szalon-iv': { name: 'Nagy autószalon (Megyeri út)', d: 'IV.', x: 29.1, z: -96.9, street: 'Megyeri út', slots: 60, rent: 10000, buy: 1720000, kind: 'szalon', market: 'nagy', occupant: 'Újpesti Autóváros', dealerReady: true, office: 8, showroom: true, display: 12, bays: 8,
+    look: { wall: 'dark', col: '#2E9CCA', roof: 'flat', tower: true, upper: true, pylon: 'twin' }, note: 'Modern, sötét üvegkocka emelettel és toronnyal, 12 autós bemutatóterem, szervizcsarnok 8 állással.' },
 };
 export const SHOP = { name: 'Kovács és Fia Autójavító', d: 'XIV.', x: 37.4, z: -14.0, street: 'Szugló utca' };
 
@@ -726,23 +744,35 @@ export function sellCar(c, price, how) {
 }
 
 // ---------- Properties ----------
+// Working bays: salons have them built in, yards get them when a workshop is built there.
+export const baysOf = id => { const p = prop(id); return (p && p.bays) || PROPERTIES[id].bays || 0; };
+// Showrooms are in use; one is on the market only for a while. mode: 'kiadó' | 'eladó' | 'mindkettő'.
+export const SALONS = Object.keys(PROPERTIES).filter(id => PROPERTIES[id].market);
+export const marketOf = id => { const m = S.market && S.market[id]; return m && m.until > S.t ? m : null; };
+export const forRent = id => { const d = PROPERTIES[id]; if (d.legacy || !d.buy && !d.rent) return false; if (!d.market) return true; const m = marketOf(id); return !!m && m.mode !== 'eladó'; };
+export const forSale = id => { const d = PROPERTIES[id]; if (d.legacy || !d.buy) return false; if (!d.market || (prop(id) && prop(id).own === 'bérelt')) return true; const m = marketOf(id); return !!m && m.mode !== 'kiadó'; };
+export const onMarket = id => !prop(id) && (forRent(id) || forSale(id));
+const newProp = (id, own, extra) => { const d = PROPERTIES[id]; return { id, own, since: S.t, office: d.office || 0, officeType: d.officeType || (d.office ? 'épület' : null), dealer: null, equip: {}, ...extra }; };
+const taken = id => { if (S.market) delete S.market[id]; };
 export function rentProp(id) {
   if (prop(id)) return { err: 'Ez már a tiéd.' };
+  if (!forRent(id)) return { err: 'Ez most nem kiadó.' };
   const p = PROPERTIES[id], dep = p.rent * 2;
   if (S.money < dep + p.rent) return { err: `Kaució és első havi díj: ${eur(dep + p.rent)}. Nincs rá elég pénzed.` };
   pay(dep, `Kaució: ${p.name}`); pay(p.rent, `Első havi bérleti díj: ${p.name}`);
-  S.props.push({ id, own: 'bérelt', since: S.t, deposit: dep, office: p.office || 0, dealer: null, equip: {} });
+  S.props.push(newProp(id, 'bérelt', { deposit: dep })); taken(id);
   log(`Kibérelted: ${p.name} (${p.d} ker.).`, 'good');
   emit('props'); return { ok: true };
 }
 export function buyProp(id) {
-  const p = PROPERTIES[id]; if (!p.buy) return { err: 'Nem megvásárolható.' };
+  const p = PROPERTIES[id]; if (!forSale(id)) return { err: 'Ez most nem eladó.' };
   const total = Math.round(p.buy * 1.04);
   if (S.money < total) return { err: `A vételár illetékkel és ügyvédi díjjal ${eur(total)}. Nincs rá elég pénzed.` };
   pay(total, `Ingatlanvásárlás: ${p.name} (illetékkel)`);
   const ex = prop(id);
   if (ex) { if (ex.deposit) earn(ex.deposit, `Kaució visszajár: ${p.name}`); ex.own = 'saját'; ex.deposit = 0; }
-  else S.props.push({ id, own: 'saját', since: S.t, office: p.office || 0, dealer: null, equip: {} });
+  else S.props.push(newProp(id, 'saját'));
+  taken(id);
   log(`Megvásároltad: ${p.name}. Nincs több bérleti díj!`, 'good');
   emit('props'); return { ok: true };
 }

@@ -217,3 +217,5 @@ input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-o
 .rng.one{grid-template-columns:92px minmax(0,1fr) auto}
 .rng i{font-style:normal;text-align:center;opacity:.6}
 .rng em{font-style:normal;opacity:.7;font-size:12px}
+.item.off{opacity:.55;cursor:default}
+.item.off:hover{border-color:var(--line)}

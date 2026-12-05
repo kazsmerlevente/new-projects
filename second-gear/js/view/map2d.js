@@ -462,8 +462,10 @@ function markers(g, now) {
   }
   for (const id in PROPERTIES) {
     const d = PROPERTIES[id], owned = S.props.some(p => p.id === id);
-    if (!owned && selected !== 'props' && selected !== id) continue;
-    put(d.x, d.z, 'sq', owned ? '#d39b2a' : '#4d64a0', d.kind === 'utca' ? 'home' : d.kind === 'garázs' ? 'garage' : 'lot', selected === id ? 38 : 30, { prop: id }, d.name, owned ? '#7a4f05' : '#2e3f6e');
+    const m = d.market && S.market && S.market[id], offer = !owned && m && m.until > S.t;
+    if (!owned && (d.legacy || (d.market && !offer))) continue; // showrooms in use are not on the map
+    if (!owned && !offer && selected !== 'props' && selected !== id) continue;
+    put(d.x, d.z, 'sq', owned ? '#d39b2a' : offer ? '#FF7A1A' : '#4d64a0', d.kind === 'utca' ? 'home' : d.kind === 'garázs' ? 'garage' : 'lot', selected === id ? 38 : 30, { prop: id }, offer ? `${d.name}: ${m.mode === 'eladó' ? 'eladó' : m.mode === 'kiadó' ? 'kiadó' : 'kiadó/eladó'}` : d.name, owned ? '#7a4f05' : offer ? '#a34a06' : '#2e3f6e');
   }
   put(SHOP.x, SHOP.z, 'sq', '#b4472a', 'wrench', 28, null, SHOP.name, '#7b2b16');
   for (const c of S.cars) if (c.place.kind === 'transit') {
