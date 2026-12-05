@@ -273,6 +273,14 @@ export function init(canvas, pick) {
 }
 function zoomAt(sx, sy, mpp) { const [wx, wz] = toWorld(sx, sy); view.mpp = Math.max(0.35, Math.min(MAXMPP(), mpp)); view.x = wx - (sx - W / 2) * view.mpp; view.z = wz - (sy - H / 2) * view.mpp; }
 export const getView = () => ({ ...view });
+// on-screen buttons and keys: zoom in/out around the centre, or move by a third of the screen
+export function nudge(c) {
+  const v = anim ? { x: anim.x1, z: anim.z1, mpp: anim.m1 } : view, step = Math.min(W, H) * 0.33 * v.mpp;
+  let { x, z, mpp } = v;
+  if (c === 'in') mpp = Math.max(0.35, mpp / 1.7); else if (c === 'out') mpp = Math.min(MAXMPP(), mpp * 1.7);
+  else if (c === 'up') z -= step; else if (c === 'down') z += step; else if (c === 'left') x -= step; else if (c === 'right') x += step;
+  anim = { x0: view.x, z0: view.z, m0: view.mpp, x1: x, z1: z, m1: mpp, t0: performance.now(), d: 280 };
+}
 
 // ---------- markers ----------
 let marks = [];   // {x, z, r, pick, draw}

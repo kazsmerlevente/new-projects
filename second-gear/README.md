@@ -130,3 +130,9 @@ Országos adatok újragenerálása: `python3 tools/map/build_country.py hungary.
 - Szerelési hiba: a munka néha nem sikerül (a munka nehézségén és a tapasztalaton múlik, 1–32%). Ilyenkor a hiba megmarad, az alkatrész fele még használható (a következő próbálkozásnál beszámít), és a játékos dönthet úgy, hogy inkább szervizbe viszi. Az esély a gombon látszik.
 - Bontás: a roncs eladható bontónak (elszállítja, az alkatrészek értékének kb. felét és a vasárat fizeti), vagy a játékos maga szedi szét a garázsában (10–20 óra). Ilyenkor az ép alkatrészek egyenként kelnek el (átlag 12 nap alatt), a kaszniért a vasátvevő fizet. A még el nem kelt alkatrészeket bármikor elviheti a bontó. Az alkatrészek értéke az alkatrészek állapotán múlik, régi autóknál a kereslet miatt relatíve több. Totálkáros autónál a saját bontás jellemzően többet hoz, mint a felvásárló.
 - 3D-ben is látszik: összegyűrt eleje vagy hátulja (eltolt ütközésnél az egyik sarok jobban), felgyűrődött motorháztető, behorpadt oldal, összetört, nem világító lámpák szilánkokkal, lekarcolt festék, és súlyos ütközésnél ferdén álló első kerék.
+
+### Nézet és kezelés (v1.0.1)
+- „Térkép | 3D” kapcsoló a jobb alsó sarokban (M billentyű). Úton a 3D a megérkezéskor nyílik.
+- „Megtekintés 3D-ben”: bármely ingatlan, szolgáltató vagy eladó helye megnézhető odautazás nélkül. A nem saját épületen a jelenlegi bérlő neve, vagy „Kiadó”/„Eladó” áll.
+- Vezérlőgombok mindkét nézetben: nagyítás, kicsinyítés, mozgatás, hol vagyok / alapnézet, 3D-ben forgatás. Billentyűk: + −, nyilak/WASD, Q/E, H.
+- 3D-ben a panel félrehúzódik (telefonon a fülsorig, asztalin jobbra, a ‹ füllel visszahozható); fülre vagy elemre kattintva visszajön. A 3D kamera nem távolodhat el a helyszíntől.

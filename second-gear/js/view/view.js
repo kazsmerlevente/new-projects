@@ -5,7 +5,8 @@ import { buildScene, disposeScene, lightScene } from './local3d.js';
 import { skyHDR } from './assets.js';
 import * as MAP from './map2d.js';
 
-let renderer, mapCanvas, container, onPick, raycaster, pointer, mode = 'map', sky = null;
+let renderer, mapCanvas, container, onPick, raycaster, pointer, mode = 'map', sky = null, onMove = null;
+export function onUserMove(f) { onMove = f; }
 const L = { scene: null, camera: null, controls: null, sun: null, hemi: null, sc: null, key: '' };
 
 export function initMap(cont, layer, pick, geo) {
@@ -25,10 +26,11 @@ export function initMap(cont, layer, pick, geo) {
   skyHDR(renderer).then(s => { sky = s; L.scene.environment = s.env; }).catch(() => {});
   L.camera = new THREE.PerspectiveCamera(40, 1, 0.1, 400);
   L.controls = new OrbitControls(L.camera, renderer.domElement);
-  Object.assign(L.controls, { enableDamping: true, dampingFactor: 0.08, minDistance: 3, maxDistance: 60, maxPolarAngle: 1.62, screenSpacePanning: false });
+  Object.assign(L.controls, { enableDamping: true, dampingFactor: 0.08, minDistance: 3, maxDistance: 60, maxPolarAngle: 1.45, screenSpacePanning: false, zoomToCursor: true, rotateSpeed: 0.7, panSpeed: 1.1 });
   L.controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
   L.controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
-  L.controls.addEventListener('start', () => { L.moved = true; });
+  L.controls.addEventListener('start', () => { L.moved = true; L.tw = null; });
+  renderer.domElement.addEventListener('wheel', () => { if (onMove) onMove(); }, { passive: true });
   L.hemi = new THREE.HemisphereLight('#ffffff', '#6b6a55', 0.35); L.scene.add(L.hemi);
   L.sun = new THREE.DirectionalLight('#fff3dc', 2.6); L.sun.castShadow = true; L.sun.shadow.mapSize.set(2048, 2048); L.sun.shadow.bias = -0.0003; L.sun.shadow.normalBias = 0.02;
   Object.assign(L.sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 160 });
@@ -36,7 +38,7 @@ export function initMap(cont, layer, pick, geo) {
   raycaster = new THREE.Raycaster(); pointer = new THREE.Vector2();
   const setPointer = e => { const r = renderer.domElement.getBoundingClientRect(); pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); };
   let down = null;
-  renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
+  renderer.domElement.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; down.moved = false; });
   renderer.domElement.addEventListener('pointerup', e => {
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6 || !L.sc) return;
     setPointer(e); raycaster.setFromCamera(pointer, L.camera);
@@ -44,6 +46,7 @@ export function initMap(cont, layer, pick, geo) {
     if (hit) { let o = hit.object; while (o && !o.userData.pick) o = o.parent; if (o) onPick(o.userData.pick); }
   });
   renderer.domElement.addEventListener('pointermove', e => {
+    if (e.buttons && down && !down.moved && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) { down.moved = true; if (onMove) onMove(); }
     if (!L.sc || e.buttons) return;
     setPointer(e); raycaster.setFromCamera(pointer, L.camera);
     renderer.domElement.style.cursor = raycaster.intersectObjects(L.sc.picks, true).length ? 'pointer' : '';
@@ -76,15 +79,53 @@ export function setLocal(spec, key) {
   if (L.key === key && L.sc) return false;
   const keepCam = L.sc && L.place === spec.place;
   if (L.sc) { L.scene.remove(L.sc.root); disposeScene(L.sc); }
-  L.sc = buildScene(spec); L.key = key; L.place = spec.place;
+  L.sc = buildScene(spec); L.key = key; L.place = spec.place; if (!keepCam) L.tw = null;
   L.scene.add(L.sc.root);
   L.controls.maxDistance = L.sc.maxDist || Math.max(30, L.sc.bounds * 1.4);
   if (!keepCam) aimLocal();
   return true;
 }
-export function resetLocalCam() { if (L.sc) aimLocal(); }
+export function resetLocalCam() { if (!L.sc) return; const t = L.controls.target.clone(), p = L.camera.position.clone(); aimLocal(); tweenTo(t, p); }
+// animate from the given target and camera position to the ones now set (the camera keeps its distance curve, no cut through the scene)
+function tweenTo(t0, p0) {
+  const t1 = L.controls.target.clone(), p1 = L.camera.position.clone();
+  L.tw = { t0, o0: p0.clone().sub(t0), t1, o1: p1.clone().sub(t1), s: performance.now(), d: 320 };
+  L.controls.target.copy(t0); L.camera.position.copy(p0);
+}
+// on-screen buttons and keys in the 3D view: zoom, turn and move the view
+const UP = new THREE.Vector3(0, 1, 0);
+export function nudge3d(c) {
+  if (!L.sc) return;
+  if (L.tw) stepTween(1);
+  const t = L.controls.target.clone(), p = L.camera.position.clone(), off = p.clone().sub(t);
+  if (c === 'home') { resetLocalCam(); return; }
+  L.moved = true;
+  const t1 = t.clone(), o1 = off.clone();
+  if (c === 'in' || c === 'out') o1.setLength(Math.max(L.controls.minDistance, Math.min(L.controls.maxDistance, off.length() * (c === 'in' ? 0.72 : 1.38))));
+  else if (c === 'rl' || c === 'rr') o1.applyAxisAngle(UP, c === 'rl' ? -Math.PI / 6 : Math.PI / 6);
+  else {
+    const fw = new THREE.Vector3(-off.x, 0, -off.z).normalize(), rt = new THREE.Vector3().crossVectors(fw, UP), st = Math.max(2.5, off.length() * 0.28);
+    if (c === 'up') t1.addScaledVector(fw, st); if (c === 'down') t1.addScaledVector(fw, -st);
+    if (c === 'right') t1.addScaledVector(rt, st); if (c === 'left') t1.addScaledVector(rt, -st);
+  }
+  L.controls.target.copy(t1); L.camera.position.copy(t1).add(o1); clampTarget();
+  tweenTo(t, p);
+}
+function stepTween(k) {
+  const w = L.tw, e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+  const o = w.o0.clone().lerp(w.o1, e).setLength(w.o0.length() + (w.o1.length() - w.o0.length()) * e);
+  L.controls.target.copy(w.t0).lerp(w.t1, e); L.camera.position.copy(L.controls.target).add(o);
+  if (k >= 1) L.tw = null;
+}
+// keep the view over the place: the target may not wander off beyond the scene
+function clampTarget() {
+  const f = L.sc.focus.target, b = Math.max(12, L.sc.bounds * 0.55), t = L.controls.target;
+  const dx = Math.max(f[0] - b, Math.min(f[0] + b, t.x)) - t.x, dz = Math.max(f[2] - b, Math.min(f[2] + b, t.z)) - t.z, dy = Math.max(0, Math.min(8, t.y)) - t.y;
+  if (dx || dz || dy) { t.x += dx; t.z += dz; t.y += dy; L.camera.position.x += dx; L.camera.position.z += dz; L.camera.position.y += dy; }
+}
 
 // game units (100 m) in, as the rest of the game uses them
+export function nudge(c) { if (mode === 'local') nudge3d(c); else if (c === 'home') return false; else MAP.nudge(c); return true; }
 export function focus(x, z, dist = 40) { MAP.focus(x * 100, z * 100, dist / 14); }
 export function syncMap(S, PROPERTIES, SHOP, selected) { MAP.sync(S, PROPERTIES, SHOP, selected, syncMap.staff); }
 export function syncStaff(list) { syncMap.staff = list; }
@@ -121,6 +162,7 @@ export function frame(S, playerAt) {
   L.sun.intensity *= Math.min(1, Math.max(0, sd.el / 0.12));
   L.sun.position.set(t0.x + sd.x * 80, sd.y * 80, t0.z + sd.z * 80); L.sun.target.position.set(t0.x, 0, t0.z);
   renderer.toneMappingExposure = 1.0 + night * 0.25;
-  L.controls.update();
+  if (L.tw) stepTween(Math.min(1, (now - L.tw.s) / L.tw.d));
+  L.controls.update(); clampTarget();
   renderer.render(L.scene, L.camera);
 }

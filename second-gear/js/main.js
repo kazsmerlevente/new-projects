@@ -78,6 +78,7 @@ async function enterGame() {
       else if (pick.prop) open({ prop: pick.prop }, 'props');
       else if (pick.venue) open({ venue: pick.venue }, 'places');
     }, await GEO);
+    M.onUserMove(() => { if (ui.mode === 'local') panelAway(true); });
     requestAnimationFrame(loop);
   }
   const p = G.playerPos(); M.focus(p.x, p.z, 45);
@@ -96,9 +97,9 @@ G.on((type, d) => {
 // ---------- Place / map view ----------
 // The local scene of where the player is: the rented room, a garage, a lot, a seller's street or the workshop.
 function placeSpec() {
-  const S = G.S, at = S.player.at, y = G.nowYear();
+  const S = G.S, pv = ui.preview, at = pv ? pv.at : S.player.at, y = G.nowYear();
   const ck = cs => cs.map(c => `${c.id}${c.color}${c.comps.karossz}.${c.comps.gumi}${c.detailed ? 'd' : ''}`).join();
-  if (S.player.task && S.player.task.type === 'trip') return null;
+  if (!pv && S.player.task && S.player.task.type === 'trip') return null;
   if (at.kind === 'prop') {
     const d = PROPERTIES[at.id], p = G.prop(at.id) || {};
     const cars = S.cars.filter(c => c.place.kind === 'prop' && c.place.id === at.id);
@@ -106,16 +107,16 @@ function placeSpec() {
     const fr = FR.contractAt(at.id), brand = fr && fr.state === 'open' ? MAKES[fr.make].name : '';
     const bays = G.baysOf(at.id);
     if (bays) cars.unshift(...S.cars.filter(c => c.place.kind === 'shop' && c.place.ws === at.id));
-    const spec = { kind, place: at.id, bays, look: d.look, display: d.display || 0, officeType: p.officeType || '', brand, brandKey: fr && fr.state === 'open' ? fr.make : '', repairN: cars.filter(c => c.place.kind === 'shop').length, equip: Object.keys(p.equip || {}).join(), street: d.street, seed: at.id.length * 31 + d.slots, slots: d.slots, office: p.office || 0, builtOffice: !!p.officeType && p.officeType !== 'konténer', dealer: p.dealer || '', company: S.company, cars, nowYear: y };
+    const spec = { kind, place: at.id, bays, look: d.look, display: d.display || 0, officeType: p.officeType || '', brand, brandKey: fr && fr.state === 'open' ? fr.make : '', repairN: cars.filter(c => c.place.kind === 'shop').length, equip: Object.keys(p.equip || {}).join(), street: d.street, seed: at.id.length * 31 + d.slots, slots: d.slots, office: p.office || 0, builtOffice: !!p.officeType && p.officeType !== 'konténer', dealer: p.dealer || '', company: G.prop(at.id) ? S.company : (d.occupant || (d.market && G.marketOf(at.id) && G.marketOf(at.id).mode === 'eladó' ? 'Eladó' : 'Kiadó')), cars, nowYear: y };
     return [spec, `${kind}|${at.id}|${spec.office}|${spec.officeType}|${bays}|${spec.dealer}|${brand}|${spec.equip}|${ck(cars)}`];
   }
   if (at.kind === 'listing') {
-    const l = at.id && G.listing(at.id), own = S.cars.find(c => c.place.kind === 'player');
+    const l = at.id && G.listing(at.id), own = pv ? null : S.cars.find(c => c.place.kind === 'player');
     const seed = Math.abs(Math.round((at.x || 0) * 7 + (at.z || 0) * 13));
     return [{ kind: 'seller', place: 'l' + at.id, car: l ? l.car : null, listingId: at.id, ownCar: own, seed, nowYear: y, street: l && l.street, dealerName: l && l.seller.dealer ? l.seller.name : null, urban: !!(l && (['V.', 'VI.', 'VII.', 'VIII.', 'IX.', 'XIII.', 'I.'].includes(l.district) || (l.town && l.townPop > 60000 && (l.x * 7 + l.z) % 3 < 1.6))) }, `seller|${at.id}|${l ? ck([l.car]) : ''}|${own ? ck([own]) : ''}`];
   }
   if (at.kind === 'venue') {
-    const v = G.VENUES[at.id], cars = S.cars.filter(c => (c.place.kind === 'shop' && c.place.venue === at.id) || c.place.kind === 'player');
+    const v = G.VENUES[at.id], cars = S.cars.filter(c => (c.place.kind === 'shop' && c.place.venue === at.id) || (!pv && c.place.kind === 'player'));
     const look = { szerviz: { bays: { kis: 2, kozepes: 3, nagy: 5 }[v.tier], sub: v.tier === 'nagy' ? 'Szerviz · Diagnosztika · Karosszéria' : 'Autójavító · Szerviz', wall: v.tier === 'nagy' ? '#e4e6e9' : '#d9cdb8' },
       gumis: { bays: 2, sub: 'Gumiszerviz · Centírozás', wall: '#d8d4cc', tyres: true }, alkatresz: { bays: 1, sub: 'Autóalkatrész · Olaj · Akkumulátor', wall: '#e7e1d6' },
       bonto: { bays: 2, sub: 'Autóbontó · Használt alkatrész', wall: '#bfb6a6', wrecks: true }, haszon: { bays: 3, sub: 'Haszonjármű · Értékesítés · Bérlés', wall: '#dfe3e6' },
@@ -130,14 +131,33 @@ function placeSpec() {
   }
   return null;
 }
+const onTrip = () => !!(G.S.player.task && G.S.player.task.type === 'trip');
 function setView(m) {
-  ui.mode = m; M.setMode(m);
-  const trip = G.S.player.task && G.S.player.task.type === 'trip';
-  const vb = $('viewBtn');
-  vb.textContent = m === 'map' ? (trip ? 'Úton vagy…' : 'Vissza a helyszínre') : 'Térkép';
-  vb.disabled = m === 'map' && trip;
-  $('whereBtn').textContent = m === 'map' ? 'Hol vagyok?' : 'Alapnézet';
-  document.body.classList.toggle('local', M.getMode() === 'local');
+  M.setMode(m); ui.mode = m = M.getMode();
+  const can3d = !!ui.preview || !onTrip();
+  for (const b of $('viewSeg').children) { const on = b.dataset.v === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  const b3 = $('viewSeg').querySelector('[data-v=local]');
+  b3.disabled = !can3d; b3.title = can3d ? (ui.preview ? 'A megtekintett hely 3D nézete' : 'A helyszín 3D nézete') : 'Úton vagy: a helyszín 3D nézete megérkezéskor nyílik. Más helyet a „Megtekintés” gombbal nézhetsz meg.';
+  const hb = $('homeBtn'); hb.title = hb.ariaLabel = m === 'local' ? 'Alapnézet' : 'Hol vagyok?';
+  document.body.classList.toggle('local', m === 'local');
+  ui.statusHtml = null; renderStatus();
+}
+// Look at a place in 3D without going there: a salon for sale, a lot, a service, a seller's street.
+function previewPlace(kind, id) {
+  const d = kind === 'prop' ? PROPERTIES[id] : kind === 'venue' ? G.VENUES[id] : G.listing(id);
+  if (!d) return;
+  const at = kind === 'listing' ? { kind, id, x: d.x, z: d.z } : { kind, id };
+  const mine = G.S.player.at;
+  if (!onTrip() && mine.kind === kind && mine.id === id) { ui.preview = null; syncPlace(); setView('local'); panelAway(true); return; }
+  ui.preview = { at, kind, id, name: kind === 'listing' ? carName(d.car) + ' · ' + (d.town || d.district + ' kerület') : d.name };
+  const ps = placeSpec(); if (!ps) { ui.preview = null; return; }
+  M.setLocal(ps[0], ps[1]); setView('local'); panelAway(true);
+}
+function endPreview() {
+  if (!ui.preview) return;
+  ui.preview = null; ui.statusHtml = null;
+  const ps = placeSpec(); if (ps) M.setLocal(ps[0], ps[1]);
+  if (onTrip()) { setView('map'); focusTrip(); } else setView('local');
 }
 // Long trips: show the whole route; short ones: zoom to the player.
 function focusTrip() {
@@ -153,7 +173,8 @@ function focusTrip() {
   M.focus((x0 + x1) / 2 + side / 2 * mpp / 100, (z0 + z1) / 2, mpp * 14);
 }
 function syncPlace() {
-  const S = G.S, trip = !!(S.player.task && S.player.task.type === 'trip');
+  const trip = onTrip();
+  if (trip !== ui.wasTrip && ui.wasTrip != null) ui.preview = null; // setting off or arriving ends a preview
   const ps = placeSpec(); if (ps) M.setLocal(ps[0], ps[1]);
   if (trip !== ui.wasTrip) {
     if (trip) { setView('map'); focusTrip(); }
@@ -161,10 +182,23 @@ function syncPlace() {
     ui.wasTrip = trip;
   }
 }
-$('viewBtn').addEventListener('click', () => {
-  if (ui.mode === 'map') setView('local');
-  else { setView('map'); const p = G.playerPos(); M.focus(p.x, p.z, 45); }
+$('viewSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled || b.dataset.v === ui.mode) return;
+  if (b.dataset.v === 'local') { setView('local'); panelAway(true); }
+  else { setView('map'); const p = ui.preview ? ui.preview.at : null, q = p && p.x == null ? (p.kind === 'prop' ? PROPERTIES[p.id] : G.VENUES[p.id]) : p; const f = q || G.playerPos(); M.focus(f.x, f.z, q ? 30 : 45); }
 });
+// Zoom, move and turn buttons (and keys) for both the map and the 3D view.
+function ctl(c) {
+  if (!M) return;
+  if (!M.nudge(c)) { const p = G.playerPos(); M.focus(p.x, p.z, 35); }
+}
+$('ctl').addEventListener('click', e => { const b = e.target.closest('button'); if (b) ctl(b.dataset.c); });
+// On short phone screens only zoom and "where am I" fit between the top bar and the panel.
+function fitCtl() {
+  if (innerWidth > 820) { document.body.classList.remove('ctlc'); return; }
+  const free = $('panel').getBoundingClientRect().top - document.querySelector('.hud').getBoundingClientRect().bottom;
+  document.body.classList.toggle('ctlc', free < 270);
+}
 
 // Car photos: <img data-pk> placeholders get their picture once the studio has rendered it.
 const photoCars = new Map();
@@ -189,7 +223,18 @@ function setPH(px, keep = true) {
 }
 const panelH = () => $('panel').getBoundingClientRect().height;
 function togglePanel() { setPH(panelH() <= PH_MIN + 6 ? (phLast || phDef()) : PH_MIN); }
-function unminPanel() { if (innerWidth <= 820 && panelH() <= PH_MIN + 6) setPH(phLast || phDef()); }
+function unminPanel() { panelAway(false); }
+// Move the panel out of the way of the 3D view: down to its tabs on phones, off to the right on wider screens.
+function panelAway(on) {
+  if (innerWidth <= 820) {
+    if (on && panelH() > PH_MIN + 6) setPH(PH_MIN, false);
+    else if (!on && panelH() <= PH_MIN + 6) setPH(phLast || phDef());
+    return;
+  }
+  $('panel').classList.toggle('away', on); document.body.classList.toggle('paway', on);
+  const b = $('phide'); b.textContent = on ? '‹' : '›'; b.title = b.ariaLabel = on ? 'Panel megnyitása' : 'Panel elrejtése';
+}
+$('phide').addEventListener('click', () => panelAway(!$('panel').classList.contains('away')));
 (() => {
   const g = $('grip'); let y0 = null, h0 = 0, moved = false;
   g.addEventListener('pointerdown', e => { y0 = e.clientY; h0 = panelH(); moved = false; g.setPointerCapture(e.pointerId); $('panel').classList.add('drag'); });
@@ -212,6 +257,11 @@ addEventListener('keydown', e => {
   if (!G.S || $('game').classList.contains('gone') || e.target.matches('input,select,textarea')) return;
   if (e.code === 'Space') { e.preventDefault(); G.S.speed = G.S.speed ? 0 : (ui.prevSpeed || 1); if (G.S.speed) ui.prevSpeed = G.S.speed; renderSpeed(); }
   const k = { Digit1: 1, Digit2: 2, Digit3: 5, Digit4: 10 }[e.code]; if (k) { G.S.speed = k; ui.prevSpeed = k; renderSpeed(); }
+  if (document.querySelector('#modalRoot .modal') || e.ctrlKey || e.metaKey || e.altKey) return;
+  const c = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right', Equal: 'in', NumpadAdd: 'in', Minus: 'out', NumpadSubtract: 'out', KeyQ: 'rl', KeyE: 'rr', KeyH: 'home' }[e.code];
+  if (c && !e.target.closest('.panel,.grip')) { e.preventDefault(); if ((c === 'rl' || c === 'rr') && ui.mode !== 'local') return; ctl(c); }
+  if (e.code === 'KeyM' && !e.target.closest('.panel')) $('viewSeg').querySelector(`[data-v=${ui.mode === 'map' ? 'local' : 'map'}]`).click();
+  if (e.code === 'Escape' && ui.preview) endPreview();
 });
 
 function renderHud() {
@@ -227,7 +277,9 @@ function renderHud() {
 function renderStatus() {
   const S = G.S, t = S.player.task;
   let html;
-  if (t && t.type === 'trip') {
+  if (ui.preview && ui.mode === 'local') {
+    html = `<div class="chip">Megtekintés: <b>${esc(ui.preview.name)}</b></div><button class="btn sm" id="pvEnd">${t && t.type === 'trip' ? 'Vissza az útvonalhoz' : 'Vissza oda, ahol vagy'}</button>`;
+  } else if (t && t.type === 'trip') {
     const left = Math.max(0, Math.round((t.end - S.t) / 60000));
     html = `<div class="chip">Úton ${t.mode === 'bkv' ? 'BKV-val' : t.mode === 'taxi' ? 'taxival' : 'autóval'}${t.bridge ? ' a ' + esc(t.bridge) + 'on át' : ''} · érkezés <b>${left} perc</b> múlva</div>`;
   } else if (t) {
@@ -237,14 +289,13 @@ function renderStatus() {
     const h = new Date(S.t).getHours();
     if (h >= 19 || h < 7) html += `<button class="btn sm" id="sleepBtn">Pihenés reggelig</button>`;
   }
-  if (ui.statusHtml !== html) { ui.statusHtml = html; $('status').innerHTML = html; const sb = $('sleepBtn'); if (sb) sb.onclick = () => { const r = G.sleepUntilMorning(); if (r.err) toast(r.err, 'warn'); ui.dirty = true; }; }
+  if (ui.statusHtml !== html) { ui.statusHtml = html; $('status').innerHTML = html; const pe = $('pvEnd'); if (pe) pe.onclick = endPreview; const sb = $('sleepBtn'); if (sb) sb.onclick = () => { const r = G.sleepUntilMorning(); if (r.err) toast(r.err, 'warn'); ui.dirty = true; }; }
 }
-$('whereBtn').addEventListener('click', () => { if (ui.mode === 'local') { M.resetLocalCam(); return; } const p = G.playerPos(); M.focus(p.x, p.z, 35); });
 $('status').addEventListener('click', e => { if (e.target.closest('.chip')) { if (ui.mode === 'local') { M.resetLocalCam(); return; } const p = G.playerPos(); M.focus(p.x, p.z, 35); } });
 $('menuBtn').addEventListener('click', () => {
   modal(`<h2>Menü</h2><p class="hint">A játék magától is ment minden nap végén.</p>
   <button class="btn" data-a="save">Mentés most</button><button class="btn" data-a="title">Kilépés a főmenübe</button><button class="btn" data-a="close">Vissza a játékba</button>
-  <p class="hint">Helyszínen: húzással forgatod a nézetet, görgővel vagy két ujjal nagyítasz. A számítógépre, az autókra és az eladó autójára kattintva megnyílnak. Térképen: húzással mozgatod, jobb egérgombbal vagy két ujjal forgatod. Szóköz: szünet, 1–4: sebesség.</p>`, (a, close) => {
+  <p class="hint">Nézetváltás: a jobb alsó „Térkép | 3D” kapcsolóval vagy az M billentyűvel. Bármely ingatlant, szolgáltatót és eladót megnézhetsz 3D-ben az adatlapján a „Megtekintés 3D-ben” gombbal, odautazás nélkül. 3D-ben: húzással forgatod, jobb egérgombbal vagy két ujjal mozgatod, görgővel vagy csippentéssel nagyítasz; a panel ilyenkor félrehúzódik. A számítógépre, az autókra és az eladó autójára kattintva megnyílnak. Térképen: húzással mozgatod, görgővel vagy két ujjal nagyítasz. A gombok és billentyűk mindkét nézetben működnek: + / − nagyítás, nyilak vagy WASD mozgatás, Q / E forgatás (3D), ⌖ vagy H: hol vagyok / alapnézet. Szóköz: szünet, 1–4: sebesség.</p>`, (a, close) => {
     if (a === 'save') { G.save(); toast('Elmentve.', 'good'); close(); }
     if (a === 'title') { G.save(); location.reload(); }
     if (a === 'close') close();
@@ -386,6 +437,8 @@ function viewMarket() {
   <div class="list">${ls.map(l => `<button class="item ph" data-open-listing="${l.id}">${pimg(l.car)}<span class="t">${esc(carName(l.car))}</span><span class="p">${eur(l.ask)}</span><span class="s">${dmgTag(l.car)}${l.urgent ? '<span class="tag u">Sürgős</span>' : ''}${l.seller.dealer ? '<span class="tag d">Kereskedő</span>' : ''}${sellerStars(l)}${l.visited ? '<span class="tag g">Megnézted</span>' : ''}${l.car.year} · ${km(l.car.km)} · ${l.car.fuel} · ${l.car.gearbox} · ${esc(G.whereOf(l))} (${Math.round(distKm(l))} km) · hirdetés szerint ${l.claim.label}</span></button>`).join('') || '<p class="muted">Nincs a szűrésnek megfelelő hirdetés.</p>'}</div>`;
 }
 
+// "Megtekintés": see the place in 3D from anywhere, and where it is on the map.
+const lookRow = (kind, id) => `<div class="row"><button class="btn sm" data-look="${kind}:${id}">Megtekintés 3D-ben</button><button class="btn sm" data-onmap="${kind}:${id}">Térképen</button></div>`;
 function travelBox(dest, kind, id) {
   const S = G.S;
   if (G.busy()) return `<div class="box"><span class="muted">Most nem indulhatsz el: ${S.player.task.type === 'trip' ? 'éppen úton vagy' : 'éppen dolgozol'}.</span></div>`;
@@ -410,7 +463,7 @@ function viewListing(id) {
   if (!l) return `<button class="back" data-back>‹ Vissza a piacra</button><p class="muted">Ez a hirdetés már nem elérhető: valaki más megvette, vagy lejárt.</p>`;
   const c = l.car, v = G.listingView(l), here = S.player.at.kind === 'listing' && S.player.at.id === id && !G.busy();
   let act = '';
-  if (!here) act = `<button class="btn sm" data-a="showmap">Megmutatom a térképen</button>` + travelBox(l, 'listing', id) + `<p class="hint">Az eladó 8:00 és 20:00 között fogad. A hirdetést indulás előtt telefonon lefoglalod.</p>`;
+  if (!here) act = lookRow('listing', id) + travelBox(l, 'listing', id) + `<p class="hint">Az eladó 8:00 és 20:00 között fogad. A hirdetést indulás előtt telefonon lefoglalod.</p>`;
   else {
     const price = l.agreed || l.ask;
     const bo = G.buyOptions(id);
@@ -569,7 +622,7 @@ function viewPlaces() {
 }
 function viewVenue(id) {
   const S = G.S, v = G.VENUES[id], here = G.atVenue() === v, open = G.isOpen(v, S.t);
-  let act = here ? '' : travelBox(v, 'venue', id);
+  let act = here ? '' : lookRow('venue', id) + travelBox(v, 'venue', id);
   const closed = here && !open ? `<div class="box warnbox"><b>Most zárva</b><span class="hint">Nyitás: ${fmtDate(G.nextOpen(v, S.t))}.</span></div>` : '';
   if (v.type === 'szerviz' || v.type === 'gumis') {
     const tr = G.shopTier(v), mine = S.cars.filter(c => (c.place.kind === 'shop' && c.place.venue === id) || (c.booking && c.booking.venue === id));
@@ -612,7 +665,7 @@ function viewProp(id) {
   const S = G.S, d = PROPERTIES[id], p = G.prop(id), here = S.player.at.kind === 'prop' && S.player.at.id === id;
   const cars = G.carsAt(id);
   let act = '';
-  if (!here) act += travelBox(d, 'prop', id);
+  if (!here) act += lookRow('prop', id) + travelBox(d, 'prop', id);
   const mk = d.market && G.marketOf(id);
   if (d.market && !p) act += mk ? `<div class="box"><b>${esc(d.occupant)} kiköltözik, az épület ${esc(B.MARKET_MODE[mk.mode])}</b><span class="hint">Az ajánlat ${fmtDate(mk.until)} körül lejár, utána más viszi el.</span></div>`
     : `<div class="box"><b>Foglalt</b><span class="hint">Most itt működik: ${esc(d.occupant)}. Ha kiadó vagy eladó lesz, értesítést kapsz.</span></div>`;
@@ -731,6 +784,8 @@ $('pbody').addEventListener('click', e => {
   if (t.hasAttribute('data-back')) { ui.view = null; renderPanel(true); return; }
   if (t.dataset.pc) { openPC(t.dataset.pc); return; }
   if (t.dataset.st) { staffAction(t.dataset.st, t.dataset.id); return; }
+  if (t.dataset.look) { const [k, id] = t.dataset.look.split(':'); previewPlace(k, id); return; }
+  if (t.dataset.onmap) { const [k, id] = t.dataset.onmap.split(':'), d = k === 'prop' ? PROPERTIES[id] : k === 'venue' ? G.VENUES[id] : G.listing(id); if (ui.preview) endPreview(); setView('map'); if (d) M.focus(d.x, d.z, 30); return; }
   if (t.dataset.go) {
     const [kind, id, mode] = t.dataset.go.split(':');
     const r = kind === 'listing' ? G.goToListing(id, mode) : kind === 'venue' ? G.goToVenue(id, mode) : G.goToProp(id, mode);
@@ -741,7 +796,6 @@ $('pbody').addEventListener('click', e => {
   if (a === 'partsyard') { confirmDlg('Alkatrészek a bontónak', 'A bontó elviszi az összes még el nem kelt alkatrészt, nagyjából a becsült értékük feléért.', 'Eladom', () => res(G.sellPartsToYard())); return; }
   if (v.listing) {
     const id = v.listing, l = G.listing(id);
-    if (a === 'showmap' && l) { setView('map'); M.focus(l.x, l.z, 30); return; }
     if (a === 'look') res(G.lookAround(id));
     if (a === 'inspect') res(G.inspect(id));
     if (a === 'origin') res(X.originCheckListing(id));
@@ -933,7 +987,7 @@ function loop(now) {
     const min = Math.floor(S.t / 60000);
     if (min !== ui.lastMin) { ui.lastMin = min; renderHud(); renderStatus(); pcTick(); }
     if (ui.dirty || now - lastPanel > 2500) { lastPanel = now; renderPanel(false); }
-    if (now - lastSync > 300) { lastSync = now; const v = ui.view || {}; M.syncMap(S, PROPERTIES, SHOP, v.listing || v.prop || v.venue || (ui.tab === 'props' ? 'props' : ui.tab === 'places' ? 'places' : null)); syncPlace(); }
+    if (now - lastSync > 300) { lastSync = now; fitCtl(); const v = ui.view || {}; M.syncMap(S, PROPERTIES, SHOP, v.listing || v.prop || v.venue || (ui.tab === 'props' ? 'props' : ui.tab === 'places' ? 'places' : null)); syncPlace(); }
     if (C.pumpPhotos(8).length) fillPhotos();
     M.syncStaff(S.staff.map(e => ({ id: e.id, ...B.staffPos(e), moving: !!e.trip })));
     M.frame(S, G.playerPos());

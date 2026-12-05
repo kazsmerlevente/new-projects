@@ -57,11 +57,17 @@
 </header>
 <aside class="panel" id="panel">
 <button class="grip" id="grip" aria-label="Panel mérete: húzd vagy koppints"><i></i></button>
+<button class="phide" id="phide" aria-label="Panel elrejtése" title="Panel elrejtése">›</button>
 <nav class="tabs" id="tabs"></nav>
 <div class="pbody" id="pbody"></div>
 </aside>
 <div class="status" id="status"></div>
-<div class="mapbtns"><button class="btn sm" id="viewBtn">Térkép</button><button class="btn sm" id="whereBtn">Hol vagyok?</button></div>
+<div class="mapbtns"><div class="viewseg" id="viewSeg" role="group" aria-label="Nézet"><button data-v="map">Térkép</button><button data-v="local">3D</button></div></div>
+<div class="ctl" id="ctl" role="group" aria-label="Nézet mozgatása">
+<button data-c="in" aria-label="Nagyítás" title="Nagyítás (+)">+</button><button data-c="out" aria-label="Kicsinyítés" title="Kicsinyítés (−)">−</button>
+<div class="pad"><button data-c="up" aria-label="Fel" title="Fel (↑)">▲</button><button data-c="left" aria-label="Balra" title="Balra (←)">◀</button><button data-c="home" id="homeBtn" aria-label="Hol vagyok?" title="Hol vagyok?">⌖</button><button data-c="right" aria-label="Jobbra" title="Jobbra (→)">▶</button><button data-c="down" aria-label="Le" title="Le (↓)">▼</button></div>
+<button data-c="rl" class="d3" aria-label="Forgatás balra" title="Forgatás balra (Q)">⟲</button><button data-c="rr" class="d3" aria-label="Forgatás jobbra" title="Forgatás jobbra (E)">⟳</button>
+</div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 </section>
 <div id="modalRoot"></div>
