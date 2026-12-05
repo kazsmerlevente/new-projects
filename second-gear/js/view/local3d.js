@@ -214,6 +214,21 @@ function streetLamp(root, x, z, ry, lights) {
   const l = new THREE.SpotLight('#ffcf8c', 0, 24, 1.2, 0.65, 1.3); l.position.set(x, 3.3, z); l.target.position.set(x, 0, z); root.add(l, l.target);
   lights.push({ l, max: 60, glow: halo.material });
 }
+// A tall city street light: an 8.5 m mast with an arm reaching over the road and a wide, bright light that lights the whole
+// street, facades included. dir: +1 if the road is toward +z from the mast, -1 if toward -z.
+function tallLamp(root, x, z, dir, lights) {
+  const m = mats(), H = 8.5, A = 2.2, g = new THREE.Group();
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.15, H, 12), m.galv); mast.position.set(x, H / 2 + 0.12, z);
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.6, 12), m.galv); foot.position.set(x, 0.42, z);
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, A, 8), m.galv); arm.rotation.x = Math.PI / 2 - dir * 0.12; arm.position.set(x, H + 0.05, z + dir * A / 2);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.95), m.galv); head.position.set(x, H + 0.12, z + dir * (A + 0.2));
+  const lens = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.8), m.bulb); lens.position.set(x, H + 0.04, z + dir * (A + 0.2)); lens.userData.noShadow = true;
+  g.add(mast, foot, arm, head, lens); root.add(g);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  halo.scale.set(3.4, 3.4, 1); halo.position.set(x, H - 0.1, z + dir * (A + 0.2)); root.add(halo);
+  const l = new THREE.SpotLight('#ffe6c2', 0, 48, 1.3, 0.55, 1.15); l.position.set(x, H - 0.05, z + dir * (A + 0.2)); l.target.position.set(x, 0, z + dir * 6); root.add(l, l.target);
+  lights.push({ l, max: 155, glow: halo.material });
+}
 function chainFence(b, pts, h = 2) {
   const m = mats();
   for (let i = 0; i < pts.length - 1; i++) {
@@ -294,7 +309,7 @@ export function buildScene(spec) {
     const lanes = street(z0, zB, -46, 46);
     // trees, lamps, street furniture
     for (let tx = -40; tx < 44; tx += 13) { treePit(b, tx, 2.6); put(root, 'tree_small_02', null, tx, 0.13, 2.6, rnd() * 6, 1.15 + rnd() * 0.3); treePit(b, tx + 6, zB - 2.6); put(root, 'tree_small_02', null, tx + 6, 0.13, zB - 2.6, rnd() * 6, 1.1 + rnd() * 0.3); }
-    for (let lx = -36; lx < 44; lx += 18) { streetLamp(root, lx, 2.95, 0, lights); streetLamp(root, lx + 9, zB - 2.95, Math.PI, lights); }
+    for (let lx = -36; lx < 44; lx += 24) { tallLamp(root, lx, 3.0, 1, lights); tallLamp(root, lx + 12, zB - 3.0, -1, lights); } // the inner city: tall masts light the whole street
     put(root, 'fire_hydrant', 'fire_hydrant_aged', 7.5, 0.13, 2.8, 0); put(root, 'metal_trash_can', 'metal_trash_can_rust', -9, 0.13, 0.7, 0.3);
     put(root, 'utility_box_01', 'utility_box_01_box', 12.5, 0.13, 0.5, 0);
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.15), plate(spec.street || 'Bérkocsis utca')); sign.position.set(-0.5, 3.3, 0.04); root.add(sign);
