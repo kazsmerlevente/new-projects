@@ -726,7 +726,7 @@ $('pbody').addEventListener('click', e => {
     if (a === 'unsvc') res(X.cancelSvc(id));
     if (a === 'mot' || a === 'kozm') svcDialog(c, a);
     if (a === 'reg') confirmDlg('Átírás online', `${carName(c)}: ${eur(X.regFee(c))} illeték és díj, fél óra ügyintézés.`, 'Intézem', () => res(X.register(id)));
-    if (a === 'regby') res(X.assignReg(id, $('regEmp').value));
+    if (a === 'regby') { const v = $('regEmp').value; res(X.assignReg(id, v === 'any' ? (B.leastLoaded() || {}).id : v)); }
     if (a === 'unregby') res(X.assignReg(id, null));
     if (a === 'regauto') res(X.setRegAuto($('regEmp').value));
     if (t.dataset.offer) {
@@ -785,8 +785,8 @@ function regBox(c) {
   return `<div class="box warnbox"><b>Át kell írni a cég nevére: ${fmtDate(c.regDue)}-ig</b><span class="hint">Amíg nincs átírva, nem hirdetheted meg. Online intézhető: kb. ${eur(X.regFee(c))} illeték és díj.${c.regFined ? ' A határidő lejárt, a bírságot már kiszabták.' : ` Határidő után ${eur(X.REG_FINE)} bírság jár.`} Kereskedési engedéllyel nem kell átírni: az autó a kereskedői készletbe kerül.</span>
     ${by ? `<span class="hint">${esc(by.name)} intézi, munkaidőben (H–P 8–17).</span><div class="row"><button class="btn sm" data-a="unregby">Visszaveszem</button><button class="btn sm main" data-a="reg" ${G.busy() ? 'disabled' : ''}>Inkább most magam intézem</button></div>`
       : `<div class="row"><button class="btn sm main" data-a="reg" ${G.busy() ? 'disabled' : ''}>Átíratom online (fél óra)</button></div>
-    ${S.staff.length ? `<div class="row"><select id="regEmp" aria-label="Munkatárs">${S.staff.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select><button class="btn sm" data-a="regby">Rábízom</button><button class="btn sm" data-a="regauto">Mindig ő intézze</button></div>` : '<span class="hint">Ha lesz alkalmazottad, rábízhatod.</span>'}`}
-    ${S.regAuto ? `<span class="hint">Az új autók átírását automatikusan ${esc((S.staff.find(e => e.id === S.regAuto) || {}).name || '')} intézi.</span>` : ''}</div>`;
+    ${S.staff.length ? `<div class="row"><select id="regEmp" aria-label="Munkatárs">${S.staff.map(e => `<option value="${e.id}">${esc(e.name)} (leterheltség ${B.loadOf(e).total}%)</option>`).join('')}${S.staff.length > 1 ? '<option value="any">Mindig a legkevésbé leterhelt munkatárs</option>' : ''}</select><button class="btn sm" data-a="regby">Rábízom</button><button class="btn sm" data-a="regauto">Mindig így legyen</button></div>` : '<span class="hint">Ha lesz alkalmazottad, rábízhatod.</span>'}`}
+    ${S.regAuto ? `<span class="hint">Az új autók átírását automatikusan ${S.regAuto === 'any' ? 'a legkevésbé leterhelt munkatárs' : esc((S.staff.find(e => e.id === S.regAuto) || {}).name || '')} intézi.</span>` : ''}</div>`;
 }
 // Technical inspection or detailing: the nearest places, the price and the first free date.
 function svcDialog(c, svc) {
@@ -914,7 +914,7 @@ function viewStaff() {
     const months = Math.max(0, (S.t - e.hired) / (30 * 864e5));
     const rated = months >= 1;
     const sc = e.search || { max: Math.min(8000, Math.max(1500, Math.round(S.money / 2 / 500) * 500)), maxAge: 15, seg: '' };
-    return `<div class="box"><b>${esc(e.name)}</b><span class="hint">Autóbeszerző és értékesítő · ${e.age} éves · ${e.junior ? 'pályakezdő' : `${e.exp} év tapasztalat, ebből ${e.roleExp} év hasonló munkakörben`} · ${esc(PROPERTIES[e.base].name)}</span>
+    return `<div class="box"><b>${esc(e.name)}</b>${loadBox(e)}<span class="hint">Autóbeszerző és értékesítő · ${e.age} éves · ${e.junior ? 'pályakezdő' : `${e.exp} év tapasztalat, ebből ${e.roleExp} év hasonló munkakörben`} · ${esc(PROPERTIES[e.base].name)}</span>
     <div class="specs"><div><span>Fizetés (bruttó)</span>${eur(e.salary)}/hó</div><div><span>Teljesítmény</span>${rated ? stars(Math.max(1, Math.round(e.skill / 20))) : 'Egy hónap után derül ki'}</div><div><span>Hangulat</span>${e.morale >= 70 ? 'elégedett' : e.morale >= 45 ? 'rendben van' : e.morale >= 25 ? 'elégedetlen' : 'felmondani készül'}</div><div><span>Most</span>${esc(B.staffStatus(e))}</div>
     <div><span>Talált / megnézett</span>${e.stats.found} / ${e.stats.viewed}</div><div><span>Vett / eladott</span>${e.stats.bought} / ${e.stats.sold}</div></div>
     <label class="check"><input type="checkbox" data-st="search" data-id="${e.id}" ${e.search ? 'checked' : ''}><span>Keressen jó áron megvehető autókat (naponta jelent e-mailben)</span></label>
@@ -927,6 +927,15 @@ function viewStaff() {
     <button class="btn sm danger" data-st="fire" data-id="${e.id}">Elbocsátás (végkielégítés: ${eur(Math.round(e.salary * (1 + B.EMPLOYER_TAX)))})</button></div>`;
   }).join('');
   return html;
+}
+// Workload scale: 0-200%, a mark at 100%; green, then orange, then red. Stress and slips below it.
+const loadCol = L => L > 130 ? 'var(--bad)' : L > 100 ? 'var(--rust)' : L > 80 ? 'var(--warn)' : 'var(--good)';
+function loadBox(e) {
+  const { total: L, parts } = B.loadOf(e), st = Math.round(e.stress || 0), er = Math.round(B.errRate(e) * 100);
+  return `<div class="load"><div class="lh"><span>Leterheltség</span><b style="color:${loadCol(L)}">${L}%${L > 100 ? ' · túlterhelt' : ''}</b></div>
+    <div class="lbar"><i style="width:${Math.min(100, L / 2)}%;background:${loadCol(L)}"></i><u></u></div>
+    <span class="hint">${parts.length ? parts.map(p => `${esc(p.name)}: ${p.pct}%`).join(' · ') : 'Nincs feladata.'}</span>
+    <span class="hint">Stressz: <b style="color:${st >= 50 ? 'var(--bad)' : st >= 25 ? 'var(--warn)' : 'var(--good)'}">${st}/100, ${B.stressLabel(st)}</b>${er ? ` · hibázási esély: ${er}%` : ''}${e.stats.errors ? ` · eddigi hibák: ${e.stats.errors}` : ''}${L > 100 ? '. Ha sokáig így marad, egyre többet hibázik, és felmondhat. Vegyél fel még valakit, vagy vegyél át tőle feladatot.' : ''}</span></div>`;
 }
 function staffAction(a, id) {
   const S = G.S, e = S.staff.find(x => x.id === id); if (!e) return;

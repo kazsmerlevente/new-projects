@@ -5,6 +5,7 @@ import { value, carName, faultName, generateCar, overall } from './cars.js';
 import { FAULT, MAKES, MODEL } from '../data/catalog.js';
 import { VENUES, isOpen, nextOpen, hoursText, addOpenHours, AUCTION_DAY, AUCTION_HOUR } from '../data/venues.js';
 import { route } from './world.js';
+import { leastLoaded, errRate, staffSlip } from './biz.js';
 
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR, YEAR = 365 * DAY;
 const S = () => G.S, R = () => G.R();
@@ -124,7 +125,7 @@ export const dealerStock = () => S().props.some(p => p.dealer === 'open');
 hooks.bought.push(c => {
   if (dealerStock()) { c.reg = true; c.history.push({ t: S().t, text: 'Kereskedői készletbe véve, nem kell átírni' }); return; }
   c.reg = false; c.regDue = S().t + REG_DAYS * DAY;
-  if (S().regAuto && S().staff.some(e => e.id === S().regAuto)) c.regBy = S().regAuto;
+  const auto = regAutoEmp(); if (auto) c.regBy = auto.id;
 });
 export const unregistered = () => S().cars.filter(c => c.reg === false);
 function doRegister(c, who) {
@@ -151,22 +152,29 @@ export function assignReg(carId, empId) {
   c.regBy = empId || null; G.emit('cars');
   return { ok: true, msg: empId ? `${S().staff.find(e => e.id === empId).name} intézi az átírást.` : 'Visszavetted a feladatot.' };
 }
-// Every new car's registration goes to this employee (null: none).
+// Every new car's registration goes to this employee, or with 'any' to whoever has the least work (null: none).
+const regAutoEmp = () => { const a = S().regAuto; return !a ? null : a === 'any' ? leastLoaded() : S().staff.find(e => e.id === a) || null; };
 export function setRegAuto(empId) {
   S().regAuto = empId || null;
-  if (empId) for (const c of unregistered()) if (!c.regBy) c.regBy = empId;
+  for (const c of unregistered()) if (!c.regBy) { const e = regAutoEmp(); if (e) c.regBy = e.id; }
   G.emit('cars'); return { ok: true };
 }
 const officeHours = t => { const d = new Date(t), h = d.getHours(); return d.getDay() >= 1 && d.getDay() <= 5 && h >= 8 && h < 17; };
 function staffRegistrations() {
   const s = S();
-  if (s.regAuto && !s.staff.some(e => e.id === s.regAuto)) s.regAuto = null;
+  if (s.regAuto && s.regAuto !== 'any' && !s.staff.some(e => e.id === s.regAuto)) s.regAuto = null;
   if (!officeHours(s.t)) return;
   for (const c of unregistered()) {
     if (!c.regBy) continue;
     const e = s.staff.find(x => x.id === c.regBy);
     if (!e) { c.regBy = null; G.log(`Az átírás (${carName(c)}) gazdátlan maradt: a munkatárs már nem dolgozik nálad.`, 'warn', { open: { car: c.id } }); continue; }
     if (e.trip || e.busyUntil > s.t) continue;
+    // an overloaded employee puts it off, or gets the form wrong and has to submit it again
+    if (R() < errRate(e)) {
+      staffSlip(e);
+      if (R() < 0.35) { G.pay(REG_ADMIN, `Hibás adatlap, újra beadva: ${carName(c)}`); G.log(`${e.name} elrontotta az átírási adatlapot (${carName(c)}), újra be kellett adni: ${eur(REG_ADMIN)}.`, 'warn', { open: { car: c.id } }); }
+      e.busyUntil = s.t + 30 * MIN; continue;
+    }
     const r = doRegister(c, e.name);
     if (r.err) { G.log(`${e.name} nem tudta átíratni: ${carName(c)}. ${r.err}`, 'warn'); continue; }
     e.busyUntil = s.t + 30 * MIN; e.busyLabel = `Online ügyintézés: ${carName(c)} átírása`;

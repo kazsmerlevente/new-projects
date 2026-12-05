@@ -219,3 +219,9 @@ input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-o
 .rng em{font-style:normal;opacity:.7;font-size:12px}
 .item.off{opacity:.55;cursor:default}
 .item.off:hover{border-color:var(--line)}
+
+.load{display:grid;gap:4px}
+.load .lh{display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}
+.lbar{position:relative;height:8px;border-radius:4px;background:#ffffff12;overflow:hidden}
+.lbar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
+.lbar u{position:absolute;left:50%;top:0;bottom:0;width:2px;background:#ffffffaa}

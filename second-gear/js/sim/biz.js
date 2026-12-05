@@ -234,6 +234,58 @@ export function setSearch(id, crit) { const e = S().staff.find(x => x.id === id)
 export function setSell(id, on) { const e = S().staff.find(x => x.id === id); if (!e) return { err: 'Nincs ilyen munkatárs.' }; e.sell = !!on; return { ok: true }; }
 export function setBonus(id, pct) { const e = S().staff.find(x => x.id === id); if (!e) return { err: 'Nincs ilyen munkatárs.' }; e.bonusPct = clamp(Math.round(pct), 0, 30); return { ok: true }; }
 
+// ---------- Workload ----------
+// Every job an office employee has takes a share of their working time (100% = a full working week). Above 100% they
+// are overloaded: work gets slower and sloppier, stress builds up day by day, and a stressed employee loses heart and may
+// quit. Shared work (paperwork for the cars and the places, cars on sale at a place) is split among the staff, so a
+// second employee halves it. Until then the player can keep jobs for themselves.
+export const LOAD = { search: 30, sellBase: 8, sellCar: 5, view: 18, reg: 10, adminCar: 1.5, adminProp: 5 };
+export function loadOf(e) {
+  const s = S(), parts = [], add = (name, pct) => { if (pct > 0.5) parts.push({ name, pct: Math.round(pct) }); };
+  if (e.search) add('autókeresés a piacon', LOAD.search);
+  if (e.sell) {
+    const sellers = s.staff.filter(x => x.sell && x.base === e.base).length;
+    const onSale = s.sales.filter(x => { const c = G.car(x.carId); return c && c.place.kind === 'prop' && c.place.id === e.base; }).length;
+    add(`értékesítés (${onSale} meghirdetett autó${sellers > 1 ? `, ${sellers} értékesítő között` : ''})`, (LOAD.sellBase + onSale * LOAD.sellCar) / sellers);
+  }
+  const views = e.queue.filter(q => q.type === 'view').length + (e.trip && e.trip.purpose === 'view' || e.pending ? 1 : 0);
+  add(`autómegtekintés (${views})`, views * LOAD.view);
+  const regs = s.cars.filter(c => c.reg === false && c.regBy === e.id).length;
+  add(`átírások (${regs})`, regs * LOAD.reg);
+  const n = s.staff.length || 1;
+  add(`adminisztráció: ${s.cars.length} autó, ${s.props.length} hely${n > 1 ? ` (${n} munkatárs között)` : ''}`, (s.cars.length * LOAD.adminCar + s.props.length * LOAD.adminProp) / n);
+  return { total: Math.round(parts.reduce((a, p) => a + p.pct, 0)), parts };
+}
+export const overload = e => Math.max(0, loadOf(e).total - 100);
+// The chance of a slip in a task, and the skill an overloaded or stressed employee actually works with.
+export const errRate = e => clamp(overload(e) / 300 + (e.stress || 0) / 300, 0, 0.5);
+export const effSkill = e => Math.round(e.skill * (1 - errRate(e)));
+export const leastLoaded = () => S().staff.map(e => ({ e, l: loadOf(e).total })).sort((a, b) => a.l - b.l)[0]?.e || null;
+export const stressLabel = st => st >= 75 ? 'kiégés szélén' : st >= 50 ? 'nagyon feszült' : st >= 25 ? 'feszült' : 'nyugodt';
+function slip(e) { e.stats.errors = (e.stats.errors || 0) + 1; }
+export { slip as staffSlip };
+
+hooks.daily.push(() => {
+  const s = S();
+  for (const e of [...s.staff]) {
+    const L = loadOf(e).total;
+    e.stress = e.stress || 0;
+    e.stress = L > 100 ? Math.min(100, e.stress + (L - 100) / 6) : Math.max(0, e.stress - (L < 70 ? 8 : 4));
+    e.loadLog = [...(e.loadLog || []), L].slice(-30);
+    if (e.stress > 40) e.morale = clamp(e.morale - (e.stress - 40) / 20, 0, 100);
+    if (e.stress >= 60 && !e.warned) {
+      e.warned = true;
+      mail(e.name, 'Túl sok a munka', [`Szeretnék szólni: már napok óta nem bírom a munkát egyedül (a terhelésem kb. ${L}%).`, 'Ha így marad, hibázni fogok, és nem tudom, meddig bírom. Vegyél fel valakit mellém, vagy vegyél át tőlem feladatokat (keresés, értékesítés, átírások).', e.name], { kind: 'bad' });
+    } else if (e.stress < 30) e.warned = false;
+    if (e.stress >= 75 && R() < (e.stress - 70) / 600) {
+      s.staff = s.staff.filter(x => x !== e);
+      for (const c of s.cars) if (c.regBy === e.id) c.regBy = null;
+      mail(e.name, 'Felmondás', ['Felmondok. Hónapok óta egyedül csinálok mindent, ezt nem lehet bírni. Egészségesebb munkahelyet keresek.', e.name], { kind: 'bad' });
+      G.log(`${e.name} felmondott: túlterhelt volt.`, 'bad');
+    }
+  }
+});
+
 // ---------- Staff work ----------
 const workHours = t => { const d = new Date(t), h = d.getHours(), w = d.getDay(); return w !== 0 && h >= 8 && h < (w === 6 ? 13 : 18); };
 export function staffPos(e) {
@@ -251,7 +303,7 @@ export function staffStatus(e) {
 function estimate(e, l) {
   const y = G.nowYear();
   const naive = value(l.car, y), truth = value(l.car, y, { includeHidden: true });
-  const k = e.skill / 100;
+  const k = effSkill(e) / 100;
   return Math.round((naive + (truth - naive) * k) * (1 + gauss() * (1 - k) * 0.16) / 50) * 50;
 }
 
@@ -267,9 +319,10 @@ function dailySearch(e) {
   const c = e.search, y = G.nowYear();
   let pool = S().listings.filter(l => !e.seen.includes(l.id) && l.ask <= c.max && (y - l.car.year) <= c.maxAge && (!c.seg || MODEL[l.car.model].seg.includes(c.seg)));
   // He can only go through so many ads a day.
-  pool = pool.sort(() => R() - 0.5).slice(0, 18 + Math.round(e.skill / 2));
+  if (R() < errRate(e) * 0.8) { slip(e); if (R() < 0.4) mail(e.name, 'Ma nem jutottam a hirdetésekhez', ['Bocs, ma annyi minden volt, hogy nem jutott időm átnézni a hirdetéseket. Holnap pótolom.', e.name]); return; }
+  pool = pool.sort(() => R() - 0.5).slice(0, Math.round((18 + effSkill(e) / 2) * (1 - errRate(e))));
   const scored = pool.map(l => ({ l, est: estimate(e, l) })).map(x => ({ ...x, deal: x.est / x.l.ask })).filter(x => x.deal > 1.02).sort((a, b) => b.deal - a.deal);
-  const n = 1 + Math.floor(e.skill / 40);
+  const n = 1 + Math.floor(effSkill(e) / 40);
   const picks = scored.slice(0, n);
   pool.forEach(l => e.seen.push(l.id)); if (e.seen.length > 400) e.seen = e.seen.slice(-400);
   if (!picks.length) { e.dry = (e.dry || 0) + 1; if (e.dry % 5 === 0) mail(e.name, 'Heti keresés', ['Napok óta nézem a hirdetéseket, de nem találtam olyat, ami a feltételeidnek megfelel és jó áron van. Ha lazítasz a feltételeken (ár, kor, kategória), többet találok.', e.name]); return; }
@@ -296,7 +349,8 @@ export function staffView(mailId, listingId) {
 }
 
 function report(e, l) {
-  const c = l.car, k = e.skill / 100;
+  const c = l.car, k = effSkill(e) / 100;
+  if (k < e.skill / 100 - 0.05) slip(e);
   let found = [];
   for (const f of c.faults) if (!f.known && !f.fixed && R() < (1 - FAULT[f.id].hide) + 0.15 + k * 0.45) { f.known = true; found.push(f); }
   l.visited = true; l.looked = true;
@@ -350,7 +404,7 @@ hooks.hourly.push(h => {
       if (t.purpose === 'view') {
         const l = G.listing(t.data);
         if (!l) { mail(e.name, 'Elkelt az autó', ['Mire odaértem, az autót már eladták. Visszamegyek az irodába.', e.name]); }
-        else { e.busyUntil = s.t + HOUR; e.busyLabel = `Autót néz: ${carName(l.car)}`; e.pending = l.id; }
+        else { e.busyUntil = s.t + Math.round(HOUR * (1 + overload(e) / 100)); e.busyLabel = `Autót néz: ${carName(l.car)}`; e.pending = l.id; }
       }
     }
     if (e.pending && e.busyUntil <= s.t) {
@@ -374,10 +428,10 @@ hooks.hourly.push(h => {
 
 // Salespeople lift offers and close deals above the minimum the owner set.
 const sellerFor = c => c.place.kind === 'prop' && S().staff.filter(e => e.sell && e.base === c.place.id).sort((a, b) => b.skill - a.skill)[0];
-hooks.offerMod.push((sale, c, mod) => { const e = sellerFor(c); if (e) { mod.freq *= 1 + e.skill / 150; mod.price *= 1 + e.skill / 2500; } });
+hooks.offerMod.push((sale, c, mod) => { const e = sellerFor(c); if (e) { const k = effSkill(e); mod.freq *= (1 + k / 150) * (1 - errRate(e) * 0.6); mod.price *= 1 + k / 2500; } });
 hooks.offerMade.push((sale, c, o) => {
   const e = sellerFor(c); if (!e) return false;
-  o.amount = Math.min(o.max, r50(o.amount + (sale.ask - o.amount) * e.skill / 140));
+  o.amount = Math.min(o.max, r50(o.amount + (sale.ask - o.amount) * effSkill(e) / 140));
   o.note = (o.note ? o.note + ' ' : '') + `${e.name} már tárgyalt vele.`;
   if (sale.min && o.amount >= sale.min) {
     const profit = o.amount - (c.paid || 0) - (c.spent || 0);
