@@ -13,7 +13,8 @@ MODELS = ['street_lamp_01', 'street_lamp_02', 'rollershutter_door', 'modular_cha
           'fire_hydrant', 'metal_trash_can', 'security_light', 'flood_lights', 'utility_box_01', 'concrete_road_barrier',
           'old_tyre', 'metal_tool_chest', 'mounted_fluorescent_lights', 'tree_small_02', 'shrub_01', 'shrub_03',
           'planter_box_01', 'water_manhole_cover', 'modular_urban_apartments_facade', 'covered_car', 'Barrel_01',
-          'cardboard_box_01', 'metal_toolbox', 'industrial_wall_lamp', 'rusted_wheel_rim_01', 'hand_truck']
+          'cardboard_box_01', 'metal_toolbox', 'industrial_wall_lamp', 'rusted_wheel_rim_01', 'hand_truck',
+          'painted_wooden_bench', 'planter_box_02', 'trashbag', 'security_camera_01', 'utility_box_02', 'outdoor_table_chair_set_01', 'wooden_picnic_table', 'tool_cart', 'portable_welding_cart', 'rusted_wheel_rim_02', 'Barrel_02', 'propane_tank', 'WetFloorSign_01', 'wooden_crate_01', 'metal_jerrycan', 'garden_gnome', 'industrial_pastic_container', 'plastic_monobloc_chair_01', 'tire_pump']
 
 def get(url, path):
     if os.path.exists(path): return

@@ -102,13 +102,15 @@ function placeSpec() {
   if (!pv && S.player.task && S.player.task.type === 'trip') return null;
   if (at.kind === 'prop') {
     const d = PROPERTIES[at.id], p = G.prop(at.id) || {};
-    const cars = S.cars.filter(c => c.place.kind === 'prop' && c.place.id === at.id);
     const kind = d.kind === 'utca' ? 'home' : d.kind === 'garázs' ? 'garage' : d.kind === 'műhely' ? 'workshop' : d.kind === 'szalon' ? 'showroom' : 'lot';
+    // the player's own everyday car stands apart (by the office, in front of the garage, in the staff car park)
+    const pc = kind !== 'home' && G.personalCar(), ownCar = pc && pc.place.kind === 'prop' && pc.place.id === at.id ? pc : null;
+    const cars = S.cars.filter(c => c.place.kind === 'prop' && c.place.id === at.id && c !== ownCar);
     const fr = FR.contractAt(at.id), brand = fr && fr.state === 'open' ? MAKES[fr.make].name : '';
     const bays = G.baysOf(at.id);
     if (bays) cars.unshift(...S.cars.filter(c => c.place.kind === 'shop' && c.place.ws === at.id));
-    const spec = { kind, place: at.id, bays, look: d.look, display: d.display || 0, officeType: p.officeType || '', brand, brandKey: fr && fr.state === 'open' ? fr.make : '', repairN: cars.filter(c => c.place.kind === 'shop').length, equip: Object.keys(p.equip || {}).join(), street: d.street, seed: at.id.length * 31 + d.slots, slots: d.slots, office: p.office || 0, builtOffice: !!p.officeType && p.officeType !== 'konténer', dealer: p.dealer || '', company: G.prop(at.id) ? S.company : (d.occupant || (d.market && G.marketOf(at.id) && G.marketOf(at.id).mode === 'eladó' ? 'Eladó' : 'Kiadó')), cars, nowYear: y };
-    return [spec, `${kind}|${at.id}|${spec.office}|${spec.officeType}|${bays}|${spec.dealer}|${brand}|${spec.equip}|${ck(cars)}`];
+    const spec = { kind, place: at.id, bays, look: d.look, display: d.display || 0, officeType: p.officeType || '', brand, brandKey: fr && fr.state === 'open' ? fr.make : '', repairN: cars.filter(c => c.place.kind === 'shop').length, equip: Object.keys(p.equip || {}).join(), street: d.street, seed: at.id.length * 31 + d.slots, slots: d.slots, office: p.office || 0, builtOffice: !!p.officeType && p.officeType !== 'konténer', dealer: p.dealer || '', company: G.prop(at.id) ? S.company : (d.occupant || (d.market && G.marketOf(at.id) && G.marketOf(at.id).mode === 'eladó' ? 'Eladó' : 'Kiadó')), cars, ownCar, mine: !!G.prop(at.id), staffN: (S.staff || []).length, nowYear: y };
+    return [spec, `${kind}|${at.id}|${spec.office}|${spec.officeType}|${bays}|${spec.dealer}|${brand}|${spec.equip}|${ck(cars)}|${ownCar ? ck([ownCar]) : ''}|${spec.staffN}`];
   }
   if (at.kind === 'listing') {
     const l = at.id && G.listing(at.id), own = pv ? null : S.cars.find(c => c.place.kind === 'player');
@@ -119,18 +121,18 @@ function placeSpec() {
     return [{ kind: 'seller', place: 'l' + at.id, car: l ? l.car : null, listingId: at.id, ownCar: own, seed, nowYear: y, street: l && l.street, dealerName: l && l.seller.dealer ? l.seller.name : null, urban: !!(l && (['V.', 'VI.', 'VII.', 'VIII.', 'IX.', 'XIII.', 'I.'].includes(l.district) || (l.town && l.townPop > 60000 && (l.x * 7 + l.z) % 3 < 1.6))) }, `seller|${at.id}|${l ? ck([l.car]) : ''}|${own ? ck([own]) : ''}`];
   }
   if (at.kind === 'venue') {
-    const v = G.VENUES[at.id], cars = S.cars.filter(c => (c.place.kind === 'shop' && c.place.venue === at.id) || (!pv && c.place.kind === 'player'));
-    const look = { szerviz: { bays: { kis: 2, kozepes: 3, nagy: 5 }[v.tier], sub: v.tier === 'nagy' ? 'Szerviz · Diagnosztika · Karosszéria' : 'Autójavító · Szerviz', wall: v.tier === 'nagy' ? '#e4e6e9' : '#d9cdb8' },
-      gumis: { bays: 2, sub: 'Gumiszerviz · Centírozás', wall: '#d8d4cc', tyres: true }, alkatresz: { bays: 1, sub: 'Autóalkatrész · Olaj · Akkumulátor', wall: '#e7e1d6' },
-      bonto: { bays: 2, sub: 'Autóbontó · Használt alkatrész', wall: '#bfb6a6', wrecks: true }, haszon: { bays: 3, sub: 'Haszonjármű · Értékesítés · Bérlés', wall: '#dfe3e6' },
-      vizsga: { bays: 2, sub: 'Műszaki vizsga · Eredetiségvizsgálat', wall: '#e2e5ea' }, kozmetika: { bays: 2, sub: 'Autókozmetika · Polírozás · Kárpittisztítás', wall: '#eef0f2' },
-      aukcio: { bays: 4, sub: 'Autóaukció · Flotta- és lízingautók', wall: '#d6d9de' } }[v.type];
+    const v = G.VENUES[at.id], cars = S.cars.filter(c => c.place.kind === 'shop' && c.place.venue === at.id), ownCar = pv ? null : S.cars.find(c => c.place.kind === 'player');
+    const look = { szerviz: { style: { kis: 'old', kozepes: 'hall', nagy: 'modern' }[v.tier], bays: { kis: 2, kozepes: 3, nagy: 5 }[v.tier], sub: v.tier === 'nagy' ? 'Szerviz · Diagnosztika · Karosszéria' : 'Autójavító · Szerviz', wall: v.tier === 'nagy' ? '#e4e6e9' : '#d9cdb8' },
+      gumis: { style: 'tyre', bays: 2, sub: 'Gumiszerviz · Centírozás', wall: '#d8d4cc', tyres: true }, alkatresz: { style: 'store', bays: 1, sub: 'Autóalkatrész · Olaj · Akkumulátor', wall: '#e7e1d6' },
+      bonto: { style: 'scrap', bays: 2, sub: 'Autóbontó · Használt alkatrész', wall: '#bfb6a6', wrecks: true }, haszon: { style: 'hall', bays: 3, sub: 'Haszonjármű · Értékesítés · Bérlés', wall: '#dfe3e6' },
+      vizsga: { style: 'inspect', bays: 2, sub: 'Műszaki vizsga · Eredetiségvizsgálat', wall: '#e2e5ea' }, kozmetika: { style: 'wash', bays: 2, sub: 'Autókozmetika · Polírozás · Kárpittisztítás', wall: '#eef0f2' },
+      aukcio: { style: 'auction', bays: 4, sub: 'Autóaukció · Flotta- és lízingautók', wall: '#d6d9de' } }[v.type];
     if (v.type === 'aukcio') cars.push(...X.auctionOf(v.id).lots.slice(0, 4).map(l => l.car));
-    return [{ kind: 'shop', place: 'v' + at.id, sign: v.name, ...look, cars, seed: at.id.length * 13 + Math.round(v.x), nowYear: y }, `venue|${at.id}|${ck(cars)}`];
+    return [{ kind: 'shop', place: 'v' + at.id, sign: v.name, ...look, cars, ownCar, seed: at.id.length * 13 + Math.round(v.x), nowYear: y }, `venue|${at.id}|${ck(cars)}|${ownCar ? ck([ownCar]) : ''}`];
   }
   if (at.kind === 'shop') {
-    const cars = S.cars.filter(c => (c.place.kind === 'shop' && !c.place.ws) || c.place.kind === 'player');
-    return [{ kind: 'shop', place: 'shop', cars, nowYear: y }, `shop|${ck(cars)}`];
+    const cars = S.cars.filter(c => c.place.kind === 'shop' && !c.place.ws), ownCar = S.cars.find(c => c.place.kind === 'player');
+    return [{ kind: 'shop', place: 'shop', style: 'old', cars, ownCar, nowYear: y }, `shop|${ck(cars)}|${ownCar ? ck([ownCar]) : ''}`];
   }
   return null;
 }

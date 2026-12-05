@@ -31,6 +31,7 @@ Netlify: Base directory és Publish directory = `second-gear`, Build command ür
 - `js/view/map2d.js`: felülnézeti térkép OpenStreetMap-adatokból: utak osztály szerint, hidak, villamos- és vasútvonalak, víz, parkok, erdők, területhasználat, 365 ezer épület, kerülethatárok, utca- és városrésznevek; csempékre bontva, nagyításkor töltődik
 - `js/view/local3d.js`: a helyszínek valós léptékben, PBR-anyagokkal, emberek nélkül: bérház az utcán (lakás az emeleten, lent az autóink mások autói között), garázssor, telephely irodakonténerrel vagy (emeletes) irodaépülettel és saját műhellyel, nyolcféle autószalon, magánszemély eladó (kertes ház vagy belvárosi bérház), kereskedő eladó (bemutatóterem, eladó autók sorai), szerviz
 - `js/view/cars3d.js`: az autók modellje: minden típus a megfelelő valós autó méreteiből (hossz, szélesség, magasság, tengelytáv, kerékméret) épül sima, kihúzott karosszériaként; márkajellegű hűtőrács és lámpák, évjárat szerinti formavilág, részletes felnik, féktárcsa, rendszám; állapot szerint rozsda, horpadás, fakult fény, karcok, kopott gumi. Itt van a „fotóstúdió” is, amely az autók képét rendereli a panelhez
+- `js/view/town3d.js`: a helyszínek beépített környezete: belvárosi utcák háromféle képpel (régi bérházsor; bérházak és modern társasházak vegyesen; különálló villák és kisebb házak kertekkel), lakótelepi panelházak a garázssorok körül, ötféle családi ház (Kádár-kocka, régi parasztház, modern lapostetős, modern nyeregtetős, villa dupla garázzsal) különféle kerítésekkel, és a telephelyek, szalonok, szervizek körüli üzleti telkek (raktárcsarnok, irodaház, áruház, benzinkút, konténeres telep), mögöttük nagy csarnokok
 - `js/view/assets.js`: a Poly Haven-anyagok (textúrák, modellek, HDRI égbolt) betöltése
 - `assets/map/`: a térképadatok (`tools/map/build_map.py` készíti egy OSM-kivonatból); `assets/map/hu/`: egész Magyarország (`tools/map/build_country.py`)
 - `assets/ph/`: textúrák, kellékek és égbolt a Poly Havenről (CC0)
@@ -159,3 +160,11 @@ Országos adatok újragenerálása: `python3 tools/map/build_country.py hungary.
 
 ### Telephelyek mérete
 A telephely pontosan akkora, amekkora az autóhelyeinek kell: a kis telep (8 autó) szűk, két sor négy autó, a közepes (16) két sor nyolc, a nagy (24) három sor nyolc. Felfestett állások és kerékvetők csak a nagy telepen vannak. A helyek száma nem bővíthető.
+
+### Környezet és helyszínek (v1.2)
+- A belvárosi utca a helytől függően régi bérházsor, bérházak és modern társasházak keveréke, vagy különálló villák és kisebb tömbök kertekkel. A parkoló autók a felfestett helyük közepén állnak.
+- A kertvárosi eladó háza az eladott autóhoz illik: régi, olcsó autó Kádár-kocka vagy régi parasztház előtt, új, drága autó modern ház vagy villa előtt áll. A szomszédok hasonlók; a gazdagabb házaknál több, újabb és drágább autó áll.
+- A szervizek típusonként másképp néznek ki: régi vakolt műhely nyeregtetővel (kis szerviz), acélcsarnok irodatoldalékkal (közepes szerviz, haszonjármű), modern szervizközpont üvegezett recepcióval (nagy szerviz, aukció), autókozmetika nyitott mosóállásokkal, vizsgaállomás átjárós sávokkal, gumis gumikazlakkal, alkatrészbolt kirakattal, bontó hullámlemez kerítéssel és egymásra rakott roncsokkal. Mindegyik utcán áll, más üzletek között.
+- A telephelyet, a szalont és a szervizeket üzleti telkek veszik körül, a garázssorokat lakótelepi panelházak.
+- Az autó, amellyel a játékos érkezik, külön áll: a telephelyen az iroda mellett, a garázs előtt, a szalonban a vezetőségi parkolóban, szerviznél a kapun belül. A szalonoknak külön vezetőségi és alkalmazotti parkolójuk van.
+- Új Poly Haven-kellékek (CC0): pad, virágládák, szemeteszsák, biztonsági kamera, kerti bútor, szerszámkocsi, hegesztőkocsi, hordók, gázpalack, „csúszós padló” tábla, láda, kanna, kerti törpe, műanyag tartály és szék, utcai lámpa, csatornafedél.

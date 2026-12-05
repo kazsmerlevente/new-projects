@@ -4,12 +4,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildCar, disposeCar } from './cars3d.js';
-import { generateCar, makeRng } from '../sim/cars.js';
+import { generateCar, makeRng, value } from '../sim/cars.js';
+import { tmats, groundText, bush, conifer, hedge, tree, cityRow, panelBlock, suburbHouse, HOUSE_TYPES, bizRow, bizBuilding, backdrop, across } from './town3d.js';
 import { pbr, uvBox, put } from './assets.js';
 
 // ---------- materials ----------
 const M = {};
-function mats() {
+export function mats() {
   if (M.asphalt) return M;
   Object.assign(M, {
     asphalt: pbr('asphalt_02', { size: 5 }), asphalt2: pbr('asphalt_04', { size: 4 }),
@@ -21,6 +22,7 @@ function mats() {
     container: pbr('container_side', { size: 2.4 }), shutter: pbr('painted_metal_shutter', { size: 2 }),
     brick: pbr('brick_wall_02', { size: 2 }), panel: pbr('rectangular_facade_tiles', { size: 3, color: '#d8dbe0' }),
     concWall: pbr('concrete_wall_008', { size: 2.5 }),
+    corrugatedTint: c => pbr('corrugated_iron_02', { size: 2, metal: true, color: c }),
     tin: new THREE.MeshStandardMaterial({ color: '#5a6066', roughness: 0.55, metalness: 0.6 }),
     frame: new THREE.MeshStandardMaterial({ color: '#efeee9', roughness: 0.45 }),
     frameWood: new THREE.MeshStandardMaterial({ color: '#5b3b26', roughness: 0.6 }),
@@ -57,7 +59,7 @@ function chainLinkMat() {
 }
 
 // ---------- geometry builder: collects pieces per material and merges them ----------
-class Bld {
+export class Bld {
   constructor() { this.map = new Map(); }
   add(geo, mat) { uvBox(geo); const g = geo.index ? geo.toNonIndexed() : geo; if (!g.attributes.uv) return; (this.map.get(mat) || this.map.set(mat, []).get(mat)).push(g); return g; }
   box(w, h, d, mat, x, y, z, ry = 0, rx = 0) { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); g.translate(x, y + h / 2, z); return this.add(g, mat); }
@@ -71,13 +73,13 @@ class Bld {
     this.map.clear();
   }
 }
-function prism(b, W, D, h, mat, x, y, z) { // ridge roof along x
+export function prism(b, W, D, h, mat, x, y, z) { // ridge roof along x
   const g = new THREE.BufferGeometry(), hw = W / 2, hd = D / 2;
   const v = [[-hw, 0, hd], [hw, 0, hd], [hw, h, 0], [-hw, 0, hd], [hw, h, 0], [-hw, h, 0], [hw, 0, -hd], [-hw, 0, -hd], [-hw, h, 0], [hw, 0, -hd], [-hw, h, 0], [hw, h, 0], [-hw, 0, -hd], [-hw, 0, hd], [-hw, h, 0], [hw, 0, hd], [hw, 0, -hd], [hw, h, 0]];
   g.setAttribute('position', new THREE.Float32BufferAttribute(v.flat(), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(v.length * 2).fill(0), 2));
   g.computeVertexNormals(); g.translate(x, y, z); b.add(g, mat);
 }
-function hipRoof(b, W, D, h, mat, x, y, z) {
+export function hipRoof(b, W, D, h, mat, x, y, z) {
   const hw = W / 2, hd = D / 2, r = Math.max(0, hw - hd);
   const A = [-hw, 0, hd], B = [hw, 0, hd], C = [hw, 0, -hd], Dd = [-hw, 0, -hd], R1 = [-r, h, 0], R2 = [r, h, 0];
   const v = [A, B, R2, A, R2, R1, C, Dd, R1, C, R1, R2, Dd, A, R1, B, C, R2];
@@ -89,7 +91,7 @@ function hipRoof(b, W, D, h, mat, x, y, z) {
 const BRAND_COL = { volkner: '#0f2f6b', skodia: '#0e6b3a', opal: '#20252c', fordan: '#16306d', suzuka: '#16357a', toyoda: '#8c1218', renaud: '#2a2a2a', dacio: '#2f3b45', peugo: '#141b33', fiato: '#7d1420', hyundo: '#0e2b52', kiara: '#1b1b1f', hondo: '#2a2d31', mazdo: '#3a3a3e', bavarra: '#0c4c8c', mercedor: '#1c1f24', audex: '#1a1a1a', teslo: '#2a0c0e', citroan: '#8a1420', seato: '#2a2a2a', nissano: '#3a3a3e', volvar: '#14284b', minni: '#141414', alfa: '#7a1018', jeepo: '#2d3a26', landrovar: '#0f3b2a', lexor: '#1c1c1c', porscha: '#2a2420', mgx: '#7a1a1a', byda: '#1f3f6b' };
 const brandMats = {};
 function brandMat(col) { return brandMats[col] ||= new THREE.MeshStandardMaterial({ color: col, roughness: 0.35, metalness: 0.3 }); }
-function textSign(text, sub, w = 4, h = 1, bg = '#141416') {
+export function textSign(text, sub, w = 4, h = 1, bg = '#141416') {
   const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * h / w);
   const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
   const grd = g.createLinearGradient(0, 0, c.width, 0); grd.addColorStop(0, '#FF7A1A'); grd.addColorStop(1, '#FF9F4A');
@@ -111,14 +113,14 @@ function plate(text, w = 0.5, h = 0.11) { // street name plate / house number st
 }
 
 // ---------- building blocks ----------
-const PLASTER = ['#e7d3a5', '#d9c6a8', '#c9b79a', '#e3d9c6', '#cdb08a', '#d8c9b6', '#bfae96', '#e2c9a0', '#c7c2b6'];
+export const PLASTER = ['#e7d3a5', '#d9c6a8', '#c9b79a', '#e3d9c6', '#cdb08a', '#d8c9b6', '#bfae96', '#e2c9a0', '#c7c2b6'];
 // An old Budapest apartment block (bérház). Facade faces +z at z = z0, from x0 to x0 + W.
 // Lit flats at night. Bucket i goes dark at WIN_OFF[i] (hours after 18:00: 4 = 22:00, 6.5 = 0:30); bucket 6 is a night
 // owl until 2:00, bucket 7 a dim night light all night. Buckets 0–2 are early risers: lit again from 5:30.
 const WIN_OFF = [4, 4.5, 5, 5.5, 6, 6.5, 8, 99];
 const WIN_SHARE = [0.16, 0.16, 0.15, 0.14, 0.12, 0.10, 0.025, 0.145];
-function winBucket(r) { for (let i = 0; i < WIN_SHARE.length; i++) { r -= WIN_SHARE[i]; if (r < 0) return i; } return 0; }
-function tenement(root, b, x0, z0, W, floors, rnd, nightWins) {
+export function winBucket(r) { for (let i = 0; i < WIN_SHARE.length; i++) { r -= WIN_SHARE[i]; if (r < 0) return i; } return 0; }
+export function tenement(root, b, x0, z0, W, floors, rnd, nightWins) {
   const m = mats(), wall = m.stucco(PLASTER[Math.floor(rnd() * PLASTER.length)]);
   const h0 = 4.4, hf = 3.6, H = h0 + floors * hf, D = 14, fr = rnd() < 0.5 ? m.frame : m.frameWood;
   const bays = Math.max(3, Math.round(W / 3.3)), bw = W / bays, cx = x0 + W / 2, gate = Math.floor(bays / 2);
@@ -237,7 +239,7 @@ function tallLamp(root, x, z, dir, lights) {
   const l = new THREE.SpotLight('#ffdcae', 0, 34, 0.9, 0.3, 1.5); l.position.set(x, H - 0.05, z + dir * (A + 0.2)); l.target.position.set(x, 0, z + dir * 4.5); root.add(l, l.target);
   lights.push({ l, max: 115, glow: halo.material });
 }
-function chainFence(b, pts, h = 2) {
+export function chainFence(b, pts, h = 2) {
   const m = mats();
   for (let i = 0; i < pts.length - 1; i++) {
     const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], len = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(z1 - z0, x1 - x0);
@@ -251,7 +253,7 @@ function chainFence(b, pts, h = 2) {
 
 // A roller shutter in an opening of width w and height h, facing +z (dir 1) or -z (dir -1).
 const SHUT = ['#c9ccd0', '#8f9aa6', '#a3876a', '#6f7c70'];
-function shutter(b, x, z, w, h, open, rnd, dir = 1) {
+export function shutter(b, x, z, w, h, open, rnd, dir = 1) {
   const m = mats(), col = SHUT[Math.floor(rnd() * SHUT.length)], sm = pbr('painted_metal_shutter', { size: 2, color: col });
   if (!open) b.box(w, h, 0.05, sm, x, 0, z - dir * 0.05);
   b.box(w + 0.16, 0.38, 0.36, m.galv, x, h, z - dir * 0.12);
@@ -259,10 +261,19 @@ function shutter(b, x, z, w, h, open, rnd, dir = 1) {
   if (!open) b.box(0.3, 0.05, 0.06, m.steel, x, 0.35, z + dir * 0.0);
 }
 
-// Parked strangers' cars: deterministic per place.
-function strangerCar(rnd, nowYear) {
-  const r2 = makeRng(Math.floor(rnd() * 1e9));
-  const c = generateCar(r2, nowYear); c.id = 'x' + Math.floor(rnd() * 1e9); c.faults.forEach(f => (f.known = true)); return c;
+// Parked strangers' cars: deterministic per place. lvl 1: a newer car, 2: a new and expensive one (a rich house, a manager).
+function strangerCar(rnd, nowYear, lvl = 0) {
+  const seed = Math.floor(rnd() * 1e9);
+  let c = generateCar(makeRng(seed), nowYear);
+  if (lvl) {
+    let best = null, bv = -1;
+    for (let k = 0; k < (lvl > 1 ? 7 : 3); k++) {
+      const r2 = makeRng(seed + k * 7717), x = generateCar(r2, nowYear, { year: nowYear - Math.floor(r2() * (lvl > 1 ? 4 : 9)) }), v = value(x, nowYear);
+      if (v > bv) { best = x; bv = v; }
+    }
+    c = best;
+  }
+  c.id = 'x' + seed; c.faults.forEach(f => (f.known = true)); return c;
 }
 
 // ---------- scenes ----------
@@ -273,6 +284,7 @@ export function buildScene(spec) {
   const nightWins = { count: 0 };
   let focus = { target: [0, 2, 0], dist: 22, theta: 0.5, phi: 1.05 }, bounds = 40, maxDist = 0;
   const others = [];
+  let arrive = null; // where the car the player came with stands
   const nowYear = spec.nowYear;
 
   const street = (zFront, zBack, x0, x1) => { // sidewalk at zFront.., road, far sidewalk; returns lane z values
@@ -282,9 +294,11 @@ export function buildScene(spec) {
     b.box(L, 0.13, 0.25, m.curb, cx, 0, zBack - 3.3); b.plane(L, 3.2, m.pavers, cx, 0.13, zBack - 1.6);
     const mid = (zFront + zBack) / 2;
     for (let x = x0 + 1; x < x1 - 2; x += 6) b.plane(3, 0.13, m.white, x + 1.5, 0.012, mid);
-    for (let x = x0 + 4; x < x1; x += 5.6) { b.plane(0.1, 2.1, m.white, x, 0.012, zFront + 4.5); b.plane(0.1, 2.1, m.white, x, 0.012, zBack - 4.5); }
-    return { near: zFront + 4.5, far: zBack - 4.5 };
+    const spots = []; // parking bays: the middle between two painted lines
+    for (let x = x0 + 4; x < x1; x += 5.6) { b.plane(0.1, 2.1, m.white, x, 0.012, zFront + 4.5); b.plane(0.1, 2.1, m.white, x, 0.012, zBack - 4.5); if (x + 5.6 < x1) spots.push(x + 2.8); }
+    return { near: zFront + 4.5, far: zBack - 4.5, spots };
   };
+  const parked = (x, z, lvl) => [x + (rnd() - 0.5) * 0.25, 0, z + (rnd() - 0.5) * 0.12, (rnd() < 0.5 ? 0 : Math.PI) + (rnd() - 0.5) * 0.03, lvl];
   // a service hall with roller doors facing +z; returns the bay positions
   const serviceHall = (sx, z0, D, n, col, sub, wallMat = m.panel) => {
     const SW = n * 5.5, SH = 5.2, out = [];
@@ -304,41 +318,43 @@ export function buildScene(spec) {
   };
 
   if (spec.kind === 'home' || (spec.kind === 'seller' && spec.urban)) {
-    // A street of old apartment blocks; our cars park in front of our building.
-    const z0 = 0, zB = 23;
-    let x = -46; const widths = [];
-    while (x < 46) { const w = 16 + Math.floor(rnd() * 9); widths.push([x, w]); x += w; }
-    for (const [xx, w] of widths) tenement(root, b, xx, z0, w, 3 + Math.floor(rnd() * 3), rnd, nightWins);
-    // across the street, facing back
-    const across = new Bld();
-    x = -46; while (x < 46) { const w = 16 + Math.floor(rnd() * 9); tenement(root, across, xx0(x, w), 0, w, 3 + Math.floor(rnd() * 3), rnd, nightWins); x += w; }
-    const g = new THREE.Group(); across.build(g); g.rotation.y = Math.PI; g.position.z = zB; root.add(g);
-    function xx0(x, w) { return -x - w; }
+    // A city street; our cars park in front of our building. The street is lined with old tenements, or tenements and
+    // modern blocks, or detached villas and smaller blocks with gardens between them.
+    const z0 = 0, zB = 23, style = ['classic', 'mixed', 'detached'][(spec.seed || 0) % 3];
+    cityRow(root, b, -48, 48, z0, style, rnd, nightWins, -1);
+    const styleB = rnd() < 0.5 ? style : ['classic', 'mixed', 'detached'][Math.floor(rnd() * 3)];
+    across(root, zB, (bb, g) => { cityRow(g, bb, -48, 48, 0, styleB, rnd, nightWins, 0); });
     const lanes = street(z0, zB, -46, 46);
     // trees, lamps, street furniture
     for (let tx = -40; tx < 44; tx += 13) { treePit(b, tx, 2.6); put(root, 'tree_small_02', null, tx, 0.13, 2.6, rnd() * 6, 1.15 + rnd() * 0.3); treePit(b, tx + 6, zB - 2.6); put(root, 'tree_small_02', null, tx + 6, 0.13, zB - 2.6, rnd() * 6, 1.1 + rnd() * 0.3); }
     for (let lx = -36; lx < 44; lx += 24) { tallLamp(root, lx, 3.0, 1, lights); tallLamp(root, lx + 12, zB - 3.0, -1, lights); } // the inner city: tall masts light the whole street
     put(root, 'fire_hydrant', 'fire_hydrant_aged', 7.5, 0.13, 2.8, 0); put(root, 'metal_trash_can', 'metal_trash_can_rust', -9, 0.13, 0.7, 0.3);
     put(root, 'utility_box_01', 'utility_box_01_box', 12.5, 0.13, 0.5, 0);
+    put(root, 'painted_wooden_bench', null, -16.5, 0.13, 2.2, Math.PI, 1.1); put(root, 'painted_wooden_bench', null, 21.5, 0.13, zB - 2.2, 0, 1.1);
+    put(root, 'planter_box_01', 'planter_box_01', 4.2, 0.13, 0.6, 0, 1.3); put(root, 'water_manhole_cover', null, 3, 0.01, 11.5, 0, 1);
+    put(root, 'trashbag', null, -8.4, 0.13, 0.5, 1, 1); put(root, 'utility_box_02', 'utility_box_02', -27, 0.13, zB - 0.5, Math.PI, 1);
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.15), plate(spec.street || 'Bérkocsis utca')); sign.position.set(-0.5, 3.3, 0.04); root.add(sign);
-    // parking: own cars on the near side in front of the gate, strangers elsewhere
+    // parking: own cars on the near side in front of the gate, strangers elsewhere, each in its bay
     const own = spec.kind === 'home' ? spec.cars || [] : [];
-    const spots = []; for (let px = -40; px < 42; px += 5.6) spots.push(px);
-    spots.sort((a, c) => Math.abs(a + 1) - Math.abs(c + 1));
+    const spots = lanes.spots.slice().sort((a, c) => Math.abs(a + 1) - Math.abs(c + 1));
     spots.forEach((px, i) => {
-      if (i < Math.max(own.length, spec.kind === 'seller' ? 1 : 0)) slots.push([px + 2.8, 0, lanes.near, 0]);
-      else if (rnd() < 0.7) others.push([px + 2.8, 0, lanes.near, rnd() < 0.5 ? 0 : Math.PI]);
+      if (i < Math.max(own.length, spec.kind === 'seller' ? 1 : 0)) slots.push([px, 0, lanes.near, 0]);
+      else if (rnd() < 0.7) others.push(parked(px, lanes.near));
     });
-    for (const px of spots) if (rnd() < 0.75) others.push([px + 2.8, 0, lanes.far, rnd() < 0.5 ? 0 : Math.PI]);
+    for (const px of lanes.spots) if (rnd() < 0.75) others.push(parked(px, lanes.far));
     focus = { target: [1, 4.8, 3], dist: 16.5, theta: 0.5, phi: 1.38, thetaNarrow: 1.15 }; bounds = 40; maxDist = 34;
   } else if (spec.kind === 'garage') {
-    // A row of lock-up garages; ours are open.
+    // A row of lock-up garages in a housing estate; ours are open. Two looks: brick garages with a concrete slab, or
+    // prefab concrete ones with coloured tin doors. Panel blocks stand behind both rows.
+    const prefab = (spec.seed || 0) % 2 === 1, t = tmats();
     const n = Math.max(1, spec.slots), total = Math.max(7, n + 4), gw = 3.3, D = 6.2, H = 2.75, x0 = -total * gw / 2, first = Math.floor((total - n) / 2);
-    b.plane(70, 40, m.asphalt2, 0, 0, 8);
-    b.box(total * gw + 0.4, 0.25, D + 0.5, m.concWall, 0, H, -D / 2 + 0.1); // roof slab
-    b.box(total * gw + 0.4, 0.4, 0.3, m.concWall, 0, H - 0.15, 0.1);
-    b.box(total * gw, H, 0.25, m.brick, 0, 0, -D); // back wall
-    for (let k = 0; k <= total; k++) b.box(0.3, H, D, m.brick, x0 + k * gw, 0, -D / 2);
+    const wallM = prefab ? m.concWall : m.brick, roofM = prefab ? m.tin : m.concWall;
+    b.plane(110, 90, m.asphalt2, 0, 0, 8);
+    b.box(total * gw + 0.4, 0.25, D + 0.5, roofM, 0, H, -D / 2 + 0.1); // roof slab
+    b.box(total * gw + 0.4, 0.4, 0.3, roofM, 0, H - 0.15, 0.1);
+    b.box(total * gw, H, 0.25, wallM, 0, 0, -D); // back wall
+    for (let k = 0; k <= total; k++) b.box(0.3, H, D, wallM, x0 + k * gw, 0, -D / 2);
+    const tinDoor = k => new THREE.MeshStandardMaterial({ color: ['#6f7f5c', '#7d6a55', '#5d7488', '#8a8f94', '#8c5a44'][k % 5], roughness: 0.6, metalness: 0.4 });
     for (let k = 0; k < total; k++) {
       const x = x0 + (k + 0.5) * gw, ours = k >= first && k < first + n;
       if (ours) {
@@ -349,22 +365,36 @@ export function buildScene(spec) {
         const l = new THREE.PointLight('#eaf2ff', 0, 9, 1.5); l.position.set(x, H - 0.4, -D / 2); root.add(l); lights.push({ l, max: 7, inside: true });
         slots.push([x, 0.02, -D / 2 + 0.25, -Math.PI / 2]);
         if (k === first) { put(root, 'metal_tool_chest', 'metal_tool_chest_chest', x - gw / 2 + 0.55, 0.02, -D + 0.6, 0); put(root, 'old_tyre', 'old_tyre', x + gw / 2 - 0.5, 0.02, -D + 0.6, 0); put(root, 'old_tyre', 'old_tyre', x + gw / 2 - 0.5, 0.24, -D + 0.6, 0.4); }
-        if (k === first + n - 1) { put(root, 'metal_toolbox', 'metal_toolbox', x + gw / 2 - 0.5, 0.02, -1, 1.2); put(root, 'Barrel_01', 'Barrel_01', x - gw / 2 + 0.5, 0.02, -D + 0.6, 0, 0.8); }
+        if (k === first + n - 1) { put(root, 'metal_toolbox', 'metal_toolbox', x + gw / 2 - 0.5, 0.02, -1, 1.2); put(root, 'Barrel_01', 'Barrel_01', x - gw / 2 + 0.5, 0.02, -D + 0.6, 0, 0.8); put(root, 'metal_jerrycan', null, x + gw / 2 - 0.45, 0.02, -D + 1.3, 1.5, 1); }
         // shelf on the back wall
         b.box(gw - 0.6, 0.04, 0.4, m.steel, x, 1.2, -D + 0.35); b.box(gw - 0.6, 0.04, 0.4, m.steel, x, 1.8, -D + 0.35);
-      } else {
-        shutter(b, x, 0.15, gw - 0.3, H - 0.4, false, rnd);
-      }
+        put(root, 'cardboard_box_01', null, x - 0.6, 1.24, -D + 0.35, 0.2, 1);
+      } else if (prefab) {
+        b.box(gw - 0.3, H - 0.4, 0.05, tinDoor(k + (spec.seed || 0)), x, 0.15, 0.1);
+        for (let j = 1; j < 6; j++) b.box(gw - 0.3, 0.03, 0.08, m.galv, x, 0.15 + j * (H - 0.4) / 6, 0.12);
+        b.box(0.05, 0.25, 0.08, m.steel, x + 0.4, 1.1, 0.14);
+      } else shutter(b, x, 0.15, gw - 0.3, H - 0.4, false, rnd);
       const nm = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), plate(String(k + 11), 0.22, 0.14)); nm.position.set(x, H - 0.15, 0.27); root.add(nm);
     }
-    // surroundings: a second row opposite, trees, lamp, fence
-    b.box(total * gw + 0.4, H, D, m.concWall, 0, 0, 22 + D / 2);
-    for (let k = 0; k < total; k++) shutter(b, x0 + (k + 0.5) * gw, 21.85, gw - 0.3, H - 0.4, false, rnd, -1);
-    for (let k = 0; k <= total; k++) b.box(0.3, H, 0.3, m.brick, x0 + k * gw, 0, 21.85);
-    chainFence(b, [[x0 - 6, -D - 2], [x0 - 6, 25], ]); chainFence(b, [[-x0 + 6, -D - 2], [-x0 + 6, 25]]);
+    // the second row opposite
+    b.box(total * gw + 0.4, H, D, prefab ? m.concWall : m.concWall, 0, 0, 22 + D / 2); b.box(total * gw + 0.6, 0.25, D + 0.4, roofM, 0, H, 22 + D / 2);
+    for (let k = 0; k < total; k++) { const x = x0 + (k + 0.5) * gw; if (prefab) b.box(gw - 0.3, H - 0.4, 0.05, tinDoor(k * 3 + 1), x, 0.15, 21.9); else shutter(b, x, 21.85, gw - 0.3, H - 0.4, false, rnd, -1); }
+    for (let k = 0; k <= total; k++) b.box(0.3, H, 0.3, wallM, x0 + k * gw, 0, 21.85);
+    // the housing estate: panel blocks behind both rows and on one side, grass and trees between
+    b.plane(160, 30, m.grass, 0, 0.005, -D - 16); b.plane(160, 26, m.grass, 0, 0.005, 22 + D + 14);
+    panelBlock(root, b, -38, -D - 20, 46 + rnd() * 10, 10, rnd, nightWins);
+    across(root, 22 + D + 24, (bb, g) => { panelBlock(g, bb, -30, 0, 52, rnd() < 0.5 ? 10 : 4, rnd, nightWins); });
+    chainFence(b, [[x0 - 6, -D - 2], [x0 - 6, 25]]); chainFence(b, [[-x0 + 6, -D - 2], [-x0 + 6, 25]]);
     for (const tx of [x0 - 3, -x0 + 3]) for (const tz of [-4, 6, 16]) put(root, 'tree_small_02', null, tx, 0, tz, rnd() * 6, 1.3);
+    for (let i = 0; i < 6; i++) tree(root, -40 + i * 16 + rnd() * 4, -D - 7 - rnd() * 3, rnd, 1.1);
+    for (let i = 0; i < 4; i++) bush(b, -30 + i * 19, 22 + D + 3, 1, rnd);
+    // waste containers and a bench by the path
+    for (let i = 0; i < 3; i++) { b.box(1.3, 1.25, 1.0, [t.leafDark, m.galv, t.cont[1]][i], -x0 + 2.2 + i * 1.45, 0.1, 9.5); b.box(1.35, 0.08, 1.05, m.iron, -x0 + 2.2 + i * 1.45, 1.35, 9.5); }
+    put(root, 'painted_wooden_bench', null, x0 - 2.5, 0, 10, Math.PI / 2, 1.1);
     streetLamp(root, x0 - 1.5, 3, Math.PI / 2, lights); streetLamp(root, -x0 + 1.5, 15, -Math.PI / 2, lights);
-    for (let i = 0; i < 3; i++) others.push([x0 + 4 + i * 7 + rnd() * 2, 0, 13 + rnd() * 3, rnd() * 6]);
+    // the car the player came with, on the apron in front of our garage; strangers in front of other garages
+    arrive = [x0 + (first + 0.5) * gw + (n > 1 ? 0 : 0.2), 0.02, 4.4, Math.PI / 2];
+    for (let k = 0; k < total; k++) if ((k < first || k >= first + n) && rnd() < 0.25) others.push([x0 + (k + 0.5) * gw, 0, rnd() < 0.5 ? 3.6 : 18.2, Math.PI / 2 + (rnd() - 0.5) * 0.04]);
     focus = { target: [0, 1.3, -1.5], dist: 13, theta: 0.18, phi: 1.2 }; bounds = 28;
   } else if (spec.kind === 'lot') {
     // The lot is as big as its car places and no bigger: a small lot is a tight yard where 8 cars just fit.
@@ -374,11 +404,11 @@ export function buildScene(spec) {
     const strip = spec.builtOffice ? 14 : 7.6; // room for the office at the left
     const lotW = strip + cols * bayW + 1, lotD = 0.8 + rows * bayD + (rows - 1) * aisle + front, hw = lotW / 2, hd = lotD / 2;
     const gate = Math.min(6, (cols * bayW) / 2 - 0.5), gx = -hw + strip + (cols * bayW) / 2; // gate in front of the cars
-    b.plane(140, 140, m.grass, 0, -0.01, 0);
+    b.plane(260, 200, m.grass, 0, -0.01, -20);
     b.plane(lotW, lotD, m.asphalt2, 0, 0.02, 0);
-    const road = 16;
-    b.plane(160, 8, m.asphalt, 0, 0.0, hd + 6); b.box(160, 0.13, 0.25, m.curb, 0, 0, hd + 2); b.plane(160, 2.2, m.pavers, 0, 0.13, hd + 0.9);
-    for (let x = -78; x < 78; x += 6) b.plane(3, 0.13, m.white, x, 0.012, hd + 6);
+    b.plane(220, 8, m.asphalt, 0, 0.0, hd + 6); b.box(220, 0.13, 0.25, m.curb, 0, 0, hd + 2); b.plane(220, 2.2, m.pavers, 0, 0.13, hd + 0.9);
+    b.box(220, 0.13, 0.25, m.curb, 0, 0, hd + 10); b.plane(220, 2.2, m.pavers, 0, 0.13, hd + 11.1);
+    for (let x = -108; x < 108; x += 6) b.plane(3, 0.13, m.white, x, 0.012, hd + 6);
     const x0 = -hw + strip;
     for (let i = 0; i < n; i++) {
       const c = i % cols, r = Math.floor(i / cols), x = x0 + c * bayW + bayW / 2, z = -hd + 0.8 + r * (bayD + aisle) + bayD / 2;
@@ -455,14 +485,23 @@ export function buildScene(spec) {
       wsBays = serviceHall(sx, z0, D, spec.bays, '#FF7A1A', spec.bays > 4 ? 'Szervizcsarnok' : 'Javítás · Karbantartás', m.corrugated);
       nx = hw + 4 + SW + 14;
     }
-    // neighbours: an industrial hall, trees, a road with traffic barrier
-    b.box(24, 7, 18, m.corrugated, nx, 0, -4); b.box(24.4, 0.4, 18.4, m.iron, nx, 7, -4);
-    for (let k = 0; k < 3; k++) shutter(b, nx - 8 + k * 6, 5.1, 4, 4.2, false, rnd);
+    // the neighbourhood: business plots on both sides and across the road, big halls behind, a row of trees on the left
+    const nb = [];
+    nb.push(...bizRow(root, b, nx - 12, nx + 70, hd + 1.8, rnd, nightWins, lights));
+    nb.push(...bizRow(root, b, -hw - 78, -hw - 9, hd + 1.8, rnd, nightWins, lights, ['warehouse', 'yard', 'office', 'fuel']));
+    nb.push(...across(root, hd + 12.2, (bb, g) => bizRow(g, bb, -90, 90, 0, rnd, nightWins, lights, ['retail', 'office', 'warehouse', 'fuel', 'yard'])));
+    backdrop(b, -110, 110, -Math.max(hd, 12) - 14, rnd, root);
+    for (const p of nb) if (rnd() < 0.4) others.push(p);
     for (let i = 0; i < 7; i++) put(root, 'tree_small_02', null, -hw - 4 - (i % 2) * 3, 0, -hd + i * lotD / 6, rnd() * 6, 1.4 + rnd() * 0.4);
+    for (let lx = -60; lx < 80; lx += 26) streetLamp(root, lx, hd + 9.6, Math.PI, lights);
     put(root, 'concrete_road_barrier', 'concrete_road_barrier', hw + 3, 0, hd - 1, 0);
+    put(root, 'security_camera_01', null, -hw + 0.6, 6.4, hd - 0.6, Math.PI * 0.75, 1.4);
+    put(root, 'industrial_pastic_container', null, -hw + 7.5, 0.02, -hd + 1.0, 0, 1.2);
+    // the car the player came with stands by the office, apart from the cars of the lot
+    arrive = spec.builtOffice ? [-hw + 4.2, 0.02, -hd + 12.4, -Math.PI / 2] : [-hw + 2.6, 0.02, -hd + 7.4, -Math.PI / 2];
     slots.unshift(...wsBays.slice(0, spec.repairN || 0));
     const extra = spec.bays ? spec.bays * 5.5 + 4 : 0;
-    focus = { target: [extra / 2, 1.2, 0], dist: Math.max(18, (lotW + extra) * 0.85), theta: 0.42, phi: 1.0 }; bounds = lotW + extra + 30; maxDist = Math.max(60, (lotW + extra) * 1.6);
+    focus = { target: [extra / 2, 1.2, 0], dist: Math.max(24, (lotW + extra) * 1.05), theta: 0.42, phi: 1.0 }; bounds = lotW + extra + 30; maxDist = Math.max(60, (lotW + extra) * 1.6);
   } else if (spec.kind === 'showroom') {
     // a car showroom: glass-fronted hall, service hall, pylon, display rows. Each building has its own look.
     const L = spec.look || { wall: 'panel', col: '#1d2b4f', roof: 'flat', pylon: 'tall' };
@@ -471,9 +510,11 @@ export function buildScene(spec) {
     const W = big ? 36 : 24, D = big ? 20 : 15, H = L.upper ? 8.6 : 6.5, x0 = big ? -12 : -10, z0 = -4 - D / 2, zf = z0 + D / 2;
     const SW = (spec.bays || 0) * 5.5, hallR = x0 + W / 2 + (SW ? SW + 0.3 : 0);
     const cols = 8, frontN = big ? 8 : 6, lotN = Math.max(8, (spec.slots || 30) + 4 - (spec.display || 6) - frontN), rows = Math.ceil(lotN / cols);
-    const lotR = x0 - W / 2 - 4, lotL = lotR - cols * 2.8, xL = lotL - 8, xR = hallR + 14;
-    b.plane(xR - xL + 80, 120 + rows * 6, m.grass, (xL + xR) / 2, -0.01, -rows * 3);
-    street(12, 26, xL - 30, xR + 30);
+    const lotR = x0 - W / 2 - 4, lotL = lotR - cols * 2.8, xL = lotL - 8;
+    // staff parking on the right of the building: a row for the management, a row for the employees
+    const xs0 = (SW ? hallR : x0 + W / 2) + 3, nA = 3, nB = 7, xR = xs0 + nB * 2.6 + 6;
+    b.plane(xR - xL + 200, 200 + rows * 6, m.grass, (xL + xR) / 2, -0.01, -rows * 3 - 20);
+    const lanes = street(12, 26, xL - 100, xR + 100);
     b.plane(xR - xL, 16, m.pavers, (xL + xR) / 2, 0.02, 4);
     // floor, walls, roof, coloured fascia
     b.box(W, 0.25, D, m.plinth, x0, 0, z0);
@@ -550,13 +591,33 @@ export function buildScene(spec) {
     b.plane(cols * 2.8 + 3, rows * 6 + 2, m.asphalt2, lotL + cols * 1.4, 0.03, -2 - (rows - 1) * 3);
     for (let r = 0; r < rows; r++) for (let c = 0; c <= cols; c++) b.plane(0.1, 4.6, m.white, lotL + c * 2.8, 0.035, -2 - r * 6);
     slots.push(...bays.slice(0, spec.repairN || 0), ...inside, ...front, ...lot);
+    b.plane(nB * 2.6 + 2, 17, m.asphalt2, xs0 + nB * 1.3, 0.03, -1.5);
+    const staffA = [], staffB = [];
+    for (let i = 0; i < nA; i++) { const x = xs0 + 1.3 + i * 2.6; staffA.push([x, 0.02, 3.6, Math.PI / 2]); const tx = groundText('VEZETŐSÉG', 2.1, 0.42); tx.position.set(x, 0.045, 1.6); root.add(tx); }
+    for (let i = 0; i < nB; i++) { const x = xs0 + 1.3 + i * 2.6; staffB.push([x, 0.02, -6.4, -Math.PI / 2]); const tx = groundText('ALKALMAZOTT', 2.1, 0.38); tx.position.set(x, 0.045, -4.3); root.add(tx); }
+    for (let i = 0; i <= nA; i++) b.plane(0.1, 5, m.white, xs0 + i * 2.6, 0.04, 3.6);
+    for (let i = 0; i <= nB; i++) b.plane(0.1, 5, m.white, xs0 + i * 2.6, 0.04, -6.4);
+    const ps = (text, x, z, ry) => { b.cyl(0.04, 2.2, m.galv, x, 0, z, 6); const sg2 = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.6), textSign('P', text, 0.9, 0.6, '#1c3f8f')); sg2.position.set(x, 1.9, z + 0.05); sg2.rotation.y = ry; root.add(sg2); };
+    ps('Vezetőség', xs0 + nA * 2.6 + 0.6, 5.6, 0); ps('Alkalmazottak', xs0 + nB * 2.6 - 0.6, -3.4, 0);
+    const mineSr = !!spec.mine, staffN = mineSr ? Math.min(nB + nA - 1, spec.staffN || 0) : 0;
+    staffA.forEach((p, i) => { if (mineSr ? i === 0 ? (arrive = p, false) : i <= Math.min(nA - 1, Math.floor(staffN / 4)) : rnd() < 0.75) others.push([...p, 2]); });
+    staffB.forEach((p, i) => { if (mineSr ? i < staffN - Math.min(nA - 1, Math.floor(staffN / 4)) : rnd() < 0.6) others.push([...p, rnd() < 0.4 ? 1 : 0]); });
+    // the neighbourhood: business plots both sides and across the road, halls behind, cars parked along the street
+    const nb = [...bizRow(root, b, xL - 90, xL - 3, 11.6, rnd, nightWins, lights, ['retail', 'office', 'fuel', 'warehouse']), ...bizRow(root, b, xR + 3, xR + 90, 11.6, rnd, nightWins, lights, ['office', 'retail', 'warehouse', 'yard'])];
+    nb.push(...across(root, 26.4, (bb, g) => bizRow(g, bb, -xR - 90, -xL + 90, 0, rnd, nightWins, lights, ['retail', 'office', 'warehouse', 'fuel'])));
+    backdrop(b, xL - 100, xR + 100, -12 - rows * 6, rnd, root);
+    for (const p of nb) if (rnd() < 0.45) others.push(p);
+    for (const px of lanes.spots) { if (px > xL - 6 && px < xR + 6 && rnd() < 0.6) continue; if (rnd() < 0.35) others.push(parked(px, lanes.near)); if (rnd() < 0.4) others.push(parked(px, lanes.far)); }
+    put(root, 'painted_wooden_bench', null, x0 - 3, 0.02, 9.6, Math.PI, 1.1); put(root, 'metal_trash_can', 'metal_trash_can', x0 - 1.8, 0.02, 9.7, 0);
+    for (const k of [0, 1]) put(root, 'planter_box_02', 'planter_box_02', x0 + 1.5 + k * 2, 0.02, zf + 0.8, 0, 1.3);
+    put(root, 'security_camera_01', null, x0 + W / 2 - 0.4, H - 0.6, zf + 0.3, -Math.PI * 0.75, 1.3);
     focus = { target: [x0 + W * 0.15, 2.4, z0 + 3], dist: big ? 50 : 40, theta: 0.42, phi: 1.12 }; bounds = (xR - xL) / 2 + 30; maxDist = big ? 110 : 80;
   } else if ((spec.kind === 'seller' && spec.dealerName)) {
     // a used-car dealer: showroom, a lot full of cars for sale, the listed car in front. showroom: the player's own.
     const mine = spec.kind === 'showroom', stockSl = [], put2 = mine ? slots : spec.stock ? stockSl : others;
     if (mine) slots.push([-2, 0.02, 3.2, -0.35]);
-    b.plane(160, 160, m.grass, 0, -0.01, 0);
-    street(8, 22, -60, 60);
+    b.plane(260, 200, m.grass, 0, -0.01, -20);
+    const lanesD = street(8, 22, -110, 110);
     const lotW = 40, lotD = 22;
     b.plane(lotW, lotD, m.asphalt2, 0, 0.02, -3);
     const W2 = 16, D2 = 10, H2 = 5.2, sx0 = -8, sz0 = -11;
@@ -582,64 +643,157 @@ export function buildScene(spec) {
     for (let i = 0; i < 6; i++) put(root, 'tree_small_02', null, -26 - (i % 2) * 3, 0, -14 + i * 4.5, rnd() * 6, 1.3 + rnd() * 0.4);
     for (const lx of [-36, -24, -12, 0, 12, 24, 36]) streetLamp(root, lx, 8.4, 0, lights);
     if (!mine) slots.push([-2, 0.02, 3.2, -0.35], ...stockSl);
-    for (let px = -50; px < 50; px += 7) if (rnd() < 0.4) others.push([px, 0, 17.5, rnd() < 0.5 ? 0 : Math.PI]);
+    for (const px of lanesD.spots) { if (rnd() < 0.3) others.push(parked(px, lanesD.far)); if (Math.abs(px) > 24 && rnd() < 0.3) others.push(parked(px, lanesD.near)); }
+    const nb = [...bizRow(root, b, -112, -31, 7.6, rnd, nightWins, lights, ['warehouse', 'yard', 'retail', 'fuel']), ...bizRow(root, b, 25, 112, 7.6, rnd, nightWins, lights, ['office', 'warehouse', 'retail'])];
+    nb.push(...across(root, 22.4, (bb, g) => bizRow(g, bb, -110, 110, 0, rnd, nightWins, lights, ['retail', 'warehouse', 'office', 'yard'])));
+    backdrop(b, -120, 120, -22, rnd, root);
+    for (const p of nb) if (rnd() < 0.4) others.push(p);
     focus = { target: [-1, 1.6, 0], dist: 21, theta: 0.35, phi: 1.15 }; bounds = 40;
   } else if (spec.kind === 'seller') {
-    // a suburban street: family house with a driveway, the car for sale on it
-    b.plane(120, 120, m.grass, 0, -0.01, 0);
-    street(4, 18, -50, 50);
-    const lanes = { near: 8.5, far: 13.5 };
-    familyHouse(b, -3, -4, 10, 8.5, rnd);
-    b.plane(3.2, 9, m.pavers, 4.5, 0.03, -0.5); // driveway
-    b.plane(1.2, 8, m.pavers, -2.8, 0.03, 0);
-    // fence with gate opening
-    const fz = 3.9;
-    for (let fx = -11; fx <= 11; fx += 2.2) { if (fx > 2.6 && fx < 6.4) continue; b.box(0.35, 1.4, 0.35, m.plinth, fx, 0, fz); }
-    for (let fx = -11; fx < 11; fx += 2.2) { if (fx > 0.5 && fx < 6.4) continue; b.box(1.85, 0.45, 0.2, m.plinth, fx + 1.1, 0, fz); for (let j = 0; j < 8; j++) b.box(0.03, 0.8, 0.03, m.iron, fx + 0.35 + j * 0.22, 0.45, fz); b.box(1.85, 0.04, 0.05, m.iron, fx + 1.1, 1.25, fz); }
-    for (const [nx, nz] of [[-22, -4], [16, -4], [-38, -4], [32, -4]]) familyHouse(b, nx, nz, 9 + rnd() * 3, 8 + rnd() * 2, rnd);
-    put(root, 'tree_small_02', null, -9, 0, -1, 1, 1.5); put(root, 'tree_small_02', null, 9, 0, -8, 2, 1.7);
-    for (let lx = -40; lx <= 40; lx += 16) streetLamp(root, lx, 4.4, 0, lights);
-    put(root, 'metal_trash_can', 'metal_trash_can', 7.1, 0.13, 4.6, 0);
-    slots.push([4.5, 0.03, -0.3, -Math.PI / 2]);
-    for (let px = -40; px < 40; px += 7) if (Math.abs(px - 4) > 8 && rnd() < 0.45) others.push([px, 0, lanes.far, rnd() < 0.5 ? 0 : Math.PI]);
-    focus = { target: [2, 1.6, -0.5], dist: 17, theta: 0.5, phi: 1.12 }; bounds = 34;
+    // a suburban street of family houses; the seller's house goes with the car: an old cheap car stands in front of a
+    // Kádár cube or an old village house, a new expensive one at a modern house or a villa. Neighbours are alike.
+    b.plane(260, 200, m.grass, 0, -0.01, 0);
+    const lanes = street(4, 18, -70, 70);
+    const car = spec.car, age = car ? nowYear - car.year : 10, v = car ? value(car, nowYear) : 6000;
+    const pk = a => a[Math.floor(rnd() * a.length)];
+    const type = v > 30000 && age <= 6 ? pk(['villa', 'villa', 'modern']) : v > 14000 && age <= 8 ? pk(['modern', 'barn', 'villa', 'kocka']) : age >= 15 ? pk(['kocka', 'old', 'kocka', 'barn']) : pk(['kocka', 'old', 'modern', 'barn']);
+    const rich = type === 'villa' || type === 'modern', nTypes = rich ? ['villa', 'modern', 'barn', 'kocka', 'modern'] : ['kocka', 'old', 'kocka', 'modern', 'barn', 'old'];
+    const lvlOf = t => t === 'villa' ? 2 : t === 'modern' || t === 'barn' ? 1 : 0;
+    const PW = 22, ours = suburbHouse(root, b, 0, -1.5, 3.9, PW, type, rnd, nightWins);
+    slots.push(ours[0]);
+    ours.slice(1).forEach(p => { if (rnd() < 0.6) others.push([p[0], 0, p[2], p[3], lvlOf(type)]); });
+    for (const cx of [-66, -44, -22, 22, 44, 66]) {
+      const t = pk(nTypes), sp = suburbHouse(root, b, cx, -1.5, 3.9, PW, t, rnd, nightWins);
+      sp.forEach((p, i) => { if (rnd() < (i ? 0.55 : 0.75)) others.push([p[0], 0, p[2], p[3] + (rnd() - 0.5) * 0.06, lvlOf(t)]); });
+    }
+    const opp = across(root, 22, (bb, g) => {
+      const out = [];
+      for (const cx of [-55, -33, -11, 11, 33, 55]) { const t = pk(nTypes), sp = suburbHouse(g, bb, cx, -1.5, 3.9, PW, t, rnd, nightWins); sp.forEach((p, i) => { if (rnd() < (i ? 0.5 : 0.7)) out.push([p[0], 0, p[2], p[3], lvlOf(t)]); }); }
+      return out;
+    });
+    others.push(...opp);
+    // street trees and lamps, a bin by the gate
+    for (let lx = -60; lx <= 60; lx += 16) streetLamp(root, lx, 4.4, 0, lights);
+    for (let tx = -58; tx < 60; tx += 23) { put(root, 'tree_small_02', null, tx + 8, 0.13, 16.6, rnd() * 6, 1.1 + rnd() * 0.3); }
+    put(root, 'metal_trash_can', 'metal_trash_can', 6.6, 0.13, 4.6, 0);
+    for (const px of lanes.spots) { if (Math.abs(px - 8) < 3) { arrive = [px, 0, lanes.near, 0]; continue; } if (rnd() < 0.25) others.push(parked(px, rnd() < 0.5 ? lanes.near : lanes.far)); }
+    focus = { target: [2, 1.6, -0.5], dist: 19, theta: 0.5, phi: 1.12 }; bounds = 40;
   } else { // shop: the outside repair shop, or the player's own workshop
-    const own = spec.kind === 'workshop', bays = own ? spec.bays : spec.bays || 3, eq = (spec.equip || '').split(',');
-    const W = bays * 6, D = 12, H = 5.5, wall = m.stucco(own ? '#cfd3d6' : spec.wall || '#d9cdb8');
-    b.plane(160, 160, m.asphalt2, 0, 0, 0);
+    // Each kind looks different: an old stucco workshop with a pitched roof, a steel hall with an office annex, a modern
+    // service centre with a glass reception, a detailing studio with a wash canopy, an inspection station with drive-through
+    // lanes, a tyre shop, a parts store, a scrapyard. All stand on a street among other businesses.
+    const own = spec.kind === 'workshop', eq = (spec.equip || '').split(','), t = tmats();
+    const style = own ? 'own' : spec.style || 'old', bays = own ? spec.bays : spec.bays || 3;
+    const fasc = { modern: '#1f5fa8', wash: '#18a0c8', inspect: '#1c3f8f', store: '#d0451b', tyre: '#2b2d33', own: '#FF7A1A', auction: '#2b2d33' }[style] || '#5a6066';
+    const shopW = style === 'store' ? 10 : 0; // the parts store has a shop front left of its one door
+    const W = bays * 6 + shopW, D = style === 'inspect' ? 16 : 12, H = style === 'hall' || style === 'scrap' ? 6.2 : 5.5;
+    const wall = style === 'hall' || style === 'scrap' ? pbr('corrugated_iron_02', { size: 2, metal: true, color: spec.wall || '#c9ced3' }) : style === 'modern' || style === 'inspect' || style === 'auction' ? pbr('rectangular_facade_tiles', { size: 3, color: spec.wall || '#d8dbe0' }) : m.stucco(own ? '#cfd3d6' : spec.wall || '#d9cdb8');
+    const xs = -W / 2 + shopW; // the doors start here
+    b.plane(280, 220, m.grass, 0, -0.01, 0);
+    b.plane(W + 22, 36, m.asphalt2, 1, 0.005, 4);
     b.box(W, H, 0.3, wall, 0, 0, -D); b.box(0.3, H, D, wall, -W / 2, 0, -D / 2); b.box(0.3, H, D, wall, W / 2, 0, -D / 2);
-    b.box(W + 0.6, 0.5, D + 0.6, m.tin, 0, H, -D / 2);
-    const doors = []; for (let k = 0; k < bays; k++) doors.push(-W / 2 + 3 + k * 6);
-    b.box(W, H - 4, 0.3, wall, 0, 4, 0);
-    for (let k = 0; k <= bays; k++) { const xl = k === 0 ? -W / 2 : doors[k - 1] + 1.7, xr = k === bays ? W / 2 : doors[k] - 1.7; if (xr > xl) b.box(xr - xl, 4, 0.3, wall, (xl + xr) / 2, 0, 0); }
+    const doors = []; for (let k = 0; k < bays; k++) doors.push(xs + 3 + k * 6);
+    b.box(W - shopW, H - 4, 0.3, wall, shopW / 2, 4, 0);
+    for (let k = 0; k <= bays; k++) { const xl = k === 0 ? xs : doors[k - 1] + 1.7, xr = k === bays ? W / 2 : doors[k] - 1.7; if (xr > xl) b.box(xr - xl, 4, 0.3, wall, (xl + xr) / 2, 0, 0); }
     b.plane(W, D, m.garageFloor, 0, 0.02, -D / 2);
+    // roofs
+    if (style === 'old' || style === 'tyre') { b.box(W + 0.6, 0.3, D + 0.6, m.trim, 0, H, -D / 2); prism(b, W + 1.2, D + 1.2, 2.2, style === 'old' && rnd() < 0.5 ? m.tiles : m.tin, 0, H + 0.3, -D / 2); }
+    else if (style === 'hall' || style === 'scrap') { b.box(W + 0.4, 0.2, D + 0.4, m.tin, 0, H, -D / 2); prism(b, W + 0.8, D + 0.8, 1.4, m.tin, 0, H + 0.2, -D / 2); }
+    else { b.box(W + 0.6, 0.5, D + 0.6, m.tin, 0, H, -D / 2); b.box(W + 0.7, 0.9, 0.12, brandMat(fasc), 0, H - 0.3, 0.36); }
     const lifts = !own || eq.includes('alap');
     doors.forEach((dx, k) => {
-      const open = own ? true : k !== 2;
+      const open = own ? true : style === 'inspect' ? true : k !== 2;
       shutter(b, dx, 0.2, 3.4, 3.6, open, rnd);
+      if (style === 'inspect') { shutter(b, dx, -D + 0.1, 3.4, 3.6, false, rnd, -1); for (const sd of [-1, 1]) b.box(0.25, 3.8, 0.34, t.stripe, dx + sd * 1.85, 0, 0.05); b.plane(0.9, D - 1, t.cont[3], dx, 0.025, -D / 2); b.box(0.12, 0.1, D - 1, m.yellowPaint, dx - 1.2, 0.02, -D / 2); b.box(0.12, 0.1, D - 1, m.yellowPaint, dx + 1.2, 0.02, -D / 2); }
       if (open) slots.push([dx, 0.02, -D / 2, -Math.PI / 2]);
-      if (lifts && (own || k === 0)) for (const sd of [-1, 1]) { b.box(0.35, 3.8, 0.35, m.blueLift, dx + sd * 1.6, 0, -D / 2); b.box(0.12, 0.12, 1.6, m.blueLift, dx + sd * 1.2, 0.5, -D / 2); }
+      if (lifts && style !== 'inspect' && (own || k === 0 || style === 'modern')) for (const sd of [-1, 1]) { b.box(0.35, 3.8, 0.35, m.blueLift, dx + sd * 1.6, 0, -D / 2); b.box(0.12, 0.12, 1.6, m.blueLift, dx + sd * 1.2, 0.5, -D / 2); }
       put(root, 'mounted_fluorescent_lights', 'mounted_fluorescent_lights_a', dx, H - 0.6, -D / 2, 0, 1.2);
       const l = new THREE.PointLight('#eaf2ff', 0, 12, 1.4); l.position.set(dx, H - 1, -D / 2); root.add(l); lights.push({ l, max: 9, inside: true, always: true });
     });
-    if (!own || lifts) { put(root, 'metal_tool_chest', 'metal_tool_chest_chest', -W / 2 + 0.7, 0.02, -D + 0.8, 0); put(root, 'hand_truck', 'hand_truck', W / 2 - 1, 0.02, -D + 1, 0.4); }
+    // inside: tool chests, carts, a welding cart
+    if (!own || lifts) { put(root, 'metal_tool_chest', 'metal_tool_chest_chest', W / 2 - 0.7, 0.02, -D + 0.8, 0); put(root, 'hand_truck', 'hand_truck', W / 2 - 1.2, 0.02, -1.2, 0.4); put(root, 'tool_cart', null, doors[0] + 2.3, 0.02, -D / 2 + 1.5, Math.PI / 2, 1); }
+    if (style === 'modern' || style === 'hall' || (own && eq.includes('alap'))) put(root, 'portable_welding_cart', null, doors[doors.length - 1] + 2.4, 0.02, -D + 1.2, 0, 1);
     if (spec.tyres) for (let i = 0; i < 14; i++) put(root, 'old_tyre', 'old_tyre', -W / 2 + 1 + (i % 7) * 0.75, 0.02 + Math.floor(i / 7) * 0.22, -D + 0.6, i);
-    if (!own || eq.includes('gumi')) { put(root, 'old_tyre', 'old_tyre', W / 2 - 0.8, 0.02, -2, 0); put(root, 'old_tyre', 'old_tyre', W / 2 - 0.8, 0.22, -2, 0.5); put(root, 'rusted_wheel_rim_01', 'rusted_wheel_rim_01', W / 2 - 1.6, 0.02, -1.6, 0); }
+    if (!own || eq.includes('gumi')) { put(root, 'old_tyre', 'old_tyre', W / 2 - 0.8, 0.02, -2.6, 0); put(root, 'old_tyre', 'old_tyre', W / 2 - 0.8, 0.22, -2.6, 0.5); put(root, 'rusted_wheel_rim_01', 'rusted_wheel_rim_01', W / 2 - 1.6, 0.02, -2.2, 0); }
     if (own && eq.includes('fenyezo')) { // paint booth annex on the side
       const bx = W / 2 + 4.5; b.box(8, 4.2, 10, m.panel, bx, 0, -D / 2); b.box(8.3, 0.25, 10.3, m.tin, bx, 4.2, -D / 2);
       b.box(0.9, 1.4, 0.9, m.galv, bx, 4.45, -D / 2 - 2); b.cyl(0.25, 2.2, m.galv, bx + 2, 4.45, -D / 2 + 2);
       const sb = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.6), textSign('FÉNYEZŐ', '', 4.2, 0.6)); sb.position.set(bx, 3.3, -D / 2 + 5.17); root.add(sb);
     }
+    // the annexes of each kind
+    let xRight = W / 2 + (own && eq.includes('fenyezo') ? 9 : 0), xLeft = -W / 2;
+    if (style === 'modern' || style === 'auction') { // a glass reception box on the left
+      const rx = -W / 2 - 4.5; xLeft = rx - 4.5;
+      b.box(9, 0.25, D, m.plinth, rx, 0, -D / 2); b.box(9, 4.4, 0.3, wall, rx, 0.25, -D + 0.15); b.box(0.3, 4.4, D, wall, rx - 4.35, 0.25, -D / 2);
+      b.box(8.6, 4.2, 0.06, m.shopGlass, rx + 0.1, 0.3, -0.05); for (let k = 0; k <= 5; k++) b.box(0.08, 4.2, 0.14, m.alu, rx - 4.2 + k * 8.5 / 5, 0.3, 0);
+      b.box(9.4, 0.5, D + 0.4, m.tin, rx, 4.65, -D / 2); b.box(9.5, 0.8, 0.12, brandMat(fasc), rx, 4.45, 0.24);
+      b.box(2.4, 1.0, 0.7, m.white, rx - 1, 0.25, -D + 2); for (let i = 0; i < 3; i++) b.box(0.8, 0.45, 0.8, m.iron, rx + 2 + i * 0.9, 0.25, -3);
+      const l = new THREE.PointLight('#fff6ea', 0, 14, 1.3); l.position.set(rx, 3.6, -D / 2); root.add(l); lights.push({ l, max: 12, inside: true, always: true });
+      for (const k of [0, 1, 2]) put(root, 'planter_box_02', 'planter_box_02', rx - 3 + k * 2.4, 0.02, 1.0, 0, 1.2);
+    } else if (style === 'hall' || style === 'scrap') { // a two-storey office annex
+      const rx = -W / 2 - 3.5; xLeft = rx - 3.5;
+      b.box(7, 6.4, 8, m.panel, rx, 0, -4.5); b.box(7.3, 0.3, 8.3, m.tin, rx, 6.4, -4.5);
+      for (const fl of [0, 1]) for (const wx of [-1.8, 1.2]) b.box(1.6, 1.3, 0.05, m.glass, rx + wx, 1.2 + fl * 3.1, -0.48);
+      b.box(1.0, 2.2, 0.06, m.door, rx + 2.6, 0, -0.47);
+    } else if (style === 'wash') { // an open wash canopy with three places on the right
+      const cx0 = W / 2 + 1; xRight = cx0 + 15.5;
+      for (let k = 0; k <= 3; k++) for (const pz of [-0.5, -9.5]) b.box(0.3, 4.2, 0.3, m.white, cx0 + k * 5, 0, pz);
+      b.box(15.6, 0.5, 10, m.white, cx0 + 7.5, 4.2, -5); b.box(15.7, 0.7, 0.12, brandMat(fasc), cx0 + 7.5, 4.15, 0.05);
+      b.plane(15, 9.6, m.garageFloor, cx0 + 7.5, 0.025, -5);
+      for (let k = 0; k < 3; k++) { slots.unshift([cx0 + 2.5 + k * 5, 0.03, -5, -Math.PI / 2]); put(root, 'WetFloorSign_01', null, cx0 + 0.8 + k * 5, 0.03, -0.9, rnd(), 1.1); b.box(0.5, 1.2, 0.5, m.yellowPaint, cx0 + 4.4 + k * 5, 0, -9); b.cyl(0.03, 1.4, m.iron, cx0 + 4.4 + k * 5, 1.2, -9, 5); }
+      const cs = new THREE.Mesh(new THREE.PlaneGeometry(7, 0.6), textSign('KÉZI MOSÁS · POLÍROZÁS', '', 7, 0.6, fasc)); cs.position.set(cx0 + 7.5, 4.45, 0.13); root.add(cs);
+      b.box(W - 1, 2.6, 0.06, m.shopGlass, 0, 1.0, 0.18);
+    } else if (style === 'inspect') { // a flagpole, a waiting room and the lane markings on the yard
+      const rx = -W / 2 - 4; xLeft = rx - 4;
+      b.box(8, 3.6, 7, m.stucco('#eef0f2'), rx, 0, -3.5); b.box(8.3, 0.3, 7.3, m.tin, rx, 3.6, -3.5); b.box(6, 1.6, 0.05, m.glass, rx, 1.0, 0.03);
+      for (const dx of doors) for (let k = 0; k < 4; k++) b.plane(0.4, 1.6, m.yellowPaint, dx, 0.03, 3 + k * 3);
+      for (const fx of [-2, 0, 2]) { b.cyl(0.05, 8, m.galv, rx + fx, 0, 4); const f = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.9), new THREE.MeshStandardMaterial({ color: ['#c8102e', '#ffffff', '#477050'][fx / 2 + 1], side: THREE.DoubleSide, roughness: 0.8 })); f.position.set(rx + fx + 0.7, 7.4, 4); f.userData.flag = fx + 5; root.add(f); }
+    } else if (style === 'tyre') { // tyre stacks and a rack in front
+      for (let s2 = 0; s2 < 6; s2++) for (let k = 0; k < 4 + (s2 % 3); k++) put(root, 'old_tyre', 'old_tyre', -W / 2 + 1 + s2 * 0.8, 0.02 + k * 0.22, 1.2, s2 + k, 1);
+      b.box(4, 0.06, 0.6, m.steel, W / 2 - 2.5, 1.0, 1.0); b.box(4, 0.06, 0.6, m.steel, W / 2 - 2.5, 1.8, 1.0);
+      for (let k = 0; k < 5; k++) put(root, 'rusted_wheel_rim_02', null, W / 2 - 4.2 + k * 0.85, 1.25, 1.0, 0, 1.8);
+      put(root, 'tire_pump', null, doors[0] - 2.2, 0.02, 0.8, 0, 1);
+    } else if (style === 'store') { // a shop front with a display window
+      b.box(shopW, 3.4, 0.06, m.shopGlass, -W / 2 + shopW / 2, 0.3, 0.05); for (let k = 0; k <= 4; k++) b.box(0.09, 3.4, 0.14, m.alu, -W / 2 + k * shopW / 4, 0.3, 0.06);
+      b.box(shopW, 1.6, 0.3, wall, -W / 2 + shopW / 2, 3.7, 0); b.box(2.2, 2.4, 0.07, m.door, -W / 2 + shopW / 2, 0.3, 0.1);
+      for (let k = 0; k < 4; k++) put(root, 'cardboard_box_01', null, -W / 2 + 1.5 + k * 0.5, 0.02, -2, k, 1.3);
+      const l = new THREE.PointLight('#fff6ea', 0, 14, 1.3); l.position.set(-W / 2 + shopW / 2, 3.4, -D / 2); root.add(l); lights.push({ l, max: 12, inside: true, always: true });
+    }
     const name = own ? spec.company || 'Saját szerviz' : spec.sign || 'Kovács és Fia', sub = own ? 'Autójavító műhely · Szerviz' : spec.sub || 'Autójavító · Szerviz · Műszaki vizsga';
-    const sg = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(9, W - 2), 1.2), textSign(name, sub, Math.min(9, W - 2), 1.2)); sg.position.set(0, 4.6, 0.17); root.add(sg);
+    const sgw = Math.min(10, W - 2), sg = new THREE.Mesh(new THREE.PlaneGeometry(sgw, 1.2), textSign(name, sub, sgw, 1.2, style === 'old' || style === 'own' || style === 'hall' || style === 'scrap' ? undefined : fasc));
+    sg.position.set(style === 'store' ? -W / 2 + shopW / 2 : 0, 4.6, 0.17 + (style === 'modern' || style === 'wash' || style === 'inspect' || style === 'auction' ? 0.25 : 0)); root.add(sg);
     put(root, 'industrial_wall_lamp', 'industrial_wall_lamp', -W / 2 + 2, 4.3, 0.17, 0); put(root, 'industrial_wall_lamp', 'industrial_wall_lamp', W / 2 - 2, 4.3, 0.17, 0);
-    chainFence(b, [[-W / 2 - 8, 2], [-W / 2 - 8, 22], [W / 2 + 10, 22], [W / 2 + 10, 2]]);
-    const yard = []; for (let i = 0; i < Math.max(4, Math.ceil(W / 4.2)); i++) yard.push([-W / 2 + 2 + i * 4.2, 0.02, 9, -Math.PI / 2]);
-    if (own) slots.push(...yard); else others.push(...yard.map(p => [p[0], 0, p[2], p[3] + (rnd() - 0.5) * 0.1]));
-    if (spec.wrecks) for (let i = 0; i < 8; i++) others.push([-W / 2 - 4 + (i % 4) * 4.4, 0, 14 + Math.floor(i / 4) * 5, -Math.PI / 2 + (rnd() - 0.5) * 0.6]);
-    streetLamp(root, -W / 2 - 3, 6, 0, lights);
-    put(root, 'tree_small_02', null, W / 2 + 4, 0, 16, 1, 1.4);
-    focus = { target: [own && eq.includes('fenyezo') ? 3 : 0, 1.6, -2], dist: 14 + W * 0.75, theta: 0.3, phi: 1.12, thetaNarrow: 0.5 }; bounds = 30 + W; maxDist = 30 + W * 1.5;
+    put(root, 'security_camera_01', null, W / 2 - 0.3, H - 0.5, 0.3, -Math.PI * 0.75, 1.2);
+    // the yard: a chain fence, or corrugated sheets round a scrapyard
+    const fx0 = xLeft - 4, fx1 = xRight + 6;
+    if (style === 'scrap') { for (const [x0f, z0f, x1f, z1f] of [[fx0, 2, fx0, 22], [fx1, 2, fx1, 22], [fx0, 22, -3, 22], [3, 22, fx1, 22]]) { const len = Math.hypot(x1f - x0f, z1f - z0f); b.box(len, 2.4, 0.08, pbr('corrugated_iron_02', { size: 2, metal: true, color: '#8f8a80' }), (x0f + x1f) / 2, 0, (z0f + z1f) / 2, -Math.atan2(z1f - z0f, x1f - x0f)); } }
+    else { chainFence(b, [[fx0, 2], [fx0, 22], [-3, 22]]); chainFence(b, [[3, 22], [fx1, 22], [fx1, 2]]); }
+    const yard = []; for (let i = 0; i < Math.max(4, Math.floor((fx1 - fx0 - 4) / 3)); i++) yard.push([fx0 + 3 + i * 3, 0.02, 9, -Math.PI / 2]);
+    for (let i = 0; i <= yard.length; i++) if (style !== 'scrap') b.plane(0.1, 4.8, m.white, fx0 + 1.5 + i * 3, 0.03, 9);
+    if (own) slots.push(...yard); else { slots.push(...yard); for (const p of yard.slice(4)) if (rnd() < 0.55) others.push([p[0], 0, p[2], p[3] + (rnd() - 0.5) * 0.04]); }
+    if (style === 'scrap' || spec.wrecks) { // wrecks in rows, some stacked two high
+      for (let i = 0; i < 10; i++) { const x = fx0 + 3 + (i % 5) * 3.2, z = 14.5 + Math.floor(i / 5) * 5; others.push([x, 0, z, -Math.PI / 2 + (rnd() - 0.5) * 0.3]); if (rnd() < 0.5) others.push([x + (rnd() - 0.5) * 0.3, 1.45, z, -Math.PI / 2 + (rnd() - 0.5) * 0.4]); }
+      for (let k = 0; k < 2; k++) b.box(2.44, 2.6, 6.06, t.cont[k], fx1 - 3 - k * 3, 0.02, 14);
+      for (let k = 0; k < 4; k++) put(root, 'Barrel_02', 'Barrel_02', fx1 - 9 + k * 0.6, 0.02, 19.5, rnd() * 6, 1);
+    }
+    if (style === 'auction') { // a covered parking canopy over the yard
+      for (let k = 0; k <= 4; k++) b.box(0.25, 3.4, 0.25, m.galv, fx0 + 2 + k * (fx1 - fx0 - 4) / 4, 0, 6.2);
+      b.box(fx1 - fx0 - 3, 0.2, 6.4, m.tin, (fx0 + fx1) / 2, 3.4, 9);
+    }
+    put(root, 'Barrel_02', 'Barrel_02', xRight - 0.7, 0.02, -D - 0.8, 0, 1); put(root, 'propane_tank', null, xRight + 0.6, 0.02, -2, 0, 1.2);
+    // the street and the neighbourhood
+    const lanes = street(23, 37, -120, 120);
+    for (let lx = -60; lx <= 60; lx += 24) streetLamp(root, lx, 23.4, 0, lights);
+    const nb = [...bizRow(root, b, -120, fx0 - 3, 21.8, rnd, nightWins, lights), ...bizRow(root, b, fx1 + 3, 120, 21.8, rnd, nightWins, lights, ['office', 'retail', 'yard', 'warehouse', 'fuel'])];
+    nb.push(...across(root, 37.4, (bb, g) => bizRow(g, bb, -120, 120, 0, rnd, nightWins, lights, ['retail', 'warehouse', 'office', 'yard', 'fuel'])));
+    backdrop(b, -130, 130, -D - 16, rnd, root);
+    for (const p of nb) if (rnd() < 0.4) others.push(p);
+    for (const px of lanes.spots) { if (Math.abs(px) < 4) continue; if (rnd() < 0.3) others.push(parked(px, lanes.near)); if (rnd() < 0.3) others.push(parked(px, lanes.far)); }
+    put(root, 'tree_small_02', null, fx1 + 1.6, 0, 18, 1, 1.4); put(root, 'tree_small_02', null, fx0 - 1.6, 0, 6, 2, 1.3);
+    // the car the player came with, inside the gate
+    arrive = [fx0 + 2.6, 0.02, 18.5, -Math.PI / 2];
+    const cxF = (xLeft + xRight) / 2;
+    focus = { target: [cxF, 1.6, -2], dist: 16 + (xRight - xLeft) * 0.7, theta: 0.3, phi: 1.12, thetaNarrow: 0.5 }; bounds = 40 + W; maxDist = 40 + (xRight - xLeft) * 1.5;
   }
   b.build(root);
 
@@ -659,11 +813,11 @@ export function buildScene(spec) {
     car.userData.pick = spec.kind === 'seller' ? { listing: spec.listingId } : { car: c.id };
     root.add(car); picks.push(car);
   });
-  if (spec.ownCar && spec.kind === 'seller') { // the car the player came with, on the street
-    const car = buildCar(spec.ownCar, { nowYear }); const p = others.shift() || [ -10, 0, 8.5, 0 ];
-    car.position.set(p[0], 0, p[2]); car.rotation.y = 0; car.userData.pick = { car: spec.ownCar.id }; root.add(car); picks.push(car);
+  if (spec.ownCar) { // the car the player came with: on the street, or by the office, in front of the garage, in the staff car park
+    const car = buildCar(spec.ownCar, { nowYear }); const p = arrive || others.shift() || [-10, 0, 8.5, 0];
+    car.position.set(p[0], p[1] || 0, p[2]); car.rotation.y = arrive ? p[3] : 0; car.userData.pick = { car: spec.ownCar.id }; root.add(car); picks.push(car);
   }
-  for (const [x, y, z, ry] of others) { const car = buildCar(strangerCar(rnd, nowYear), { nowYear }); car.position.set(x, y, z); car.rotation.y = ry; root.add(car); }
+  for (const [x, y, z, ry, lvl] of others) { const car = buildCar(strangerCar(rnd, nowYear, lvl || 0), { nowYear }); car.position.set(x, y, z); car.rotation.y = ry; root.add(car); }
 
   root.traverse(o => { if (o.isMesh && !o.userData.noShadow) { o.castShadow = true; o.receiveShadow = true; } });
   return { root, lights, picks, focus, bounds, slots, maxDist };
