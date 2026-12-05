@@ -51,7 +51,7 @@ button{cursor:pointer}
 .btn.danger{border-color:#ef7a6266;color:#ffb3a3}
 .note{min-height:22px;color:var(--mut);font-size:14px;text-align:center}
 footer.cr{position:absolute;bottom:14px;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-size:13px;color:var(--mut);z-index:1;pointer-events:none}
-footer.cr img{height:16px;width:auto;opacity:.4}
+footer.cr img{height:16px;width:auto;opacity:.65}
 .diff{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;width:min(980px,94vw);animation:rise .6s ease-out both}
 .dcard{display:grid;gap:8px;align-content:start;text-align:left;background:#151518e8;border:1px solid #ffffff22;border-radius:14px;padding:18px;min-height:250px;transition:border-color .2s,transform .2s}
 .dcard:hover,.dcard:focus-visible,.dcard.sel{border-color:var(--gold);transform:translateY(-2px);outline:none}
