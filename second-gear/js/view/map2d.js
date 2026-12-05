@@ -472,7 +472,7 @@ function markers(g, now) {
     const m = d.market && S.market && S.market[id], offer = !owned && m && m.until > S.t;
     if (!owned && (d.legacy || (d.market && !offer))) continue; // showrooms in use are not on the map
     if (!owned && !offer && selected !== 'props' && selected !== id) continue;
-    put(d.x, d.z, 'sq', owned ? '#d39b2a' : offer ? '#FF7A1A' : '#4d64a0', d.kind === 'utca' ? 'home' : d.kind === 'garázs' ? 'garage' : 'lot', selected === id ? 38 : 30, { prop: id }, offer ? `${d.name}: ${m.mode === 'eladó' ? 'eladó' : m.mode === 'kiadó' ? 'kiadó' : 'kiadó/eladó'}` : d.name, owned ? '#7a4f05' : offer ? '#a34a06' : '#2e3f6e');
+    put(d.x, d.z, 'sq', owned ? '#d39b2a' : offer ? '#FF7A1A' : '#5a5a63', d.kind === 'utca' ? 'home' : d.kind === 'garázs' ? 'garage' : 'lot', selected === id ? 38 : 30, { prop: id }, offer ? `${d.name}: ${m.mode === 'eladó' ? 'eladó' : m.mode === 'kiadó' ? 'kiadó' : 'kiadó/eladó'}` : d.name, owned ? '#7a4f05' : offer ? '#a34a06' : '#2e3f6e');
   }
   // usable places: zoomed in, or when the places list or one of them is open
   for (const v of Object.values(VENUES)) {

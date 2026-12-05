@@ -87,7 +87,7 @@ function hipRoof(b, W, D, h, mat, x, y, z) {
 const BRAND_COL = { volkner: '#0f2f6b', skodia: '#0e6b3a', opal: '#20252c', fordan: '#16306d', suzuka: '#16357a', toyoda: '#8c1218', renaud: '#2a2a2a', dacio: '#2f3b45', peugo: '#141b33', fiato: '#7d1420', hyundo: '#0e2b52', kiara: '#1b1b1f', hondo: '#2a2d31', mazdo: '#3a3a3e', bavarra: '#0c4c8c', mercedor: '#1c1f24', audex: '#1a1a1a', teslo: '#2a0c0e', citroan: '#8a1420', seato: '#2a2a2a', nissano: '#3a3a3e', volvar: '#14284b', minni: '#141414', alfa: '#7a1018', jeepo: '#2d3a26', landrovar: '#0f3b2a', lexor: '#1c1c1c', porscha: '#2a2420', mgx: '#7a1a1a', byda: '#1f3f6b' };
 const brandMats = {};
 function brandMat(col) { return brandMats[col] ||= new THREE.MeshStandardMaterial({ color: col, roughness: 0.35, metalness: 0.3 }); }
-function textSign(text, sub, w = 4, h = 1, bg = '#0c1230') {
+function textSign(text, sub, w = 4, h = 1, bg = '#141416') {
   const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * h / w);
   const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
   const grd = g.createLinearGradient(0, 0, c.width, 0); grd.addColorStop(0, '#FF7A1A'); grd.addColorStop(1, '#FF9F4A');
