@@ -858,17 +858,33 @@ function drawAtlas(S, car, size, rnd) {
   }
   g.lineWidth = 1 * sc;
   for (let i = 0; i < (1 - k) * 30; i++) { g.strokeStyle = `rgba(255,255,255,${0.2 + rnd() * 0.25})`; const [x, y] = SX(xr + rnd() * S.L, yb + 0.15 + rnd() * 0.65); g.beginPath(); g.moveTo(x, y); g.lineTo(x + (10 + rnd() * 40) * sc, y + (rnd() - 0.5) * 6 * sc); g.stroke(); }
-  const nRust = Math.round((allRust ? 30 : 0) + Math.max(0, 0.62 - k) * 50);
+  // rust (car.rust, 0–100): small spots only where cars really rust — along the wheel-arch lips, on the sills under the
+  // doors, at the bottom of the door seams and at the lower corners of the bumpers; more and slightly larger as it spreads
+  const rustLvl = car.faults.some(f => f.id === 'rozsda' && f.fixed && !f.cut) ? 3 : car.rust ?? (allRust ? 35 : 0);
+  const nRust = Math.round(rustLvl * 0.5), grow = 0.55 + rustLvl / 90;
+  const sillA = Math.min(S.xar, S.xaf) + R + 0.05, sillB = Math.max(S.xar, S.xaf) - R - 0.05;
+  const seams = S.doors > 3 ? [S.xw0 - 0.02, S.xB, S.xar + R + 0.04] : [S.xw0 - 0.02, S.xB];
+  const spot = (map, x, y, rx, ry, rot) => {
+    const [cx, cy] = map(x, y);
+    g.save(); g.translate(cx, cy); g.rotate(rot); g.scale(1, ry / rx);
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx); gr.addColorStop(0, 'rgba(88,44,20,.9)'); gr.addColorStop(0.5, 'rgba(132,72,34,.62)'); gr.addColorStop(1, 'rgba(150,92,50,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rx, 0, 7); g.fill(); g.restore();
+    for (let q = 0; q < 2; q++) { g.fillStyle = 'rgba(110,58,26,.55)'; g.beginPath(); g.arc(cx + (rnd() - 0.5) * rx * 2.4, cy + (rnd() - 0.5) * ry * 2.4, (0.5 + rnd() * 0.8) * sc, 0, 7); g.fill(); } // paint bubbling around it
+    rg.fillStyle = RM(0.92, 0); rg.beginPath(); rg.ellipse(cx / 2, cy / 2, rx / 2 * 0.7, ry / 2 * 0.7, rot, 0, 7); rg.fill();
+  };
   for (let i = 0; i < nRust; i++) {
-    const r0 = rnd(), arch = r0 < 0.45, sill = r0 < 0.8 && !arch;
-    let x, y, map = SX;
-    if (arch) { const xa = rnd() < 0.5 ? S.xaf : S.xar, a = rnd() * Math.PI; x = xa + Math.cos(a) * (R + 0.02); y = S.r + Math.sin(a) * (R + 0.02); }
-    else if (sill) { x = xr + 0.3 + rnd() * (S.L - 0.6); y = yb + 0.03 + rnd() * 0.1; }
-    else { map = RE; x = (rnd() - 0.5) * hw * 1.6; y = S.deck ? S.deck - 0.25 : S.beltAt(xr) - 0.15 - rnd() * 0.1; }
-    const [cx, cy] = map(x, y), rad = (4 + rnd() * 16) * sc;
-    const gr = g.createRadialGradient(cx, cy, 0, cx, cy, rad); gr.addColorStop(0, 'rgba(84,36,12,.95)'); gr.addColorStop(0.5, 'rgba(146,68,24,.85)'); gr.addColorStop(1, 'rgba(146,68,24,0)');
-    g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, rad, 0, 7); g.fill();
-    rg.fillStyle = RM(0.95, 0); rg.beginPath(); rg.arc(cx / 2, cy / 2, rad / 2 * 0.7, 0, 7); rg.fill();
+    const r0 = rnd(), rx = (3 + rnd() * 4.5) * sc * grow;
+    if (r0 < 0.42) { // the arch lip, mostly its lower front and rear ends
+      const xa = rnd() < 0.5 ? S.xaf : S.xar, a = rnd() < 0.6 ? (rnd() < 0.5 ? 0.15 + rnd() * 0.5 : Math.PI - 0.15 - rnd() * 0.5) : 0.6 + rnd() * 1.9;
+      spot(SX, xa + Math.cos(a) * (R + 0.025), S.r + Math.sin(a) * (R + 0.025), rx, rx * 0.45, -a + Math.PI / 2);
+    } else if (r0 < 0.72) { // the sill under the doors
+      if (sillB > sillA) spot(SX, sillA + rnd() * (sillB - sillA), yb + 0.015 + rnd() * 0.04, rx * 1.2, rx * 0.4, 0);
+    } else if (r0 < 0.86) { // the bottom of a door seam
+      spot(SX, seams[Math.floor(rnd() * seams.length)] + (rnd() - 0.5) * 0.05, yb + 0.05 + rnd() * 0.07, rx * 0.6, rx * 0.9, 0);
+    } else { // the lower corners of a bumper
+      const rear = rnd() < 0.55, sd = rnd() < 0.5 ? -1 : 1;
+      spot(rear ? RE : FR, sd * hw * (0.72 + rnd() * 0.22), (rear ? ybR : yb) + 0.02 + rnd() * 0.06, rx * 0.9, rx * 0.5, (rnd() - 0.5) * 0.4);
+    }
   }
   if (!car.detailed) { // road dirt on the lower parts of every view
     const dirt = Math.max(0, 0.8 - k) * 0.65 + 0.07;
@@ -1060,7 +1076,7 @@ function initStudio() {
   studio = { r, sc, cam, blob };
 }
 const cache = new Map(), queue = [];
-export const photoKey = c => `${c.id}|${c.comps.karossz}|${c.comps.gumi}|${c.detailed ? 1 : 0}|${c.faults.filter(f => f.known && !f.fixed).map(f => f.id).join()}`;
+export const photoKey = c => `${c.id}|${Math.round((c.rust || 0) / 5)}|${c.comps.karossz}|${c.comps.gumi}|${c.detailed ? 1 : 0}|${c.faults.filter(f => f.known && !f.fixed).map(f => f.id).join()}`;
 export function photo(car) {
   const key = photoKey(car);
   if (cache.has(key)) return cache.get(key);

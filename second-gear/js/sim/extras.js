@@ -1,7 +1,7 @@
 // Added in v1.0: technical inspection stations, detailing studios, car auctions and online registration of bought cars.
 import * as G from './game.js';
 import { PROPERTIES, hooks, eur, fmtDate } from './game.js';
-import { value, carName, faultName, generateCar, overall } from './cars.js';
+import { value, carName, faultName, generateCar, overall, rustOf, RUST_MOT } from './cars.js';
 import { FAULT, MAKES, MODEL } from '../data/catalog.js';
 import { VENUES, isOpen, nextOpen, hoursText, addOpenHours, AUCTION_DAY, AUCTION_HOUR } from '../data/venues.js';
 import { route } from './world.js';
@@ -17,7 +17,7 @@ const cls = c => MAKES[MODEL[c.model].make].cls;
 const MON = ['jan.', 'febr.', 'márc.', 'ápr.', 'máj.', 'jún.', 'júl.', 'aug.', 'szept.', 'okt.', 'nov.', 'dec.'];
 export const dayText = t => { const d = new Date(t); return `${d.getFullYear()}. ${MON[d.getMonth()]} ${d.getDate()}`; };
 // Faults a car fails the inspection on: brakes, suspension, tyres, rust, airbags, chassis, emissions, heavy damage.
-export const MOT_FAIL = ['fektarcsa', 'fekcso', 'lengcsill', 'lengo', 'futoser', 'gumik', 'legzsak', 'alvaz', 'rozsda', 'dpf', 'eleje2', 'eleje3', 'hatul2', 'hatul3', 'oldal2', 'oldal3', 'motorhiba', 'valtohiba'];
+export const MOT_FAIL = ['fektarcsa', 'fekcso', 'lengcsill', 'lengo', 'futoser', 'gumik', 'legzsak', 'alvaz', 'dpf', 'eleje2', 'eleje3', 'hatul2', 'hatul3', 'oldal2', 'oldal3', 'motorhiba', 'valtohiba'];
 export const MOT_FEE = 120, MOT_YEARS = 2;
 // 'lejárt', 'hamarosan lejár' (within 60 days), 'érvényes' or null (unknown, old saves)
 export const motState = c => c.mot == null ? null : c.mot < S().t ? 'lejárt' : c.mot - S().t < 60 * DAY ? 'hamarosan lejár' : 'érvényes';
@@ -99,6 +99,8 @@ G.shopDone.mot = c => {
   const fails = motFaults(c).map(faultName);
   if (c.comps.fek < 35 && !fails.length) fails.push('gyenge fékhatás');
   if (c.comps.gumi < 25 && !c.faults.some(f => f.id === 'gumik' && !f.fixed)) fails.push('elkopott gumik');
+  // rust: the inspectors fail a car whose sills, arches or seams have rusted past the limit
+  const rr = rustOf(c); if (rr >= RUST_MOT) { fails.push(`átrozsdásodott karosszéria (${Math.round(rr)}%, a határ ${RUST_MOT}%)`); const f = c.faults.find(x => x.id === 'rozsda' && !x.fixed); if (f) f.known = true; }
   if (fails.length) {
     c.history.push({ t: S().t, text: `Műszaki vizsga: nem felelt meg (${fails.join(', ')})` });
     G.log(`Nem ment át a műszaki vizsgán (${v.name}): ${carName(c)}. Ok: ${fails.join(', ')}. Javítsd meg, és vidd újra.`, 'bad', { open: { car: c.id } });

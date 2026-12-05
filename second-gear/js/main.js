@@ -3,7 +3,7 @@ import { genLabel, bodyOf } from './data/gens.js';
 import * as G from './sim/game.js';
 import { PROPERTIES, SHOP, DIFFICULTIES, SPEEDS, BASE_RATE, LIVING_COST, CAR_FEE, AD_FEE, eur, fmtDate } from './sim/game.js';
 import { MODEL, MAKES, COMPONENTS, FAULT } from './data/catalog.js';
-import { carName, overall, condLabel, value, knownFaults, faultName, modelOf, damageKind, drivable } from './sim/cars.js';
+import { rustOf, rustLabel, RUST_MOT, carName, overall, condLabel, value, knownFaults, faultName, modelOf, damageKind, drivable } from './sim/cars.js';
 import { DISTRICT, MODES, setRoadNet, setCountryNet } from './sim/world.js';
 
 // Map data (OpenStreetMap): the sim routes on the road network, the view draws the city from it.
@@ -362,7 +362,8 @@ const faultList = (fs, emptyText) => fs.length ? `<ul class="faults">${fs.map(f 
 const dmgTag = c => { const dk = damageKind(c); return dk ? `<span class="tag b">${dk === 'sérült' ? (drivable(c, true) ? 'Sérült' : 'Törött, nem menetképes') : dk[0].toUpperCase() + dk.slice(1)}</span>` : c.salvage ? '<span class="tag w">Totálkáros előélet</span>' : ''; };
 const dmgBox = c => { const dk = damageKind(c), nd = !drivable(c, true);
   return dk || nd || c.salvage ? `<div class="box warnbox">${dk ? `<b>${dk === 'sérült' ? 'Sérült autó' : dk === 'totálkáros' ? 'Totálkáros autó' : dk === 'motorhibás' ? 'Motorhibás autó' : 'Váltóhibás autó'}</b>` : ''}${nd ? '<span class="hint">Nem menetképes: csak trélerrel szállítható, és amíg meg nem javítod, nem járhatsz vele.</span>' : ''}${c.salvage ? '<span class="hint">Totálkárként van nyilvántartva: javítás után is kb. 15%-kal kevesebbet ér, mint ép társai, mert a vevők lekérdezik az előéletét.</span>' : ''}</div>` : ''; };
-const specs = c => `<div class="specs"><div><span>Évjárat</span>${c.year}${genLabel(c.model, c.year) ? ` <small>· ${genLabel(c.model, c.year)}</small>` : ''}</div><div><span>Kilométer</span>${km(c.km)}</div><div><span>Üzemanyag</span>${c.fuel}</div><div><span>Váltó</span>${c.gearbox}</div><div><span>Kategória</span>${modelOf(c).seg}</div><div><span>Karosszéria</span>${(b => `${b.doors} ajtós ${b.name}`)(bodyOf(c, modelOf(c).body))}</div><div><span>Szín</span>${c.color}</div>${c.mot != null ? `<div><span>Műszaki vizsga</span>${motText(c)}</div>` : ''}</div>`;
+const rustRow = (c, seen) => { if (G.nowYear() - c.year < 15 && !c.rust) return ''; const r = Math.round(rustOf(c)); return `<div><span>Rozsda</span>${!seen ? '<small>a helyszínen látszik</small>' : `${r}% · ${rustLabel(r)}${r >= RUST_MOT ? ' <b style="color:var(--bad)">(nem megy át a vizsgán)</b>' : ''}${c.restored && r < 12 ? ' · felújított' : ''}`}</div>`; };
+const specs = (c, seen = true) => `<div class="specs"><div><span>Évjárat</span>${c.year}${genLabel(c.model, c.year) ? ` <small>· ${genLabel(c.model, c.year)}</small>` : ''}</div><div><span>Kilométer</span>${km(c.km)}</div><div><span>Üzemanyag</span>${c.fuel}</div><div><span>Váltó</span>${c.gearbox}</div><div><span>Kategória</span>${modelOf(c).seg}</div><div><span>Karosszéria</span>${(b => `${b.doors} ajtós ${b.name}`)(bodyOf(c, modelOf(c).body))}</div><div><span>Szín</span>${c.color}</div>${c.mot != null ? `<div><span>Műszaki vizsga</span>${motText(c)}</div>` : ''}${rustRow(c, seen)}</div>`;
 const motText = c => { const st = X.motState(c), d = X.dayText(c.mot); return st === 'lejárt' ? `<b style="color:var(--bad)">lejárt (${d}.)</b>` : st === 'hamarosan lejár' ? `<b style="color:var(--warn)">${d}-ig</b>` : `${d}-ig`; };
 
 // ---- Market search: detailed filters (each with from / to limits) and sorting either way ----
@@ -503,7 +504,7 @@ function viewListing(id) {
   <h2>${esc(carName(c))}</h2>
   <div class="price">${eur(l.ask)}</div>
   <p class="muted">${dmgTag(c)}${l.urgent ? '<span class="tag u">Sürgős</span>' : ''}${l.hot ? '<span class="tag u">Kapós</span>' : ''}${l.dep ? '<span class="tag g">Lefoglaltad</span>' : ''}${esc(l.seller.name)}${l.seller.dealer ? ' (kereskedő)' : ' (magánszemély)'} · ${esc(G.ratingText(sellerRep(l)))} · ${esc(G.whereOf(l))} · ${age ? `${age} napja hirdetik` : 'ma adták fel'}</p>
-  ${specs(c)}
+  ${specs(c, l.visited)}
   ${dmgBox(c)}
   ${repBox(l)}
   <div class="quote">„${esc(l.claim.text)}”<br><small>A hirdetés szerint az állapota: ${l.claim.label}.</small></div>
@@ -661,7 +662,7 @@ function viewVenue(id) {
   if (v.type === 'vizsga' || v.type === 'kozmetika') {
     const mot = v.type === 'vizsga', mine = S.cars.filter(c => (c.place.kind === 'shop' && c.place.venue === id) || (c.svc && c.svc.venue === id));
     act += `<div class="box"><b>${mot ? `Műszaki vizsga: ${eur(X.MOT_FEE)} + szállítás` : 'Polírozás, kárpittisztítás: kb. 200–320 €, kategóriától függően'}</b><span class="hint">${mot
-      ? `Elhozzák az autót, megvizsgálják, és visszaviszik. Megbukik, ha fék-, futómű-, gumi-, rozsda- vagy súlyos karosszériahibája van; a vizsgán a rejtett ilyen hibák is kiderülnek. Ha átmegy, ${X.MOT_YEARS} évig érvényes. Eredetiségvizsgálatot is végeznek (${eur(X.ORIGIN_FEE)}), ez az átíráshoz kell: a lopott autó itt derül ki.`
+      ? `Elhozzák az autót, megvizsgálják, és visszaviszik. Megbukik, ha fék-, futómű- vagy gumihibája, súlyos karosszériahibája van, vagy a rozsda eléri a ${RUST_MOT}%-ot; a vizsgán a rejtett ilyen hibák is kiderülnek. Ha átmegy, ${X.MOT_YEARS} évig érvényes. Eredetiségvizsgálatot is végeznek (${eur(X.ORIGIN_FEE)}), ez az átíráshoz kell: a lopott autó itt derül ki.`
       : `Egy nap alatt végeznek: a karosszéria és a belső tér is szebb lesz, a kopott kárpitot is rendbe hozzák. Autónként egyszer van értelme.`} Első szabad időpont: ${fmtDate(X.svcDate(v))}. Az autó lapjáról küldheted ide.</span>
     ${mine.length ? `<span class="hint">Autóid itt: ${mine.map(c => esc(carName(c))).join(', ')}.</span>` : ''}</div>`;
   }

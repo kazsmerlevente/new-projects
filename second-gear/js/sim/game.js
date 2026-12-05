@@ -1,6 +1,6 @@
 // Game state, time and every player action. No DOM in here.
 import { MODEL, MAKES, FIRST_NAMES, LAST_NAMES, FAULT, COMPONENTS, DIY } from '../data/catalog.js';
-import { makeRng, pick, wpick, generateCar, value, overall, sellerClaim, addFault, newId, setNextId, getNextId, carName, hiddenFaults, faultName, modelOf, drivable, damageKind, baseValue, setClock } from './cars.js';
+import { ageRust, makeRng, pick, wpick, generateCar, value, overall, sellerClaim, addFault, newId, setNextId, getNextId, carName, hiddenFaults, faultName, modelOf, drivable, damageKind, baseValue, setClock } from './cars.js';
 import { VENUES, TIERS, TYPES, SMALL_NO, SMALL_NO_COMP, isOpen, nextOpen, addOpenHours, hoursText } from '../data/venues.js';
 import { DISTRICTS, DISTRICT, spotIn, route, tripMinutes, tripCost, MODES, streetAt, places, spotInTown, roadNameAt, modeName } from './world.js';
 
@@ -1190,8 +1190,19 @@ function hourly() {
   S.sales = S.sales.filter(s => s.until >= S.t);
 }
 
+// An ageing car kept for long: rust spreads, and now and then a new wear fault develops (hidden until it shows).
+function ageOwned(c) {
+  const y = nowYear(), age = y - c.year, cls = MAKES[modelOf(c).make].cls;
+  if (ageRust(c, y, rnd, cls)) log(`Rozsdásodni kezdett: ${carName(c)}. A kerékíveken és a küszöbökön már ${Math.round(c.rust)}% (javítás kb. ${eur(c.faults.find(f => f.id === 'rozsda').cost)}).`, 'bad', { open: { car: c.id } });
+  if (age >= 8 && rnd() < 0.0009 * age) {
+    const pool = Object.values(FAULT).filter(f => !f.special && !f.odo && f.id !== 'rozsda' && age >= f.age && !c.faults.some(x => x.id === f.id && !x.fixed) && (f.id !== 'automata' || c.gearbox === 'automata') && (f.id !== 'hibridakku' || /hibrid/.test(c.fuel)));
+    if (pool.length) addFault(c, pick(rnd, pool).id, cls, rnd, false);
+  }
+}
 function daily() {
   for (const c of S.cars) {
+    if (c.place.kind !== 'prop' && c.place.kind !== 'shop') continue;
+    ageOwned(c);
     if (c.place.kind !== 'prop') continue;
     if (rnd() < 0.05 * hiddenFaults(c).length) revealRandom(c, 'Ma');
     // Standing cars still age a little.

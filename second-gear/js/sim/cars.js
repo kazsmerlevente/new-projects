@@ -145,7 +145,7 @@ export function generateCar(rnd, nowYear, opts = {}) {
   const cls = MAKES[model.make].cls;
   const chance = clamp(0.05 + age * 0.018 + (100 - baseCond) * 0.006, 0.03, 0.75);
   for (const f of FAULTS) {
-    if (f.special || age < f.age) continue;
+    if (f.special || age < f.age || f.id === 'rozsda') continue; // rust has its own model below
     if (f.id === 'automata' && car.gearbox !== 'automata') continue;
     if (f.id === 'hibridakku' && !/hibrid/.test(car.fuel)) continue;
     if (/hibrid/.test(car.fuel) && ['kuplung', 'kettos'].includes(f.id)) continue;
@@ -154,6 +154,7 @@ export function generateCar(rnd, nowYear, opts = {}) {
     const p = f.odo ? chance * 0.25 : chance * (f.cost > 1000 ? 0.35 : 0.6);
     if (rnd() < p) addFault(car, f.id, cls, rnd, rnd() > f.hide);
   }
+  setRust(car, rnd, age, cls);
   // Damaged cars on sale: a crash (or a write-off), a blown engine or a broken gearbox
   if (opts.damage === 'crash' || opts.damage === 'total') addCrash(car, rnd, opts.damage === 'total', nowYear);
   else if (opts.damage === 'motorhiba' || opts.damage === 'valtohiba') addMajor(car, rnd, opts.damage, nowYear);
@@ -173,6 +174,48 @@ export function addFault(car, id, cls, rnd, known = false) {
   return fault;
 }
 
+// ---------- Rust ----------
+// car.rust: 0–100, how far rust has eaten into the body. Under 15 years a car does not rust. Older ones rust more with age,
+// and far more when the body has been neglected, but an old car can be a looked-after or restored one with hardly any.
+// It shows only where cars really rust: wheel arches, sills under the doors, panel seams and the bottom of the bumpers.
+export const RUST_AGE = 15, RUST_FAULT = 22, RUST_MOT = 30;
+export function setRust(car, rnd, age, cls = 1) {
+  car.rust = 0;
+  if (age < RUST_AGE) return;
+  if (rnd() < (age >= 20 ? 0.14 : 0.05)) { car.restored = true; car.comps.karossz = Math.max(car.comps.karossz, 78 + Math.round(rnd() * 15)); return; } // restored, rust cut out
+  const body = car.comps.karossz, care = body > 80 ? 0.25 : body > 65 ? 0.6 : 1;
+  car.rust = Math.round(clamp(((age - RUST_AGE + 1) * 2.2 + (100 - body) * 0.55) * (0.45 + rnd() * 0.8) * care, 0, 90));
+  car.comps.karossz = clamp(Math.min(body, 100 - Math.round(car.rust * 0.7)), 5, 100);
+  if (car.rust >= RUST_FAULT) rustFault(car, rnd, cls, car.rust >= 30 || rnd() < 0.5);
+}
+export const rustCost = (rust, cls = 1) => Math.round((260 + rust * 24) * cls / 10) * 10;
+function rustFault(car, rnd, cls, known) {
+  let f = car.faults.find(x => x.id === 'rozsda');
+  if (f && !f.fixed) return f;
+  if (f) { f.fixed = false; f.cut = false; f.known = known; } else f = addFault(car, 'rozsda', cls, rnd, known);
+  if (f) f.cost = rustCost(car.rust, cls);
+  return f;
+}
+// The rust level now: a repaired rust fault means it was cut out and the body painted; saves from before have no level.
+export function rustOf(c) {
+  const f = c.faults.find(x => x.id === 'rozsda');
+  if (c.rust == null) c.rust = f && !f.fixed ? 35 : 0;
+  if (f && f.fixed && !f.cut) { c.rust = Math.min(c.rust, 3); f.cut = true; } // once, when the repair is done
+  return c.rust;
+}
+export const rustLabel = r => r < 3 ? 'nincs' : r < 12 ? 'apró foltok' : r < RUST_FAULT ? 'enyhe' : r < RUST_MOT ? 'közepes' : r < 55 ? 'erős' : 'súlyos, átrozsdásodott';
+// A day in the player's hands: an old car keeps rusting (slower when its body is in good shape); past the limit it
+// becomes a fault to fix. Returns true when a new rust fault appeared.
+export function ageRust(car, nowYear, rnd, cls = 1) {
+  const age = nowYear - car.year, r = rustOf(car);
+  if (age < RUST_AGE - 1) return false;
+  const rate = (age - RUST_AGE + 2) * 0.0035 * (1.35 - car.comps.karossz / 100) * (car.restored ? 0.5 : 1);
+  car.rust = Math.min(95, r + rate * (0.5 + rnd()));
+  const f = car.faults.find(x => x.id === 'rozsda');
+  if (car.rust >= RUST_FAULT && (!f || f.fixed)) { rustFault(car, rnd, cls, true); return true; }
+  if (f && !f.fixed) f.cost = Math.max(f.cost, rustCost(Math.round(car.rust), cls));
+  return false;
+}
 export const knownFaults = car => car.faults.filter(f => f.known && !f.fixed);
 export const hiddenFaults = car => car.faults.filter(f => !f.known && !f.fixed);
 export const faultName = f => FAULT[f.id].name;

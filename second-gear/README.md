@@ -148,3 +148,9 @@ Országos adatok újragenerálása: `python3 tools/map/build_country.py hungary.
 - A kamera nem mehet be az épületekbe. A nézett ponttól a kameráig sugarat vetünk; ha fal, tető vagy kirakatüveg van útban, a kamera előtte megáll. Ha a nézet elfordul a faltól, a kamera visszaáll a választott távolságra.
 - A belvárosi (bérházas) utcán a lámpások helyett 8,5 m magas, kinyúló karú utcai lámpák állnak, váltakozva a két oldalon, 24 méterenként. Fényük kb. 100°-os kúpban esik le: alattuk világos sáv van az úttesten és a járdán, közöttük félhomály. A kertvárosban és a kereskedéseknél maradtak a kis lámpások.
 - Az ablakok fénye: a lakások este egyenként sötétednek el 22:00 és 0:30 között. Utána legfeljebb 1–2 „bagoly” lakás világít hajnali 2-ig, és az esti fények kb. hetedében (minden 20. ablak körül) egész éjjel gyenge, meleg éjszakai fény ég. A korán kelők 5:30-tól újra felkapcsolják a villanyt.
+
+### Rozsda (v1.1)
+- 15 évnél idősebb autók rozsdásodhatnak (`car.rust`, 0–100%). Az érték kortól és karosszériaállapottól függ, nem csak kortól; a régi autók egy része felújított, rozsdamentes.
+- Csak a jellemző helyeken jelenik meg apró foltként: kerékívek pereme, küszöb, ajtóillesztések alja, lökhárítók alsó sarkai.
+- A tartott (telepen, műhelyben álló) öreg autókon a rozsda lassan nő, és új kopási hibák jelenhetnek meg.
+- 22% fölött rozsda-hiba nyílik; 30%-tól a műszaki vizsgán megbukik.
