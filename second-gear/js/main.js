@@ -143,6 +143,17 @@ function setView(m) {
   ui.statusHtml = null; renderStatus();
 }
 // Look at a place in 3D without going there: a salon for sale, a lot, a service, a seller's street.
+// The car to mark in the 3D view: the one open in the panel, or else the seller's car on the street being visited or looked at.
+function viewedPick() {
+  const v = ui.view || {}, at = ui.preview ? ui.preview.at : G.S.player.at;
+  if (v.listing) return { listing: v.listing };
+  if (v.car) return { car: v.car };
+  return at.kind === 'listing' ? { listing: at.id } : null;
+}
+function findViewed() {
+  if (ui.mode === 'local') { M.focusPick(); panelAway(true); return; }
+  const p = viewedPick(), l = p && p.listing && G.listing(p.listing); if (l) M.focus(l.x, l.z, 22);
+}
 function previewPlace(kind, id) {
   const d = kind === 'prop' ? PROPERTIES[id] : kind === 'venue' ? G.VENUES[id] : G.listing(id);
   if (!d) return;
@@ -262,6 +273,7 @@ addEventListener('keydown', e => {
   if (c && !e.target.closest('.panel,.grip')) { e.preventDefault(); if ((c === 'rl' || c === 'rr') && ui.mode !== 'local') return; ctl(c); }
   if (e.code === 'KeyM' && !e.target.closest('.panel')) $('viewSeg').querySelector(`[data-v=${ui.mode === 'map' ? 'local' : 'map'}]`).click();
   if (e.code === 'Escape' && ui.preview) endPreview();
+  if (e.code === 'KeyF' && !e.target.closest('.panel')) findViewed();
 });
 
 function renderHud() {
@@ -289,7 +301,9 @@ function renderStatus() {
     const h = new Date(S.t).getHours();
     if (h >= 19 || h < 7) html += `<button class="btn sm" id="sleepBtn">Pihenés reggelig</button>`;
   }
-  if (ui.statusHtml !== html) { ui.statusHtml = html; $('status').innerHTML = html; const pe = $('pvEnd'); if (pe) pe.onclick = endPreview; const sb = $('sleepBtn'); if (sb) sb.onclick = () => { const r = G.sleepUntilMorning(); if (r.err) toast(r.err, 'warn'); ui.dirty = true; }; }
+  const vp = viewedPick();
+  if ((ui.hl && ui.mode === 'local') || (ui.mode === 'map' && vp && vp.listing && G.listing(vp.listing))) html += `<button class="btn sm hlbtn" id="hlBtn">⌖ Megtekintett autó</button>`;
+  if (ui.statusHtml !== html) { ui.statusHtml = html; $('status').innerHTML = html; const pe = $('pvEnd'); if (pe) pe.onclick = endPreview; const hb = $('hlBtn'); if (hb) hb.onclick = findViewed; const sb = $('sleepBtn'); if (sb) sb.onclick = () => { const r = G.sleepUntilMorning(); if (r.err) toast(r.err, 'warn'); ui.dirty = true; }; }
 }
 $('status').addEventListener('click', e => { if (e.target.closest('.chip')) { if (ui.mode === 'local') { M.resetLocalCam(); return; } const p = G.playerPos(); M.focus(p.x, p.z, 35); } });
 $('menuBtn').addEventListener('click', () => {
@@ -987,7 +1001,7 @@ function loop(now) {
     const min = Math.floor(S.t / 60000);
     if (min !== ui.lastMin) { ui.lastMin = min; renderHud(); renderStatus(); pcTick(); }
     if (ui.dirty || now - lastPanel > 2500) { lastPanel = now; renderPanel(false); }
-    if (now - lastSync > 300) { lastSync = now; fitCtl(); const v = ui.view || {}; M.syncMap(S, PROPERTIES, SHOP, v.listing || v.prop || v.venue || (ui.tab === 'props' ? 'props' : ui.tab === 'places' ? 'places' : null)); syncPlace(); }
+    if (now - lastSync > 300) { lastSync = now; fitCtl(); const v = ui.view || {}, at = S.player.at; M.syncMap(S, PROPERTIES, SHOP, v.listing || v.prop || v.venue || (at.kind === 'listing' && !(S.player.task && S.player.task.type === 'trip') ? at.id : null) || (ui.tab === 'props' ? 'props' : ui.tab === 'places' ? 'places' : null)); syncPlace(); ui.hl = M.highlight(viewedPick()); renderStatus(); }
     if (C.pumpPhotos(8).length) fillPhotos();
     M.syncStaff(S.staff.map(e => ({ id: e.id, ...B.staffPos(e), moving: !!e.trip })));
     M.frame(S, G.playerPos());

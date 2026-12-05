@@ -160,6 +160,8 @@ input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-o
 .dlg h2{margin:0;font:700 21px/1.1 'Space Grotesk',sans-serif;letter-spacing:-.02em}
 .hint{font-size:13px;color:var(--mut)}
 .mapbtns{position:absolute;right:424px;bottom:14px;z-index:4;display:flex;gap:8px;transition:right .25s ease}
+.status{pointer-events:none}.status>*{pointer-events:auto}
+.hlbtn{border-color:var(--rust)!important;color:var(--gold)}
 .viewseg{display:inline-flex;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
 .viewseg button{background:none;border:0;color:var(--mut);font:700 14px/1 Barlow,sans-serif;padding:9px 16px;border-radius:7px;min-height:36px}
 .viewseg button.on{background:var(--rust);color:#fff}
@@ -185,7 +187,7 @@ body.paway .status{max-width:calc(100% - 60px)}
   .grip{display:flex;justify-content:center;align-items:center;height:22px;min-height:22px;width:100%;background:none;border:0;padding:0;cursor:grab;touch-action:none;flex:none}
   .grip i{display:block;width:44px;height:5px;border-radius:3px;background:#ffffff40}
   .grip:active i,.grip:focus-visible i{background:var(--gold)}
-  .status{top:auto;bottom:calc(var(--ph,min(46vh,400px)) + 10px);left:10px;max-width:calc(100% - 20px)}
+  .status{top:auto;bottom:calc(var(--ph,min(46vh,400px)) + 10px);left:10px;max-width:calc(100% - 172px)}
   .toasts{left:10px;right:10px;width:auto;top:96px;bottom:auto}
   .mapbtns{right:10px;bottom:calc(var(--ph,min(46vh,400px)) + 58px)}
   .viewseg button{padding:8px 13px;min-height:34px}

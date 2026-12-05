@@ -286,7 +286,7 @@ export function nudge(c) {
 let marks = [];   // {x, z, r, pick, draw}
 function pickAt(sx, sy) {
   let best = null, bd = 1e9;
-  for (const m of marks) { if (!m.pick) continue; const [px, py] = toScreen(m.x, m.z); const d = Math.hypot(px - sx, py - sy); if (d < m.r + 6 && d < bd) { bd = d; best = m; } }
+  for (const m of marks) { if (!m.pick) continue; const [px, py] = toScreen(m.x, m.z), cy = m.kind === 'pin' ? py - m.r * 1.06 : py; const d = Math.hypot(px - sx, cy - sy) - (m.sel ? 6 : 0); if (d < m.r + 8 && d < bd) { bd = d; best = m; } }
   return best;
 }
 const ICON = {};
@@ -461,7 +461,7 @@ function markers(g, now) {
   if (!ST) return;
   const { S, PROPERTIES, SHOP, selected, staff } = ST, mp = view.mpp;
   const U = 100; // game unit -> metres
-  const put = (x, z, kind, col, gl, size, pick, label, labelCol) => marks.push({ x: x * U, z: z * U, kind, col, gl, r: size / 2, pick, label, labelCol });
+  const put = (x, z, kind, col, gl, size, pick, label, labelCol) => marks.push({ x: x * U, z: z * U, kind, col, gl, r: size / 2, pick, label, labelCol, sel: !!pick && (pick.listing || pick.prop || pick.venue) === selected });
   // trip route of the player
   const task = S.player.task;
   if (task && task.type === 'trip') {
@@ -496,10 +496,16 @@ function markers(g, now) {
   }
   for (const e of staff || []) put(e.x, e.z, 'circle', '#6f86c4', e.moving ? 'person' : 'person', 18, null);
   if (!task || task.type !== 'trip') { const p = ST.playerAt; if (p) put(p.x, p.z, 'player', '#E9B54A', 'person', 30, null); }
-  // draw: pins last so they stay on top, player on the very top
-  marks.sort((a, b) => (a.kind === 'player') - (b.kind === 'player') || a.z - b.z);
+  // draw: the player above the others, the place being looked at on the very top; the player steps aside when on the same spot
+  const rank = m => m.sel ? 2 : m.kind === 'player' ? 1 : 0;
+  marks.sort((a, b) => rank(a) - rank(b) || a.z - b.z);
   for (const m of marks) {
-    const [sx, sy] = toScreen(m.x, m.z), s = m.r * 2;
+    let [sx, sy] = toScreen(m.x, m.z), s = m.r * 2;
+    if (m.kind === 'player' && marks.some(o => o.pick && Math.hypot((o.x - m.x) / mp, (o.z - m.z) / mp) < 26)) { sx -= 20; sy += 12; s = 22; }
+    if (m.sel) { // pulsing halo around the one being looked at
+      const pulse = 0.5 + 0.5 * Math.sin(now / 240), cy = m.kind === 'pin' ? sy - s * 0.53 : sy;
+      g.strokeStyle = `rgba(255,122,26,${0.9 - pulse * 0.5})`; g.lineWidth = 3; g.beginPath(); g.arc(sx, cy, s * (0.62 + pulse * 0.22), 0, 7); g.stroke();
+    }
     if (sx < -60 || sy < -60 || sx > W + 60 || sy > H + 60) continue;
     if (m.kind === 'player') {
       const pulse = 1 + 0.25 * Math.sin(now / 260);
@@ -511,7 +517,8 @@ function markers(g, now) {
     const ox = sx - s / 2, oy = m.kind === 'pin' ? sy - s * 0.94 : sy - s / 2;
     g.drawImage(ic, ox, oy, s, s);
     glyph(g, m.gl, sx, m.kind === 'pin' ? sy - s * 0.53 : sy, s / 44);
-    if (m.label && mp < 18) {
+    if (m.label && mp < 18 || (m.sel && m.kind === 'pin')) {
+      if (!m.label) m.label = 'Megtekintett autó', m.labelCol = '#c2540a';
       g.font = '700 12px Barlow, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'top';
       g.lineWidth = 3.5; g.strokeStyle = 'rgba(255,255,255,.95)'; g.strokeText(m.label, sx, sy + s / 2 + 2); g.fillStyle = m.labelCol; g.fillText(m.label, sx, sy + s / 2 + 2);
     }

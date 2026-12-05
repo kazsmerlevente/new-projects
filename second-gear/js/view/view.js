@@ -78,11 +78,44 @@ function aimLocal() {
 export function setLocal(spec, key) {
   if (L.key === key && L.sc) return false;
   const keepCam = L.sc && L.place === spec.place;
-  if (L.sc) { L.scene.remove(L.sc.root); disposeScene(L.sc); }
+  if (L.sc) { highlight(null); L.scene.remove(L.sc.root); disposeScene(L.sc); }
   L.sc = buildScene(spec); L.key = key; L.place = spec.place; if (!keepCam) L.tw = null;
   L.scene.add(L.sc.root);
   L.controls.maxDistance = L.sc.maxDist || Math.max(30, L.sc.bounds * 1.4);
   if (!keepCam) aimLocal();
+  return true;
+}
+// The car being looked at: an orange pin floating above it (seen through walls and other cars) and a ring on the ground.
+let HL = null;
+const hlMat = () => new THREE.MeshBasicMaterial({ color: '#FF7A1A', depthTest: false, transparent: true });
+export function highlight(pick) {
+  const obj = pick && L.sc ? L.sc.picks.find(o => { const q = o.userData.pick || {}; return (pick.listing && q.listing === pick.listing) || (pick.car && q.car === pick.car); }) : null;
+  if (HL && HL.obj === obj) return !!obj;
+  if (HL) { L.scene.remove(HL.grp); HL.grp.traverse(o => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } }); HL = null; }
+  if (!obj) return false;
+  const box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+  const grp = new THREE.Group(), pin = new THREE.Group();
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 14), hlMat()); head.position.y = 0.95;
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.95, 20), hlMat()); tip.rotation.x = Math.PI; tip.position.y = 0.48;
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true })); dot.position.set(0, 0.95, 0);
+  for (const m of [tip, head, dot]) { m.renderOrder = 999 + (m === dot); pin.add(m); }
+  const r = Math.max(sz.x, sz.z) / 2 + 0.45;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.16, r, 48), new THREE.MeshBasicMaterial({ color: '#FF7A1A', transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.set(c.x, box.min.y + 0.04, c.z); ring.renderOrder = 5;
+  pin.position.set(c.x, box.max.y + 0.5, c.z);
+  grp.add(pin, ring); L.scene.add(grp);
+  HL = { obj, grp, pin, ring, c, y0: box.max.y + 0.5, size: Math.max(sz.x, sz.z) };
+  return true;
+}
+// Bring the camera to the car being looked at.
+export function focusPick() {
+  if (!HL || mode !== 'local') return false;
+  if (L.tw) stepTween(1);
+  const t0 = L.controls.target.clone(), p0 = L.camera.position.clone(), off = p0.clone().sub(t0);
+  const d = Math.max(L.controls.minDistance, Math.min(L.controls.maxDistance, HL.size * 1.7 + 3.5 / Math.min(1, L.camera.aspect)));
+  off.y = Math.max(off.y, off.length() * 0.45); off.setLength(d);
+  L.controls.target.set(HL.c.x, Math.max(0.6, HL.c.y), HL.c.z); L.camera.position.copy(L.controls.target).add(off);
+  L.moved = true; clampTarget(); tweenTo(t0, p0);
   return true;
 }
 export function resetLocalCam() { if (!L.sc) return; const t = L.controls.target.clone(), p = L.camera.position.clone(); aimLocal(); tweenTo(t, p); }
@@ -163,6 +196,7 @@ export function frame(S, playerAt) {
   L.sun.position.set(t0.x + sd.x * 80, sd.y * 80, t0.z + sd.z * 80); L.sun.target.position.set(t0.x, 0, t0.z);
   renderer.toneMappingExposure = 1.0 + night * 0.25;
   if (L.tw) stepTween(Math.min(1, (now - L.tw.s) / L.tw.d));
+  if (HL) { HL.pin.position.y = HL.y0 + 0.25 + Math.sin(now / 320) * 0.22; HL.pin.rotation.y = now / 900; HL.ring.material.opacity = 0.45 + 0.35 * Math.sin(now / 260); }
   L.controls.update(); clampTarget();
   renderer.render(L.scene, L.camera);
 }
