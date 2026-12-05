@@ -178,7 +178,8 @@ export function addFault(car, id, cls, rnd, known = false) {
 // car.rust: 0–100, how far rust has eaten into the body. Under 15 years a car does not rust. Older ones rust more with age,
 // and far more when the body has been neglected, but an old car can be a looked-after or restored one with hardly any.
 // It shows only where cars really rust: wheel arches, sills under the doors, panel seams and the bottom of the bumpers.
-export const RUST_AGE = 15, RUST_FAULT = 22, RUST_MOT = 30;
+// RUST_FIX: from here the rust is a fault on the sheet a painter (or a skilled player) can cut out and repaint
+export const RUST_AGE = 15, RUST_FIX = 6, RUST_FAULT = 22, RUST_MOT = 30;
 export function setRust(car, rnd, age, cls = 1) {
   car.rust = 0;
   if (age < RUST_AGE) return;
@@ -186,7 +187,7 @@ export function setRust(car, rnd, age, cls = 1) {
   const body = car.comps.karossz, care = body > 80 ? 0.25 : body > 65 ? 0.6 : 1;
   car.rust = Math.round(clamp(((age - RUST_AGE + 1) * 2.2 + (100 - body) * 0.55) * (0.45 + rnd() * 0.8) * care, 0, 90));
   car.comps.karossz = clamp(Math.min(body, 100 - Math.round(car.rust * 0.7)), 5, 100);
-  if (car.rust >= RUST_FAULT) rustFault(car, rnd, cls, car.rust >= 30 || rnd() < 0.5);
+  if (car.rust >= RUST_FIX) rustFault(car, rnd, cls, car.rust >= 30 || rnd() < (car.rust >= 12 ? 0.6 : 0.35));
 }
 export const rustCost = (rust, cls = 1) => Math.round((260 + rust * 24) * cls / 10) * 10;
 function rustFault(car, rnd, cls, known) {
@@ -212,7 +213,7 @@ export function ageRust(car, nowYear, rnd, cls = 1) {
   const rate = (age - RUST_AGE + 2) * 0.0035 * (1.35 - car.comps.karossz / 100) * (car.restored ? 0.5 : 1);
   car.rust = Math.min(95, r + rate * (0.5 + rnd()));
   const f = car.faults.find(x => x.id === 'rozsda');
-  if (car.rust >= RUST_FAULT && (!f || f.fixed)) { rustFault(car, rnd, cls, true); return true; }
+  if (car.rust >= RUST_FIX && (!f || f.fixed)) { rustFault(car, rnd, cls, true); return true; }
   if (f && !f.fixed) f.cost = Math.max(f.cost, rustCost(Math.round(car.rust), cls));
   return false;
 }

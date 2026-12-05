@@ -1,6 +1,6 @@
 // Game state, time and every player action. No DOM in here.
 import { MODEL, MAKES, FIRST_NAMES, LAST_NAMES, FAULT, COMPONENTS, DIY } from '../data/catalog.js';
-import { ageRust, makeRng, pick, wpick, generateCar, value, overall, sellerClaim, addFault, newId, setNextId, getNextId, carName, hiddenFaults, faultName, modelOf, drivable, damageKind, baseValue, setClock } from './cars.js';
+import { ageRust, rustOf, makeRng, pick, wpick, generateCar, value, overall, sellerClaim, addFault, newId, setNextId, getNextId, carName, hiddenFaults, faultName, modelOf, drivable, damageKind, baseValue, setClock } from './cars.js';
 import { VENUES, TIERS, TYPES, SMALL_NO, SMALL_NO_COMP, isOpen, nextOpen, addOpenHours, hoursText } from '../data/venues.js';
 import { DISTRICTS, DISTRICT, spotIn, route, tripMinutes, tripCost, MODES, streetAt, places, spotInTown, roadNameAt, modeName } from './world.js';
 
@@ -612,6 +612,7 @@ export function shopRefuses(v, c, it) {
   if (v.type === 'gumis') return isTyreJob(c, it) ? null : 'csak gumis munkát vállal';
   if (v.type !== 'szerviz') return 'nem szerviz';
   if (v.tier === 'kis') {
+    if (it.type === 'fault' && c.faults[it.idx].id === 'rozsda') return 'nincs fényezőjük';
     if (it.type === 'fault' && SMALL_NO.includes(c.faults[it.idx].id)) return 'ezt nem vállalja';
     if (it.type === 'comp' && SMALL_NO_COMP.includes(it.comp)) return 'ezt nem vállalja';
   }
@@ -738,7 +739,7 @@ export const NO_STREET = 'Az utcán nem szerelhetsz. Ehhez garázs, telephely va
 // needs and the chance to botch it. null: not a job for the player.
 export function diyQuote(c, idx) {
   const f = c.faults[idx], d = f && !f.fixed && f.known && DIY[f.id]; if (!d) return null;
-  const [h, need] = d, lvl = diyLevel();
+  const [h0, need] = d, lvl = diyLevel(), h = f.id === 'rozsda' ? Math.round(5 + rustOf(c) / 6) : h0; // rust: grinding, welding, filler and paint, longer when it has spread
   const parts = partsPrice(c, idx);
   const used = f.parts && f.parts.src === 'bontott';
   const botch = lvl < need ? null : Math.min(0.6, BOTCH[need] * BOTCH_SKILL[Math.min(3, lvl - need)] + (used ? 0.05 : 0));
@@ -750,7 +751,7 @@ export function diyQuote(c, idx) {
 // Big parts can only be carried home in a van.
 export const USED_PARTS = 0.55;
 export const partsReady = f => !!(f && f.parts && (!f.parts.at || f.parts.at <= S.t));
-export const bulky = f => f.cost >= 700 || (['motor', 'valto', 'karossz'].includes(FAULT[f.id].comp) && f.cost >= 400);
+export const bulky = f => f.id !== 'rozsda' && f.cost >= 700 || (['motor', 'valto', 'karossz'].includes(FAULT[f.id].comp) && f.cost >= 400);
 export function partsPrice(c, idx, v) {
   const f = c.faults[idx], k = v ? (v.type === 'bonto' ? USED_PARTS : v.price || 1) : 1;
   return Math.max(0, Math.round((f.cost * 0.5 * k - (f.diyCredit || 0)) / 10) * 10);

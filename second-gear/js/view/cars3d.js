@@ -271,7 +271,12 @@ function sampleX(S) {
   for (let k = 0; k <= 8; k++) add(xr + 0.0004 * Math.pow(2.1, k) - 0.0004);
   for (let x = xr + 0.1; x < xf - 0.1; x += x > xr + 0.5 && x < xf - 0.7 ? 0.04 : 0.018) add(x);
   for (let k = 8; k >= 0; k--) add(xf - 0.0004 * Math.pow(2.1, k) + 0.0004);
-  return xs.sort((a, b) => a - b).filter((x, i, a) => i === 0 || x - a[i - 1] > 1e-4);
+  // the wheel arches: a clean vertical cut at both ends, no jagged black wedges
+  const R = S.r + 0.065;
+  for (const xa of [S.xaf, S.xar]) {
+    for (const sd of [-1, 1]) { add(xa + sd * (R - 0.004)); add(xa + sd * (R + 0.004)); }
+  }
+  return xs.filter(x => x > xr && x < xf).concat([xr, xf]).sort((a, b) => a - b).filter((x, i, a) => i === 0 || x - a[i - 1] > 1e-4);
 }
 
 // Accident damage still on the car (js/data/catalog.js FAULTS with a zone): the worst hit at the front, at the back, and on
@@ -359,7 +364,7 @@ function splitBody(S, g, opts) {
     const sec = section(S, cx);
     if (fn.y < -0.8) m = 3;
     else if (S.t === 'pickup' && fn.y > 0.7 && cx < S.xc - 0.07 && cx > S.xr + 0.07 && az < section(S, cx).hw * 0.88) m = 3; // the open load bed
-    else if (az < sec.hw * 0.96 && [S.xaf, S.xar].some(xa => Math.hypot(cx - xa, cy - S.r) < R + 0.012) && cy < S.r + R) m = 3;
+    else if (az < sec.hw * 0.96 && [S.xaf, S.xar].some(xa => Math.abs(cx - xa) < R - 0.002 && Math.hypot(cx - xa, cy - S.r) < R + 0.012) && cy < S.r + R) m = 3;
     const ax = Math.abs(fn.x), azz = Math.abs(fn.z);
     let kind = fn.y > Math.max(ax, azz) ? 3 : azz >= ax ? 0 : fn.x > 0 ? 1 : 2;
     // a raked hatchback tailgate is drawn from behind as one piece, so its glass has no stripes where faces lean either way

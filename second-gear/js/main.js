@@ -955,7 +955,7 @@ function yardDialog(c) {
 function shopDialog(id) {
   const c = G.car(id);
   const items = [];
-  c.faults.forEach((f, i) => { if (f.known && !f.fixed && f.cost > 0) { const q = G.repairQuote(c, i); items.push({ key: `f${i}`, it: { type: 'fault', idx: i }, name: `Javítás: ${faultName(f)}`, ...q }); } });
+  c.faults.forEach((f, i) => { if (f.known && !f.fixed && f.cost > 0) { const q = G.repairQuote(c, i); items.push({ key: `f${i}`, it: { type: 'fault', idx: i }, name: f.id === 'rozsda' ? `Rozsdajavítás és fényezés (${Math.round(rustOf(c))}%, kerékívek, küszöb)` : `Javítás: ${faultName(f)}`, ...q }); } });
   for (const k in COMPONENTS) { const q = G.refurbQuote(c, k); if (q) items.push({ key: `c${k}`, it: { type: 'comp', comp: k }, name: `Felújítás: ${COMPONENTS[k].name} (${c.comps[k]} → ${q.target})`, ...q }); }
   if (!items.length) { toast('Nincs mit javítani ezen az autón.', 'info'); return; }
   const own = SV.myWorkshops().filter(SV.ready);

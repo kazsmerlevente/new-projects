@@ -153,4 +153,6 @@ Országos adatok újragenerálása: `python3 tools/map/build_country.py hungary.
 - 15 évnél idősebb autók rozsdásodhatnak (`car.rust`, 0–100%). Az érték kortól és karosszériaállapottól függ, nem csak kortól; a régi autók egy része felújított, rozsdamentes.
 - Csak a jellemző helyeken jelenik meg apró foltként: kerékívek pereme, küszöb, ajtóillesztések alja, lökhárítók alsó sarkai.
 - A tartott (telepen, műhelyben álló) öreg autókon a rozsda lassan nő, és új kopási hibák jelenhetnek meg.
-- 22% fölött rozsda-hiba nyílik; 30%-tól a műszaki vizsgán megbukik.
+- 6%-tól a rozsda javítható hiba: szervizben (a kis műhelyeknek nincs fényezőjük), saját műhelyben fényezőkabinnal, vagy saját kézzel Gyakorlott szinttől, legalább garázsban (utcán nem). A munkaidő a rozsda mértékével nő.
+- 30%-tól a műszaki vizsgán megbukik.
+- A kerékív-kivágás végei tiszta, függőleges vágások (korábban fekete ékek lógtak ki).

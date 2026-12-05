@@ -256,6 +256,7 @@ export const DIY = {
   injektor: [3, 1], lengcsill: [4, 1], fekcso: [4, 1], oldal1: [6, 1], lengo: [5, 1], vezerles: [6, 1], eleje1: [5, 1], hatul1: [4, 1],
   kuplung: [8, 2], futoser: [7, 2], turbo: [6, 2], kettos: [9, 2], valtohiba: [10, 2], eleje2: [12, 2], hatul2: [10, 2],
   hengerfej: [12, 3], motorhiba: [16, 3], legzsak: [5, 3],
+  rozsda: [8, 2], // cutting out and repainting rust: from Gyakorlott, in a garage at least (hours scale with the rust)
 };
 export const FAULT = Object.fromEntries(FAULTS.map(f => [f.id, f]));
 
