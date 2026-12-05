@@ -661,8 +661,8 @@ function viewVenue(id) {
   }
   if (v.type === 'vizsga' || v.type === 'kozmetika') {
     const mot = v.type === 'vizsga', mine = S.cars.filter(c => (c.place.kind === 'shop' && c.place.venue === id) || (c.svc && c.svc.venue === id));
-    act += `<div class="box"><b>${mot ? `Műszaki vizsga: ${eur(X.MOT_FEE)} + szállítás` : 'Polírozás, kárpittisztítás: kb. 200–320 €, kategóriától függően'}</b><span class="hint">${mot
-      ? `Elhozzák az autót, megvizsgálják, és visszaviszik. Megbukik, ha fék-, futómű- vagy gumihibája, súlyos karosszériahibája van, vagy a rozsda eléri a ${RUST_MOT}%-ot; a vizsgán a rejtett ilyen hibák is kiderülnek. Ha átmegy, ${X.MOT_YEARS} évig érvényes. Eredetiségvizsgálatot is végeznek (${eur(X.ORIGIN_FEE)}), ez az átíráshoz kell: a lopott autó itt derül ki.`
+    act += `<div class="box"><b>${mot ? `Műszaki vizsga: ${eur(X.stationFee(v, X.MOT_FEE))} + szállítás` : 'Polírozás, kárpittisztítás: kb. 200–320 €, kategóriától függően'}</b><span class="hint">${mot
+      ? `Elhozzák az autót, megvizsgálják, és visszaviszik. Megbukik, ha fék-, futómű- vagy gumihibája, súlyos karosszériahibája van, vagy a rozsda eléri a ${RUST_MOT}%-ot; a vizsgán a rejtett ilyen hibák is kiderülnek. Ha átmegy, ${X.MOT_YEARS} évig érvényes. Eredetiségvizsgálatot is végeznek (${eur(X.stationFee(v, X.ORIGIN_FEE))}), ez az átíráshoz kell: a lopott autó itt derül ki.`
       : `Egy nap alatt végeznek: a karosszéria és a belső tér is szebb lesz, a kopott kárpitot is rendbe hozzák. Autónként egyszer van értelme.`} Első szabad időpont: ${fmtDate(X.svcDate(v))}. Az autó lapjáról küldheted ide.</span>
     ${mine.length ? `<span class="hint">Autóid itt: ${mine.map(c => esc(carName(c))).join(', ')}.</span>` : ''}</div>`;
   }
@@ -917,7 +917,7 @@ function regBox(c) {
 function svcDialog(c, svc) {
   const type = X.svcType(svc), qs = X.nearest(type, c).map(v => X.svcQuote(c, svc, v.id)), nm = X.SVC_NAME[svc];
   modal(`<h2>${nm[0].toUpperCase() + nm.slice(1)}</h2><p class="hint">${esc(carName(c))}. Az időpontban elviszik, és ${svc === 'kozm' ? 'elkészülés után' : 'a vizsga után'} visszahozzák. Fizetni az elszállításkor kell.${svc === 'mot' && X.motFaults(c).length ? ` Figyelem: ismert hibái miatt most megbukna (${X.motFaults(c).map(f => esc(faultName(f))).join(', ')}).` : ''}</p>
-  ${qs.map(q => `<button class="btn opt" data-a="v:${q.v.id}"><span>${esc(q.v.name)}<br><small>${esc(q.v.locShort)} · első időpont: ${fmtDate(q.at)} · szállítás ${eur(q.pickup)}</small></span><b>${eur(q.cost + q.pickup)}</b></button>`).join('')}
+  ${qs.map(q => `<button class="btn opt" data-a="v:${q.v.id}"><span>${esc(q.v.name)}<br><small>${esc(q.v.locShort)} · első időpont: ${fmtDate(q.at)} · díj ${eur(q.cost)} + szállítás ${eur(q.pickup)}</small></span><b>${eur(q.cost + q.pickup)}</b></button>`).join('')}
   <button class="btn" data-a="no">Mégse</button>`, (a, close) => {
     close(); if (!a.startsWith('v:')) return;
     const r = X.bookSvc(c.id, svc, a.slice(2)); if (r.err) toast(r.err, 'warn'); else toast(`Időpont: ${fmtDate(r.at)}.`, 'good'); renderPanel(true);

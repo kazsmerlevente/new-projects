@@ -155,6 +155,8 @@ function collide() {
   const key = `${t.x.toFixed(2)},${t.y.toFixed(2)},${t.z.toFixed(2)},${off.x.toFixed(2)},${off.y.toFixed(2)},${off.z.toFixed(2)}`;
   if (key === L.lastCam) { if (L.cut) L.camera.position.copy(L.cut); return; }
   L.lastCam = key; L.cut = null;
+  // a view point inside a building (a showroom, a service bay) is looked at from outside over its roof: no walls then
+  wallRay.set(t, UP); wallRay.far = 30; if (wallRay.intersectObjects(L.solids, false).length) return; // a roof over it
   wallRay.set(t, off.clone().divideScalar(d)); wallRay.far = d + 0.3;
   const hit = wallRay.intersectObjects(L.solids, false)[0];
   if (!hit) return;

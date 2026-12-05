@@ -54,9 +54,14 @@ export function svcDate(v) {
   if (v.type === 'vizsga' && S().vwait && S().vwait[v.id]) d.setDate(d.getDate() + S().vwait[v.id]);
   return nextOpen(v, d.getTime());
 }
+// The station fee is about the same everywhere (a few euros either way): a far station only costs more by its transport.
+export function stationFee(v, base) {
+  let h = 0; for (const ch of v.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return base + (h % 5) * 5 - 10;
+}
 export function svcQuote(c, svc, venueId) {
   const v = svcVenue(svc, venueId); if (!v) return null;
-  return { v, cost: svc === 'mot' ? MOT_FEE : svc === 'ered' ? ORIGIN_FEE : kozmCost(c), pickup: G.pickupFee(v, c), at: svcDate(v), hours: svc === 'mot' ? 1.5 : svc === 'ered' ? 1 : KOZM_HOURS };
+  return { v, cost: svc === 'mot' ? stationFee(v, MOT_FEE) : svc === 'ered' ? stationFee(v, ORIGIN_FEE) : kozmCost(c), pickup: G.pickupFee(v, c), at: svcDate(v), hours: svc === 'mot' ? 1.5 : svc === 'ered' ? 1 : KOZM_HOURS };
 }
 // Places of a type nearest to the car (or the player).
 export function nearest(type, c, n = 6) {
