@@ -64,7 +64,7 @@ class Bld {
   build(parent, opts = {}) {
     for (const [m, gs] of this.map) {
       const geo = mergeGeometries(gs, false); if (!geo) continue;
-      const mesh = new THREE.Mesh(geo, m); mesh.castShadow = opts.shadow !== false; mesh.receiveShadow = true; parent.add(mesh);
+      const mesh = new THREE.Mesh(geo, m); mesh.castShadow = opts.shadow !== false; mesh.receiveShadow = true; mesh.userData.solid = opts.solid !== false; parent.add(mesh);
     }
     this.map.clear();
   }
@@ -198,9 +198,21 @@ function familyHouse(b, x, z, w, d, rnd) {
   b.box(0.55, 1.4, 0.55, m.brick, x + w / 4, h + 1.2, z - d / 2 - 0.6);
 }
 function treePit(b, x, z) { const m = mats(); b.box(1.2, 0.04, 1.2, m.iron, x, 0.11, z); }
-function streetLamp(root, x, z, ry, lights, night) {
+// A street lamp: the lantern (3.1–3.5 m) glows after dark and throws a warm pool of light on the pavement and the road.
+let glowTex = null;
+function glowTexture() {
+  if (glowTex) return glowTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,225,170,1)'); r.addColorStop(0.25, 'rgba(255,200,130,.55)'); r.addColorStop(1, 'rgba(255,180,100,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64); glowTex = new THREE.CanvasTexture(c); glowTex.colorSpace = THREE.SRGBColorSpace; return glowTex;
+}
+function streetLamp(root, x, z, ry, lights) {
   put(root, 'street_lamp_01', null, x, 0.12, z, ry);
-  const l = new THREE.PointLight('#ffcf8c', 0, 16, 1.6); l.position.set(x, 3.6, z); root.add(l); lights.push({ l, max: 22 });
+  const core = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.3, 0.24), mats().bulb); core.position.set(x, 3.45, z); core.userData.noShadow = true; root.add(core);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), color: '#ffffff', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  halo.scale.set(2.2, 2.2, 1); halo.position.set(x, 3.45, z); root.add(halo);
+  const l = new THREE.SpotLight('#ffcf8c', 0, 24, 1.2, 0.65, 1.3); l.position.set(x, 3.3, z); l.target.position.set(x, 0, z); root.add(l, l.target);
+  lights.push({ l, max: 60, glow: halo.material });
 }
 function chainFence(b, pts, h = 2) {
   const m = mats();
@@ -538,7 +550,7 @@ export function buildScene(spec) {
     chainFence(b, [[-lotW / 2, 7.5], [-lotW / 2, -14], [lotW / 2, -14], [lotW / 2, 7.5]], 1.6);
     for (const [px, pz] of [[-lotW / 2 + 0.5, 7], [lotW / 2 - 0.5, 7]]) { b.cyl(0.09, 7, m.galv, px, 0, pz, 10); put(root, 'security_light', 'security_light', px, 6.85, pz, Math.PI, 1.4); const l = new THREE.PointLight('#f4f2ea', 0, 30, 1.4); l.position.set(px * 0.9, 6.4, pz - 1); root.add(l); lights.push({ l, max: 40 }); }
     for (let i = 0; i < 6; i++) put(root, 'tree_small_02', null, -26 - (i % 2) * 3, 0, -14 + i * 4.5, rnd() * 6, 1.3 + rnd() * 0.4);
-    streetLamp(root, 0, 8.4, 0, lights); streetLamp(root, -24, 8.4, 0, lights);
+    for (const lx of [-36, -24, -12, 0, 12, 24, 36]) streetLamp(root, lx, 8.4, 0, lights);
     if (!mine) slots.push([-2, 0.02, 3.2, -0.35], ...stockSl);
     for (let px = -50; px < 50; px += 7) if (rnd() < 0.4) others.push([px, 0, 17.5, rnd() < 0.5 ? 0 : Math.PI]);
     focus = { target: [-1, 1.6, 0], dist: 21, theta: 0.35, phi: 1.15 }; bounds = 40;
@@ -556,7 +568,7 @@ export function buildScene(spec) {
     for (let fx = -11; fx < 11; fx += 2.2) { if (fx > 0.5 && fx < 6.4) continue; b.box(1.85, 0.45, 0.2, m.plinth, fx + 1.1, 0, fz); for (let j = 0; j < 8; j++) b.box(0.03, 0.8, 0.03, m.iron, fx + 0.35 + j * 0.22, 0.45, fz); b.box(1.85, 0.04, 0.05, m.iron, fx + 1.1, 1.25, fz); }
     for (const [nx, nz] of [[-22, -4], [16, -4], [-38, -4], [32, -4]]) familyHouse(b, nx, nz, 9 + rnd() * 3, 8 + rnd() * 2, rnd);
     put(root, 'tree_small_02', null, -9, 0, -1, 1, 1.5); put(root, 'tree_small_02', null, 9, 0, -8, 2, 1.7);
-    streetLamp(root, 8, 4.4, 0, lights); streetLamp(root, -20, 4.4, 0, lights);
+    for (let lx = -40; lx <= 40; lx += 16) streetLamp(root, lx, 4.4, 0, lights);
     put(root, 'metal_trash_can', 'metal_trash_can', 7.1, 0.13, 4.6, 0);
     slots.push([4.5, 0.03, -0.3, -Math.PI / 2]);
     for (let px = -40; px < 40; px += 7) if (Math.abs(px - 4) > 8 && rnd() < 0.45) others.push([px, 0, lanes.far, rnd() < 0.5 ? 0 : Math.PI]);
@@ -635,7 +647,7 @@ export function disposeScene(sc) {
 // Lights for the hour: street, flood and interior lights fade in at dusk; window glow at night.
 export function lightScene(sc, h, t) {
   const night = h < 6.5 || h > 19.5 ? 1 : h < 8 ? (8 - h) / 1.5 : h > 18 ? (h - 18) / 1.5 : 0;
-  for (const L of sc.lights) L.l.intensity = L.max * (L.always ? 0.4 + night * 0.6 : L.inside ? 0.25 + night * 0.75 : night);
+  for (const L of sc.lights) { L.l.intensity = L.max * (L.always ? 0.4 + night * 0.6 : L.inside ? 0.25 + night * 0.75 : night); if (L.glow) L.glow.opacity = night * 0.9; }
   const m = mats(); m.glassLit.emissiveIntensity = night * 1.6; m.bulb.emissiveIntensity = night * 3;
   sc.root.traverse(o => { if (o.userData.flag !== undefined) o.rotation.y = Math.sin(t / 500 + o.userData.flag) * 0.25; });
   return night;

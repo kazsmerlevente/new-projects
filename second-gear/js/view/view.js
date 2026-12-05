@@ -66,7 +66,7 @@ export function setMode(m) {
   L.controls.enabled = m === 'local';
 }
 function aimLocal() {
-  L.moved = false;
+  L.moved = false; L.want = 0;
   const f = L.sc.focus, t = new THREE.Vector3(...f.target);
   const narrow = L.camera.aspect < 1, dist = f.dist * Math.min(2.1, Math.max(1, 1.3 / L.camera.aspect));
   if (narrow) t.y -= 1.5; // the panel covers the lower half on phones
@@ -80,6 +80,7 @@ export function setLocal(spec, key) {
   const keepCam = L.sc && L.place === spec.place;
   if (L.sc) { highlight(null); L.scene.remove(L.sc.root); disposeScene(L.sc); }
   L.sc = buildScene(spec); L.key = key; L.place = spec.place; if (!keepCam) L.tw = null;
+  L.solids = []; L.sc.root.traverse(o => { if (o.isMesh && o.userData.solid) L.solids.push(o); }); L.want = 0; L.lastCam = '';
   L.scene.add(L.sc.root);
   L.controls.maxDistance = L.sc.maxDist || Math.max(30, L.sc.bounds * 1.4);
   if (!keepCam) aimLocal();
@@ -116,7 +117,7 @@ export function resetLocalCam() { if (!L.sc) return; const t = L.controls.target
 // animate from the given target and camera position to the ones now set (the camera keeps its distance curve, no cut through the scene)
 function tweenTo(t0, p0) {
   const t1 = L.controls.target.clone(), p1 = L.camera.position.clone();
-  L.tw = { t0, o0: p0.clone().sub(t0), t1, o1: p1.clone().sub(t1), s: performance.now(), d: 320 };
+  L.tw = { t0, o0: p0.clone().sub(t0), t1, o1: p1.clone().sub(t1), s: performance.now(), d: 320 }; L.want = 0;
   L.controls.target.copy(t0); L.camera.position.copy(p0);
 }
 // on-screen buttons and keys in the 3D view: zoom, turn and move the view
@@ -143,6 +144,22 @@ function stepTween(k) {
   const o = w.o0.clone().lerp(w.o1, e).setLength(w.o0.length() + (w.o1.length() - w.o0.length()) * e);
   L.controls.target.copy(w.t0).lerp(w.t1, e); L.camera.position.copy(L.controls.target).add(o);
   if (k >= 1) L.tw = null;
+}
+// Walls stop the camera: it may not pass into a building. A ray from the point looked at to the camera; if a wall, roof or
+// shop window is in the way, the camera stays just in front of it (and goes back out when the view turns away from it).
+const wallRay = new THREE.Raycaster();
+function collide() {
+  const t = L.controls.target, off = L.camera.position.clone().sub(t), d = off.length();
+  L.want = d;
+  if (!L.solids || !L.solids.length || d < 0.5) return;
+  const key = `${t.x.toFixed(2)},${t.y.toFixed(2)},${t.z.toFixed(2)},${off.x.toFixed(2)},${off.y.toFixed(2)},${off.z.toFixed(2)}`;
+  if (key === L.lastCam) { if (L.cut) L.camera.position.copy(L.cut); return; }
+  L.lastCam = key; L.cut = null;
+  wallRay.set(t, off.clone().divideScalar(d)); wallRay.far = d + 0.3;
+  const hit = wallRay.intersectObjects(L.solids, false)[0];
+  if (!hit) return;
+  const keep = Math.max(0.4, hit.distance - 0.45);
+  if (keep < d) { L.camera.position.copy(t).addScaledVector(off.divideScalar(d), keep); L.cut = L.camera.position.clone(); }
 }
 // keep the view over the place: the target may not wander off beyond the scene
 function clampTarget() {
@@ -181,8 +198,8 @@ export function frame(S, playerAt) {
   if (sky && k > 0.35) { L.scene.background = sky.bg; L.scene.backgroundIntensity = 0.35 + k * 0.65; }
   else { if (!(L.scene.background instanceof THREE.Color)) L.scene.background = new THREE.Color(); L.scene.background.copy(nightSky).lerp(daySky, k); if ((h > 6 && h < 8.5) || (h > 17 && h < 19.5)) L.scene.background.lerp(dusk, 0.3); }
   L.scene.fog.color.copy(nightSky).lerp(new THREE.Color('#c9d6e2'), k);
-  L.scene.environmentIntensity = 0.12 + k * 0.88;
-  L.sun.intensity = k * 2.8; L.hemi.intensity = 0.08 + k * 0.5;
+  L.scene.environmentIntensity = 0.05 + k * 0.95; // at night the street lamps light the scene
+  L.sun.intensity = k * 2.8; L.hemi.intensity = 0.05 + k * 0.53;
   L.sun.color.set(h < 8.5 || h > 17 ? '#ffd2a1' : '#fff3dc');
   // the real sun over Budapest for the date and hour: low and long shadows in winter, short ones at a summer noon
   const sd = sunDir(d), t0 = L.controls.target;
@@ -190,7 +207,10 @@ export function frame(S, playerAt) {
   L.sun.position.set(t0.x + sd.x * 80, sd.y * 80, t0.z + sd.z * 80); L.sun.target.position.set(t0.x, 0, t0.z);
   renderer.toneMappingExposure = 1.0 + night * 0.25;
   if (L.tw) stepTween(Math.min(1, (now - L.tw.s) / L.tw.d));
+  else if (L.want) { const o = L.camera.position.clone().sub(L.controls.target); if (o.lengthSq() > 1e-6) L.camera.position.copy(L.controls.target).addScaledVector(o.normalize(), L.want); } // the distance the player chose, before walls shortened it
   if (HL) { HL.ring.material.opacity = 0.75 + 0.25 * Math.sin(now / 260); }
-  L.controls.update(); clampTarget();
+  L.controls.update(); clampTarget(); collide();
   renderer.render(L.scene, L.camera);
 }
+// for checks: where the 3D camera is and what it looks at
+export const camInfo = () => ({ p: L.camera.position.toArray().map(v => +v.toFixed(2)), t: L.controls.target.toArray().map(v => +v.toFixed(2)) });
