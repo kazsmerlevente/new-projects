@@ -1,6 +1,6 @@
 # Second Gear
 
-Korábbi munkacím: Rust to Riches. A mappa neve (`rust-to-riches`) a telepítés miatt maradt.
+Korábbi munkacím: Rust to Riches.
 
 Autókereskedő-szimulátor böngészőben: valós budapesti 2D térkép, a helyszínek 3D-ben. Fejlesztő: **Trendon Gaming**.
 
@@ -8,12 +8,12 @@ Autókereskedő-szimulátor böngészőben: valós budapesti 2D térkép, a hely
 Statikus oldal, nincs build lépés. A JavaScript modulok miatt **webszerverről** kell megnyitni (fájlként dupla kattintással nem indul):
 
 ```
-cd rust-to-riches
+cd second-gear
 python3 -m http.server 8000
 # majd: http://localhost:8000
 ```
 
-Netlify: Base directory és Publish directory = `rust-to-riches`, Build command üres.
+Netlify: Base directory és Publish directory = `second-gear`, Build command üres.
 
 ## Felépítés
 - `index.html`: töltőképernyő, főmenü, nehézségválasztó, játék

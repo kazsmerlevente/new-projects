@@ -695,7 +695,7 @@ function shopDialog(id) {
 
 function gameOver() {
   G.S.speed = 0; renderSpeed();
-  modal(`<h2>Csőd</h2><p>Két hónapig nem tudtad kifizetni a számláidat, a vállalkozásod megszűnt. A rozsdától a gazdagságig hosszú az út: próbáld újra!</p><p class="hint">Vett autók: ${G.S.stats.bought} · eladott: ${G.S.stats.sold} · haszon: ${eur(G.S.stats.profit)}</p><button class="btn main" data-a="t">Vissza a főmenübe</button>`, () => { try { localStorage.removeItem(G.SAVE_KEY); } catch (e) { } location.reload(); });
+  modal(`<h2>Csőd</h2><p>Két hónapig nem tudtad kifizetni a számláidat, a vállalkozásod megszűnt. A második esélyhez is kell egy kis kitartás: próbáld újra!</p><p class="hint">Vett autók: ${G.S.stats.bought} · eladott: ${G.S.stats.sold} · haszon: ${eur(G.S.stats.profit)}</p><button class="btn main" data-a="t">Vissza a főmenübe</button>`, () => { try { localStorage.removeItem(G.SAVE_KEY); } catch (e) { } location.reload(); });
 }
 
 // ---------- Toasts ----------
@@ -727,7 +727,7 @@ function loop(now) {
 }
 addEventListener('visibilitychange', () => { if (document.hidden && G.S) G.save(); });
 addEventListener('pagehide', () => { if (G.S) G.save(); });
-window.R2R = G; // handy for debugging from the browser console
+window.SG = G; // handy for debugging from the browser console
 
 // ---------- Team ----------
 const stars = n => '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n);

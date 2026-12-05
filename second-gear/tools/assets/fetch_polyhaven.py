@@ -18,11 +18,11 @@ MODELS = ['street_lamp_01', 'street_lamp_02', 'rollershutter_door', 'modular_cha
 def get(url, path):
     if os.path.exists(path): return
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    req = urllib.request.Request(url, headers={'User-Agent': 'rust-to-riches-assets/1.0'})
+    req = urllib.request.Request(url, headers={'User-Agent': 'second-gear-assets/1.0'})
     with urllib.request.urlopen(req, timeout=300) as r, open(path, 'wb') as f: f.write(r.read())
 
 def files(i):
-    with urllib.request.urlopen(urllib.request.Request(API + i, headers={'User-Agent': 'rust-to-riches-assets/1.0'}), timeout=60) as r:
+    with urllib.request.urlopen(urllib.request.Request(API + i, headers={'User-Agent': 'second-gear-assets/1.0'}), timeout=60) as r:
         return json.load(r)
 
 for h, res in HDRIS.items():

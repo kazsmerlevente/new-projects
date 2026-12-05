@@ -142,8 +142,8 @@ const B = [
 ];
 const key = (b, m) => b + '|' + m;
 const st = { sel: new Set(), note: {}, extra: '' };
-const load = () => { try { const s = JSON.parse(localStorage.getItem('r2r-marka') || 'null'); if (s) { st.sel = new Set(s.sel); st.note = s.note || {}; st.extra = s.extra || ''; return true; } } catch (e) {} return false; };
-const save = () => { try { localStorage.setItem('r2r-marka', JSON.stringify({ sel: [...st.sel], note: st.note, extra: st.extra })); } catch (e) {} };
+const load = () => { try { const s = JSON.parse((localStorage.getItem('sg-marka') || localStorage.getItem('r2r-marka')) || 'null'); if (s) { st.sel = new Set(s.sel); st.note = s.note || {}; st.extra = s.extra || ''; return true; } } catch (e) {} return false; };
+const save = () => { try { localStorage.setItem('sg-marka', JSON.stringify({ sel: [...st.sel], note: st.note, extra: st.extra })); } catch (e) {} };
 const pick = f => { st.sel.clear(); for (const b of B) for (const m of b[4]) if (f(m[4])) st.sel.add(key(b[0], m[0])); };
 if (!load()) pick(v => v === 1);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

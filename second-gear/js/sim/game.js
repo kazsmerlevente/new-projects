@@ -3,7 +3,9 @@ import { MODEL, MAKES, FIRST_NAMES, LAST_NAMES, FAULT, COMPONENTS, DIY } from '.
 import { makeRng, pick, wpick, generateCar, value, overall, sellerClaim, addFault, newId, setNextId, getNextId, carName, hiddenFaults, faultName, modelOf, drivable, damageKind, baseValue } from './cars.js';
 import { DISTRICTS, DISTRICT, spotIn, route, tripMinutes, tripCost, MODES, streetAt, places, spotInTown, roadNameAt, modeName } from './world.js';
 
-export const SAVE_KEY = 'r2r-save';
+export const SAVE_KEY = 'sg-save';
+// Saves from when the game was called Rust to Riches move over to the new key.
+try { const old = localStorage.getItem('r2r-save'); if (old && !localStorage.getItem(SAVE_KEY)) localStorage.setItem(SAVE_KEY, old); if (old) localStorage.removeItem('r2r-save'); } catch (e) { /* storage may be unavailable */ }
 export const BASE_RATE = 10;          // game minutes per real minute at "1×"
 export const SPEEDS = [0, 1, 2, 5, 10];
 export const LIVING_COST = 600;       // monthly living costs, EUR
