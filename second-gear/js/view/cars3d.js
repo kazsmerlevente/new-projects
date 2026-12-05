@@ -324,7 +324,7 @@ function bodyGeometry(S, rnd, dents, cr) {
     for (let j = 0; j < ring; j++) {
       let [z, y] = pts[j], jj = j < NJ ? j : ring - j;
       // wheel arches: push the lower side up onto the arch circle
-      if (jj >= 2 && jj <= 5) for (const xa of axles) { const dx = x - xa; if (Math.abs(dx) < R) { const ya = S.r + Math.sqrt(R * R - dx * dx); if (y < ya) { y = ya; z *= 0.985; } } }
+      if (jj >= 2 && jj <= 5) for (const xa of axles) { const dx = x - xa; if (Math.abs(dx) < R) { const ya = S.r + Math.sqrt(R * R - dx * dx); if (y < ya) y = ya; } }
       if (dents.length && jj >= 3 && jj <= 6) for (const d of dents) if (Math.sign(z) === d.side) { const k = d.a * Math.exp(-((x - d.x) ** 2 + (y - d.y) ** 2) / 0.045); z -= Math.sign(z) * k; }
       opos.push(x, y, z);
       if (cr) { const q = crumple(S, cr, x, y, z); pos.push(q[0], q[1], q[2]); } else pos.push(x, y, z);
@@ -364,13 +364,15 @@ function splitBody(S, g, opts) {
     const sec = section(S, cx);
     if (fn.y < -0.8) m = 3;
     else if (S.t === 'pickup' && fn.y > 0.7 && cx < S.xc - 0.07 && cx > S.xr + 0.07 && az < section(S, cx).hw * 0.88) m = 3; // the open load bed
-    else if (az < sec.hw * 0.96 && [S.xaf, S.xar].some(xa => Math.abs(cx - xa) < R - 0.002 && Math.hypot(cx - xa, cy - S.r) < R + 0.012) && cy < S.r + R) m = 3;
+    else if ((az < sec.hw * 0.96 || Math.abs(fn.z) < 0.5) && [S.xaf, S.xar].some(xa => Math.abs(cx - xa) < R - 0.002 && Math.hypot(cx - xa, cy - S.r) < R + 0.012) && cy < S.r + R) m = 3;
     const ax = Math.abs(fn.x), azz = Math.abs(fn.z);
     let kind = fn.y > Math.max(ax, azz) ? 3 : azz >= ax ? 0 : fn.x > 0 ? 1 : 2;
     // a raked hatchback tailgate is drawn from behind as one piece, so its glass has no stripes where faces lean either way
     if (kind === 3 && S.t === 'hatch' && cx < S.xr1 - 0.01 && fn.x < -0.3) kind = 2;
     // a fastback's long rear glass is painted from above; keep its steeper lower part on that same map
     if (kind === 2 && S.fast && cx > S.xr + (S.gs.tail || 0.3) + 0.02 && cx < S.xr1 && cy > S.deck + 0.03) kind = 3;
+    // the windscreen is real glass, a part of its own: a soft, even reflection, not the paint's sharp one
+    if (m === 0 && fn.y > 0.2 && cx > S.xw1 + 0.01 && cx < S.xw0 - 0.01 && Math.max(Math.abs(a.z), Math.abs(b.z), Math.abs(c.z)) < section(S, cx).wr * 0.9 && cy > S.beltAt(cx) + 0.04) m = 1; // whole faces up to the row next to the pillars: a clean edge
     const o = out[m];
     for (const [v, vi] of [[a, I[f]], [b, I[f + 1]], [c, I[f + 2]]]) {
       dv.fromBufferAttribute(P, vi); o.p.push(dv.x, dv.y, dv.z); o.n.push(N.getX(vi), N.getY(vi), N.getZ(vi));
@@ -840,11 +842,13 @@ function drawAtlas(S, car, size, rnd) {
   // windscreen and rear glass seen from above
   const top = [], bot = [];
   for (let x = S.xw1 - 0.02; x <= S.xw0 - 0.01; x += 0.02) { const w2 = section(S, x).wr - 0.065; top.push([x, w2]); bot.push([x, -w2]); }
-  const [wa, wb2] = TP(S.xw1, 0), [wc] = TP(S.xw0, 0); both(poly(TP, top.concat(bot.reverse())), glassCol(wa, wb2, wc, wb2), 0.06, 0, 0.15); dimSpec(poly(TP, top.concat(bot.reverse())), 0.75);
+  const wsGlass = () => { both(poly(TP, top.concat(bot.reverse())), '#10141a', 0.4, 0, 0); dimSpec(poly(TP, top.concat(bot.reverse())), 0.95); }; // plain dark glass like the rear window
+  wsGlass();
   const rx0 = S.t === 'pickup' ? S.xc + 0.01 : S.deck ? S.xr + (S.fast ? (S.gs.tail || 0.3) + 0.01 : S.xdk - S.xr + 0.04) : S.xr + 0.04, rx1 = S.xr1 + 0.03;
   const rt = [], rb = [];
   for (let x = rx0; x <= rx1; x += 0.02) { const w2 = section(S, x).wr - (!S.deck ? 0.02 : 0.07); rt.push([x, w2]); rb.push([x, -w2]); }
-  if (rt.length > 1) { both(poly(TP, rt.concat(rb.reverse())), '#10141a', 0.06, 0, 0.15); dimSpec(poly(TP, rt.concat(rb.reverse())), 0.75); }
+  const rgGlass = () => { if (rt.length > 1) { both(poly(TP, rt.concat(rb.reverse())), '#10141a', 0.06, 0, 0.15); dimSpec(poly(TP, rt.concat(rb.reverse())), 0.75); } };
+  rgGlass();
   if (S.t === 'pickup') { // the back window of the cab, seen from behind over the bed
     const wr0 = section(S, S.xc + 0.05).wr, rq = poly(RE, [[-wr0 * 0.78, S.deck + 0.14], [wr0 * 0.78, S.deck + 0.14], [wr0 * 0.72, S.H - 0.09], [-wr0 * 0.72, S.H - 0.09]]);
     both(rq, '#10141a', 0.06, 0, 0.15); dimSpec(rq, 0.75);
@@ -860,6 +864,7 @@ function drawAtlas(S, car, size, rnd) {
   if (k < 0.72) { // faded clear coat on top surfaces
     g.fillStyle = `rgba(240,240,236,${(0.72 - k) * 0.5})`; g.fillRect(0, 0, CW * 0.75, CH * 0.5);
     rg.fillStyle = `rgba(0,230,0,${(0.72 - k) * 0.9})`; rg.fillRect(0, 0, CW * 0.375, CH * 0.25);
+    wsGlass(); rgGlass(); // the paint fades, the glass does not
   }
   g.lineWidth = 1 * sc;
   for (let i = 0; i < (1 - k) * 30; i++) { g.strokeStyle = `rgba(255,255,255,${0.2 + rnd() * 0.25})`; const [x, y] = SX(xr + rnd() * S.L, yb + 0.15 + rnd() * 0.65); g.beginPath(); g.moveTo(x, y); g.lineTo(x + (10 + rnd() * 40) * sc, y + (rnd() - 0.5) * 6 * sc); g.stroke(); }
@@ -927,6 +932,7 @@ function drawAtlas(S, car, size, rnd) {
 const shared = {}, geoCache = new Map();
 function mats() {
   if (shared.glass) return shared;
+  shared.screen = new THREE.MeshPhysicalMaterial({ color: '#0c1016', roughness: 0.22, metalness: 0, specularIntensity: 0.55, envMapIntensity: 0.9 }); // the windscreen
   shared.glass = new THREE.MeshPhysicalMaterial({ color: '#0b0e12', roughness: 0.04, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.6 });
   shared.trim = new THREE.MeshStandardMaterial({ color: '#141518', roughness: 0.55, metalness: 0.1 });
   shared.liner = new THREE.MeshStandardMaterial({ color: '#08090a', roughness: 0.95 });
@@ -1014,7 +1020,7 @@ export function buildCar(car, opts = {}) {
   const paint = new THREE.MeshPhysicalMaterial({ map, emissive: '#ffffff', emissiveMap: emap, emissiveIntensity: 0.9, roughnessMap: rmap, metalnessMap: rmap, roughness: 1, metalness: 1, clearcoatMap: rmap, specularIntensityMap: smap, clearcoat: clamp(k * 1.15 - 0.15, 0, 1), clearcoatRoughness: 0.04 + (1 - k) * 0.35, envMapIntensity: 1.1 });
   if (metallic) paint.sheen = 0;
   const parts = splitBody(S, bodyGeometry(S, rnd, dents, cr), { pano: S.model.make === 'teslo' });
-  [paint, m.glass, m.trim, m.liner].forEach((mt, i) => { if (parts[i].attributes.position.count) g.add(new THREE.Mesh(parts[i], mt)); });
+  [paint, m.screen, m.trim, m.liner].forEach((mt, i) => { if (parts[i].attributes.position.count) g.add(new THREE.Mesh(parts[i], mt)); });
   // wheel wells
   const plain = new THREE.MeshStandardMaterial({ color: hexOf(car.color), roughness: 0.35, metalness: metallic ? 0.5 : 0.1 });
   for (const xa of [S.xaf, S.xar]) {
