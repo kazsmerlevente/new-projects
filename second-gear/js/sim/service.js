@@ -65,7 +65,7 @@ export function applyPermit(id) {
   if (S().money < PERMIT.cost) return { err: `Nincs elég pénzed (${eur(PERMIT.cost)}).` };
   G.pay(PERMIT.cost, `${PERMIT.name}: ${PROPERTIES[id].name}`);
   p.svcPermit = S().t;
-  mail('Budapest Főváros Kormányhivatala', 'Bejelentés nyilvántartásba véve: gépjárműjavítás', [`A ${PROPERTIES[id].name} (${PROPERTIES[id].d} ker.) telephelyen a gépjárműjavító tevékenységet nyilvántartásba vettük.`, `A veszélyes hulladék (fáradt olaj, akkumulátor, szűrők) elszállítására kötött szerződés havi díja ${eur(PERMIT.monthly)}.`], { kind: 'good' });
+  mail(PROPERTIES[id].gov, 'Bejelentés nyilvántartásba véve: gépjárműjavítás', [`A ${PROPERTIES[id].name} (${PROPERTIES[id].locShort}) telephelyen a gépjárműjavító tevékenységet nyilvántartásba vettük.`, `A veszélyes hulladék (fáradt olaj, akkumulátor, szűrők) elszállítására kötött szerződés havi díja ${eur(PERMIT.monthly)}.`], { kind: 'good' });
   return { ok: true };
 }
 
@@ -88,7 +88,7 @@ export function buildWs(id, k) {
   const p = G.prop(id), d = PROPERTIES[id];
   G.pay(o.price, `${p.ws ? 'Bővítés szervizcsarnokká' : o.name + ' építése'}: ${d.name}`);
   p.wsBuild = { k, until: S().t + o.days * DAY };
-  mail('Csarnokép Kft.', `Szerződés: ${o.name.toLowerCase()} építése`, [`Köszönjük a megbízást! A ${d.name} (${d.d} ker.) telephelyen megkezdjük a munkát.`, `Várható átadás: ${fmtDate(p.wsBuild.until)}, a gépeket beüzemelve adjuk át.`, p.ws ? 'Az építkezés alatt a régi műhely tovább működik.' : 'Dolgozni a szerviztevékenység bejelentése után lehet benne.']);
+  mail('Csarnokép Kft.', `Szerződés: ${o.name.toLowerCase()} építése`, [`Köszönjük a megbízást! A ${d.name} (${d.locShort}) telephelyen megkezdjük a munkát.`, `Várható átadás: ${fmtDate(p.wsBuild.until)}, a gépeket beüzemelve adjuk át.`, p.ws ? 'Az építkezés alatt a régi műhely tovább működik.' : 'Dolgozni a szerviztevékenység bejelentése után lehet benne.']);
   return { ok: true };
 }
 hooks.daily.push(() => {

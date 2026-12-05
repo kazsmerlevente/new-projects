@@ -53,7 +53,7 @@ hooks.newGame.push(s => {
     [`Gratulálunk, elindult a vállalkozása: ${s.company}.`,
       'Minden hivatalos ügy ezen a számítógépen, e-mailben érkezik: hatósági engedélyek, banki döntések, álláspályázatok, az alkalmazottai jelentései és a havi elszámolás.',
       'Minden telephelyen van iroda (a kisebbeken konténer). Iroda nélkül nem vehet fel alkalmazottat, és kereskedési engedélyt sem kaphat.',
-      'A városban nyolc autószalon működik, jelenleg mind foglalt. Időnként egy-egy kiadó vagy eladó lesz: erről értesítést kap.',
+      `Budapesten és a nagyobb vidéki városokban ${G.SALONS.length} autószalon működik. Most is van, amelyik kiadó vagy eladó, a többi foglalt, de időnként felszabadul egy-egy: erről értesítést kap.`,
       'A Bank alkalmazásban hitelt igényelhet. Sok sikert!']);
 });
 
@@ -73,7 +73,7 @@ export function upgradeOffice(id) {
   if (S().money < u.cost) return { err: `Nincs elég pénzed (${eur(u.cost)}).` };
   G.pay(u.cost, `${u.name}: ${d.name}`);
   p.officeUntil = S().t + u.days * DAY;
-  mail('Gyors-Ép Építőipari Kft.', `Szerződés: ${u.name.toLowerCase()}`, [`Köszönjük a megbízást! A ${d.name} (${d.d} ker.) telephelyen megkezdjük a munkát.`, `Várható átadás: ${fmtDate(p.officeUntil)}.`, `Elkészülte után az iroda ${u.seats} munkahelyes lesz. Az építkezés alatt a régi iroda használható.`]);
+  mail('Gyors-Ép Építőipari Kft.', `Szerződés: ${u.name.toLowerCase()}`, [`Köszönjük a megbízást! A ${d.name} (${d.locShort}) telephelyen megkezdjük a munkát.`, `Várható átadás: ${fmtDate(p.officeUntil)}.`, `Elkészülte után az iroda ${u.seats} munkahelyes lesz. Az építkezés alatt a régi iroda használható.`]);
   return { ok: true };
 }
 
@@ -85,8 +85,8 @@ export function applyDealer(id) {
   if (S().money < DEALER_PERMIT.cost) return { err: `Nincs elég pénzed (${eur(DEALER_PERMIT.cost)}).` };
   G.pay(DEALER_PERMIT.cost, `Kereskedési engedély és ügyintézés: ${d.name}`);
   p.dealer = 'pending'; p.dealerAt = S().t + (14 + Math.floor(R() * 8)) * DAY;
-  mail('Budapest Főváros Kormányhivatala', 'Kérelem befogadva: gépjármű-kereskedelmi tevékenység', [
-    `Tisztelt ${S().company}!`, `Gépjármű-kereskedelmi tevékenység bejelentésére irányuló kérelmét (telephely: ${d.name}, ${d.d} kerület) befogadtuk.`,
+  mail(d.gov, 'Kérelem befogadva: gépjármű-kereskedelmi tevékenység', [
+    `Tisztelt ${S().company}!`, `Gépjármű-kereskedelmi tevékenység bejelentésére irányuló kérelmét (telephely: ${d.name}, ${d.town || d.d + ' kerület'}) befogadtuk.`,
     'Az ügyintézési határidő 14–21 nap. A döntésről e-mailben értesítjük.', 'Tisztelettel: Hatósági Főosztály']);
   return { ok: true };
 }
@@ -102,7 +102,7 @@ hooks.daily.push(() => {
     }
     if (p.dealer === 'pending' && p.dealerAt <= s.t) {
       p.dealer = 'open';
-      mail('Budapest Főváros Kormányhivatala', 'Határozat: engedély megadva', [`Tisztelt ${s.company}!`, `A ${d.name} telephelyen a gépjármű-kereskedelmi tevékenységet nyilvántartásba vettük. A tevékenység megkezdhető.`,
+      mail(d.gov, 'Határozat: engedély megadva', [`Tisztelt ${s.company}!`, `A ${d.name} telephelyen a gépjármű-kereskedelmi tevékenységet nyilvántartásba vettük. A tevékenység megkezdhető.`,
         'Az itt álló autókat hirdetési díj nélkül árulhatja, és a kereskedésbe betérő vevők miatt több ajánlatra számíthat.'], { kind: 'good' });
     }
   }
@@ -116,8 +116,8 @@ const notifier = () => { const e = S().staff[0]; return e ? { from: e.name, hi: 
 function announce(id) {
   const d = PROPERTIES[id], m = S().market[id], n = notifier(), big = d.market === 'nagy';
   const deal = [m.mode !== 'eladó' ? `bérleti díj ${eur(d.rent)}/hó` : '', m.mode !== 'kiadó' ? `vételár ${eur(d.buy)}` : ''].filter(Boolean).join(', ');
-  mail(n.from, `${MARKET_MODE[m.mode][0].toUpperCase() + MARKET_MODE[m.mode].slice(1)} lett egy ${big ? 'nagy ' : ''}autószalon: ${d.street}`, [n.hi,
-    `${S().staff[0] ? 'Hallottam, hogy a' : 'Új hirdetés: a'} ${d.occupant} kiköltözik a ${d.street} ${d.d} kerületi szalonjából, az épület ${MARKET_MODE[m.mode]}.`,
+  mail(n.from, `${MARKET_MODE[m.mode][0].toUpperCase() + MARKET_MODE[m.mode].slice(1)} lett egy ${big ? 'nagy ' : ''}autószalon: ${d.town || d.street}`, [n.hi,
+    `${S().staff[0] ? 'Hallottam, hogy a' : 'Új hirdetés: a'} ${d.occupant} kiköltözik a szalonjából (${d.street}, ${d.locShort}), az épület ${MARKET_MODE[m.mode]}.`,
     `${d.note} Az autóknak ${d.slots} hely van a telephelyen.`, `Feltételek: ${deal}.`,
     `${fmtDate(m.until)} körül biztosan elviszi valaki más. Most megjelent a térképen, és az Ingatlanok között is megtalálod.`, n.bye], { kind: 'good' });
 }
@@ -125,19 +125,27 @@ export function marketTick() {
   const s = S(); s.market ||= {};
   for (const id of Object.keys(s.market)) if (s.market[id].until <= s.t) {
     delete s.market[id];
-    if (!G.prop(id)) G.log(`Az autószalont (${PROPERTIES[id].street}) más vitte el.`);
+    if (!G.prop(id)) G.log(`Az autószalont (${PROPERTIES[id].street}, ${PROPERTIES[id].locShort}) más vitte el.`);
   }
   if (!s.marketNext) s.marketNext = s.t + (20 + Math.floor(R() * 40)) * DAY;
   if (s.t < s.marketNext) return;
   s.marketNext = s.t + (30 + Math.floor(R() * 60)) * DAY;
   const free = G.SALONS.filter(id => !G.prop(id) && !s.market[id]);
-  if (!free.length || Object.keys(s.market).length >= 2) return;
-  const id = pick(R, free);
-  s.market[id] = { mode: pick(R, ['kiadó', 'kiadó', 'eladó', 'mindkettő', 'mindkettő']), since: s.t, until: s.t + (30 + Math.floor(R() * 31)) * DAY };
+  if (!free.length || Object.keys(s.market).length >= 3) return;
+  return offer(pick(R, free));
+}
+// On offer for about 30 days (20–40), then someone else takes it.
+function offer(id) {
+  const s = S();
+  s.market[id] = { mode: pick(R, ['kiadó', 'kiadó', 'eladó', 'mindkettő', 'mindkettő']), since: s.t, until: s.t + (20 + Math.floor(R() * 21)) * DAY };
   announce(id);
   return id;
 }
-hooks.newGame.push(s => { s.market = {}; s.marketNext = s.t + (20 + Math.floor(R() * 40)) * DAY; });
+// From the start, one small and one large showroom are on the market.
+hooks.newGame.push(s => {
+  s.market = {}; s.marketNext = s.t + (20 + Math.floor(R() * 40)) * DAY;
+  for (const size of ['kis', 'nagy']) offer(pick(R, G.SALONS.filter(id => PROPERTIES[id].market === size)));
+});
 hooks.daily.push(marketTick);
 
 // ---------- Hiring ----------

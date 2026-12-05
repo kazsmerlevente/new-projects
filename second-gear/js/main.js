@@ -472,18 +472,18 @@ function viewProps() {
   const S = G.S;
   const mine = S.props.map(p => {
     const d = PROPERTIES[p.id], used = G.carsAt(p.id).length, bays = G.baysOf(p.id);
-    return `<button class="item" data-open-prop="${p.id}"><span class="t">${esc(d.name)}</span><span class="p">${used}/${d.slots} hely</span><span class="s"><span class="tag ${p.own === 'saját' ? 'g' : 'w'}">${p.own}</span>${d.d} ${esc(DISTRICT[d.d].name)}${p.own === 'bérelt' ? ` · ${eur(d.rent)}/hó` : ''}${p.dealer === 'open' ? ' · kereskedés' : d.dealerReady ? ' · kereskedéssé alakítható' : ''}${p.office ? ` · ${OFFICE_NAME[p.officeType] || 'iroda'} (${p.office} hely)` : ''}${bays ? ` · műhely (${bays} állás)` : ''}</span></button>`;
+    return `<button class="item" data-open-prop="${p.id}"><span class="t">${esc(d.name)}</span><span class="p">${used}/${d.slots} hely</span><span class="s"><span class="tag ${p.own === 'saját' ? 'g' : 'w'}">${p.own}</span>${esc(d.loc)}${p.own === 'bérelt' ? ` · ${eur(d.rent)}/hó` : ''}${p.dealer === 'open' ? ' · kereskedés' : d.dealerReady ? ' · kereskedéssé alakítható' : ''}${p.office ? ` · ${OFFICE_NAME[p.officeType] || 'iroda'} (${p.office} hely)` : ''}${bays ? ` · műhely (${bays} állás)` : ''}</span></button>`;
   }).join('');
-  const avail = Object.entries(PROPERTIES).filter(([id, d]) => !d.market && G.onMarket(id) && d.buy).map(([id, d]) => `<button class="item" data-open-prop="${id}"><span class="t">${esc(d.name)}</span><span class="p">${eur(d.rent)}/hó</span><span class="s">${d.d} ${esc(DISTRICT[d.d].name)} · vétel: ${eur(d.buy)}${d.dealerReady ? ' · kereskedéssé alakítható' : ''}</span></button>`).join('');
+  const avail = Object.entries(PROPERTIES).filter(([id, d]) => !d.market && G.onMarket(id) && d.buy).map(([id, d]) => `<button class="item" data-open-prop="${id}"><span class="t">${esc(d.name)}</span><span class="p">${eur(d.rent)}/hó</span><span class="s">${esc(d.loc)} · vétel: ${eur(d.buy)}${d.dealerReady ? ' · kereskedéssé alakítható' : ''}</span></button>`).join('');
   const salon = id => {
     const d = PROPERTIES[id], m = G.marketOf(id), own = G.prop(id), kind = d.market === 'nagy' ? 'nagy szalon' : 'kis szalon';
     if (own) return '';
-    if (m) return `<button class="item" data-open-prop="${id}"><span class="t">${esc(d.name)}</span><span class="p">${m.mode === 'eladó' ? eur(d.buy) : eur(d.rent) + '/hó'}</span><span class="s">${modeTag(m)} · ${d.d} ${esc(DISTRICT[d.d].name)} · ${kind}, ${d.slots} autó, bemutatóterem ${d.display} autónak</span></button>`;
-    return `<div class="item off"><span class="t">${esc(d.street)}, ${d.d} ker.</span><span class="p">foglalt</span><span class="s">${kind} · most itt: ${esc(d.occupant)}</span></div>`;
+    if (m) return `<button class="item" data-open-prop="${id}"><span class="t">${esc(d.name)}</span><span class="p">${m.mode === 'eladó' ? eur(d.buy) : eur(d.rent) + '/hó'}</span><span class="s">${modeTag(m)} · ${esc(d.loc)} · ${kind}, ${d.slots} autó, bemutatóterem ${d.display} autónak</span></button>`;
+    return `<div class="item off"><span class="t">${esc(d.street)}, ${esc(d.locShort)}</span><span class="p">foglalt</span><span class="s">${kind} · most itt: ${esc(d.occupant)}</span></div>`;
   };
-  const salons = G.SALONS.map(salon).join('');
+  const salons = [...G.SALONS].sort((x, y) => !!G.marketOf(y) - !!G.marketOf(x)).map(salon).join('');
   return `<h2>Ingatlanok</h2><p class="muted">Ahol az autóidat tartod. A bérleti díjat minden hónap 1-jén vonják le.</p><div class="list">${mine}</div><h3>Kiadó és eladó helyek</h3><div class="list">${avail}</div>
-  <h3>Autószalonok</h3><p class="muted">Három kisebb (40 autó, bemutatóterem 6 autónak, 4 állásos műhely) és öt nagy szalon (60 autó, bemutatóterem 12 autónak, 8 állásos szervizcsarnok) működik a városban. Mind foglalt, de időnként egy-egy kiadó vagy eladó lesz: ilyenkor értesítést kapsz, és megjelenik a térképen.</p><div class="list">${salons}</div>`;
+  <h3>Autószalonok</h3><p class="muted">Budapesten és a nagyobb vidéki városokban ${G.SALONS.filter(id => PROPERTIES[id].market === 'kis').length} kisebb (40 autó, bemutatóterem 6 autónak, 4 állásos műhely) és ${G.SALONS.filter(id => PROPERTIES[id].market === 'nagy').length} nagy szalon (60 autó, bemutatóterem 12 autónak, 8 állásos szervizcsarnok) működik. A legtöbb foglalt, de időnként egy-egy kiadó vagy eladó lesz kb. egy hónapra: ilyenkor értesítést kapsz, és megjelenik a térképen.</p><div class="list">${salons}</div>`;
 }
 
 function viewProp(id) {
@@ -513,7 +513,7 @@ function viewProp(id) {
   if (p && G.baysOf(id)) act += workshopBox(id);
   if (p && d.showroom) act += franchiseBox(id);
   return `<button class="back" data-back>‹ Vissza az ingatlanokhoz</button><h2>${esc(d.name)}</h2>
-  <p class="muted">${d.d} ${esc(DISTRICT[d.d].name)} · ${d.slots} autó fér el${d.display ? ` · bemutatóterem ${d.display} autónak` : ''} · ${p ? p.own : 'nem a tiéd'}${d.note ? ' · ' + esc(d.note) : ''}</p>
+  <p class="muted">${esc(d.loc)} · ${d.slots} autó fér el${d.display ? ` · bemutatóterem ${d.display} autónak` : ''} · ${p ? p.own : 'nem a tiéd'}${d.note ? ' · ' + esc(d.note) : ''}</p>
   ${p ? `<h3>Itt álló autók (${cars.length}/${d.slots})</h3><div class="list">${cars.map(c => `<button class="item ph" data-open-car="${c.id}">${pimg(c)}<span class="t">${esc(carName(c))}</span><span class="p">${eur(value(c, G.nowYear()))}</span><span class="s">${esc(carStatus(c))}</span></button>`).join('') || '<p class="muted">Üres.</p>'}</div>` : ''}
   ${act}`;
 }

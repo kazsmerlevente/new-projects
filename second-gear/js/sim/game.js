@@ -43,7 +43,32 @@ export const PROPERTIES = {
     look: { wall: 'panel', col: '#6B4FA0', roof: 'saw', upper: true, pylon: 'low' }, note: 'Fűrészfogas tetős csarnokszalon emeleti irodákkal, 12 autós bemutatóterem, szervizcsarnok 8 állással.' },
   'szalon-iv': { name: 'Nagy autószalon (Megyeri út)', d: 'IV.', x: 29.1, z: -96.9, street: 'Megyeri út', slots: 60, rent: 10000, buy: 1720000, kind: 'szalon', market: 'nagy', occupant: 'Újpesti Autóváros', dealerReady: true, office: 8, showroom: true, display: 12, bays: 8,
     look: { wall: 'dark', col: '#2E9CCA', roof: 'flat', tower: true, upper: true, pylon: 'twin' }, note: 'Modern, sötét üvegkocka emelettel és toronnyal, 12 autós bemutatóterem, szervizcsarnok 8 állással.' },
+  // Showrooms in the bigger towns, same rules as in Budapest.
+  'szalon-debrecen': { name: 'Nagy autószalon (Debrecen, Kishegyesi út)', town: 'Debrecen', county: 'Hajdú-Bihar', x: 1918.9, z: -22.5, street: 'Kishegyesi út', slots: 60, rent: 8400, buy: 1450000, kind: 'szalon', market: 'nagy', occupant: 'Cívis Autóház', dealerReady: true, office: 8, showroom: true, display: 12, bays: 8,
+    look: { wall: 'white', col: '#0E6B8C', roof: 'canopy', upper: true, pylon: 'tall' }, note: 'Kétszintes szalon a város déli kivezető útján: 12 autós bemutatóterem, szervizcsarnok 8 állással.' },
+  'szalon-gyor': { name: 'Nagy autószalon (Győr, Mészáros Lőrinc utca)', town: 'Győr', county: 'Győr-Moson-Sopron', x: -1048.2, z: -190.6, street: 'Mészáros Lőrinc utca', slots: 60, rent: 8800, buy: 1520000, kind: 'szalon', market: 'nagy', occupant: 'Rába Autócentrum', dealerReady: true, office: 8, showroom: true, display: 12, bays: 8,
+    look: { wall: 'dark', col: '#C8102E', roof: 'flat', tower: true, pylon: 'twin' }, note: 'Sötét homlokzatú szalon üvegtoronnyal az ipari park mellett: 12 autós bemutatóterem, szervizcsarnok 8 állással.' },
+  'szalon-szeged': { name: 'Nagy autószalon (Szeged, Dorozsmai út)', town: 'Szeged', county: 'Csongrád-Csanád', x: 797.8, z: 1363.9, street: 'Dorozsmai út', slots: 60, rent: 8200, buy: 1400000, kind: 'szalon', market: 'nagy', occupant: 'Tisza Autópark', dealerReady: true, office: 8, showroom: true, display: 12, bays: 8,
+    look: { wall: 'panel', col: '#D9A21B', roof: 'curve', pylon: 'tall' }, note: 'Íves tetős szalon az autópálya-bekötő mellett: 12 autós bemutatóterem, szervizcsarnok 8 állással.' },
+  'szalon-miskolc': { name: 'Nagy autószalon (Miskolc, Szentpéteri kapu)', town: 'Miskolc', county: 'Borsod-Abaúj-Zemplén', x: 1305.2, z: -684.4, street: 'Szentpéteri kapu', slots: 60, rent: 7600, buy: 1300000, kind: 'szalon', market: 'nagy', occupant: 'Avas Autóház', dealerReady: true, office: 8, showroom: true, display: 12, bays: 8,
+    look: { wall: 'brick', col: '#5B2A86', roof: 'saw', upper: true, pylon: 'low' }, note: 'Felújított téglacsarnok emelettel: 12 autós bemutatóterem, szervizcsarnok 8 állással.' },
+  'szalon-pecs': { name: 'Nagy autószalon (Pécs, Megyeri út)', town: 'Pécs', county: 'Baranya', x: -631.7, z: 1585.8, street: 'Megyeri út', slots: 60, rent: 7800, buy: 1340000, kind: 'szalon', market: 'nagy', occupant: 'Mecsek Autócentrum', dealerReady: true, office: 8, showroom: true, display: 12, bays: 8,
+    look: { wall: 'white', col: '#2E7D32', roof: 'flat', tower: true, pylon: 'tall' }, note: 'Fehér szalon bejárati toronnyal: 12 autós bemutatóterem, szervizcsarnok 8 állással.' },
+  'szalon-eger': { name: 'Autószalon (Eger, Kistályai út)', town: 'Eger', county: 'Heves', x: 1002.6, z: -428.8, street: 'Kistályai út', slots: 40, rent: 4600, buy: 780000, kind: 'szalon', market: 'kis', occupant: 'Bükk Autó', dealerReady: true, office: 6, showroom: true, display: 6, bays: 4,
+    look: { wall: 'brick', col: '#7B1E3A', roof: 'flat', pylon: 'low' }, note: 'Téglahomlokzatú kis szalon 6 autónak, négyállásos műhely.' },
+  'szalon-kecskemet': { name: 'Autószalon (Kecskemét, Izsáki út)', town: 'Kecskemét', county: 'Bács-Kiskun', x: 464.6, z: 667.1, street: 'Izsáki út', slots: 40, rent: 5200, buy: 880000, kind: 'szalon', market: 'kis', occupant: 'Hírös Autóház', dealerReady: true, office: 6, showroom: true, display: 6, bays: 4,
+    look: { wall: 'panel', col: '#E05A1B', roof: 'canopy', pylon: 'tall' }, note: 'Előtetős szalon a gyár közelében, bemutatóterem 6 autónak, négyállásos műhely.' },
+  'szalon-fehervar': { name: 'Autószalon (Székesfehérvár, Berényi út)', town: 'Székesfehérvár', county: 'Fejér', x: -479.2, z: 318.8, street: 'Berényi út', slots: 40, rent: 5000, buy: 850000, kind: 'szalon', market: 'kis', occupant: 'Alba Motors', dealerReady: true, office: 6, showroom: true, display: 6, bays: 4,
+    look: { wall: 'dark', col: '#1F6FB2', roof: 'saw', pylon: 'tall' }, note: 'Fűrészfogas tetős szalon 6 autónak, négyállásos műhely.' },
+  'szalon-nyiregyhaza': { name: 'Autószalon (Nyíregyháza, Debreceni út)', town: 'Nyíregyháza', county: 'Szabolcs-Szatmár-Bereg', x: 2002.2, z: -486.6, street: 'Debreceni út', slots: 40, rent: 4400, buy: 760000, kind: 'szalon', market: 'kis', occupant: 'Nyírség Autó', dealerReady: true, office: 6, showroom: true, display: 6, bays: 4,
+    look: { wall: 'white', col: '#3A7D44', roof: 'curve', pylon: 'low' }, note: 'Íves tetős kis szalon 6 autónak, négyállásos műhely.' },
 };
+// Where a property is, for texts: a district in Budapest or a town.
+for (const d of Object.values(PROPERTIES)) {
+  d.loc = d.town ? d.town : `${d.d} ${DISTRICT[d.d] ? DISTRICT[d.d].name : ''}`;
+  d.locShort = d.town ? d.town : `${d.d} ker.`;
+  d.gov = d.county ? `${d.county} Vármegyei Kormányhivatal` : 'Budapest Főváros Kormányhivatala';
+}
 export const SHOP = { name: 'Kovács és Fia Autójavító', d: 'XIV.', x: 37.4, z: -14.0, street: 'Szugló utca' };
 
 export const DIFFICULTIES = {
@@ -180,7 +205,7 @@ export function playerPos() {
   return { x: a.x, z: a.z };
 }
 export function placeName(at) {
-  if (at.kind === 'prop') return `${PROPERTIES[at.id].name}, ${PROPERTIES[at.id].d} kerület`;
+  if (at.kind === 'prop') return `${PROPERTIES[at.id].name}, ${PROPERTIES[at.id].town || PROPERTIES[at.id].d + ' kerület'}`;
   if (at.kind === 'listing') { const l = listing(at.id); return l ? `${l.seller.name}, ${l.street ? l.street + ', ' : ''}${l.town || l.district + ' kerület'}` : 'Eladó címe'; }
   return 'Úton';
 }
@@ -306,7 +331,7 @@ export function goToProp(id, mode, driveCarId) {
   }
   const { opts } = travelOptions(p); if (!opts[mode]) return { err: 'Ez a közlekedési mód most nem elérhető.' };
   const m = startTrip(p, mode, { kind: 'prop', id });
-  log(`Elindultál ide: ${p.name} (${p.d} ker.). Kb. ${m} perc.`);
+  log(`Elindultál ide: ${p.name} (${p.locShort}). Kb. ${m} perc.`);
   return { ok: true };
 }
 function playerPosRaw() { const p = playerPos(); return { x: p.x, z: p.z }; }
@@ -761,7 +786,7 @@ export function rentProp(id) {
   if (S.money < dep + p.rent) return { err: `Kaució és első havi díj: ${eur(dep + p.rent)}. Nincs rá elég pénzed.` };
   pay(dep, `Kaució: ${p.name}`); pay(p.rent, `Első havi bérleti díj: ${p.name}`);
   S.props.push(newProp(id, 'bérelt', { deposit: dep })); taken(id);
-  log(`Kibérelted: ${p.name} (${p.d} ker.).`, 'good');
+  log(`Kibérelted: ${p.name} (${p.locShort}).`, 'good');
   emit('props'); return { ok: true };
 }
 export function buyProp(id) {
