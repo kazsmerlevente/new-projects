@@ -90,10 +90,10 @@ function brandMat(col) { return brandMats[col] ||= new THREE.MeshStandardMateria
 function textSign(text, sub, w = 4, h = 1, bg = '#0c1230') {
   const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * h / w);
   const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
-  const grd = g.createLinearGradient(0, 0, c.width, 0); grd.addColorStop(0, '#B4471C'); grd.addColorStop(1, '#E9B54A');
+  const grd = g.createLinearGradient(0, 0, c.width, 0); grd.addColorStop(0, '#FF7A1A'); grd.addColorStop(1, '#FF9F4A');
   g.fillStyle = grd; g.fillRect(0, c.height - c.height * 0.08, c.width, c.height * 0.08);
-  g.fillStyle = '#E9B54A'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  let fs = c.height * (sub ? 0.4 : 0.52); const font = s => `${s}px Anton, Impact, "Arial Black", sans-serif`; g.font = font(fs);
+  g.fillStyle = '#FF9F4A'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  let fs = c.height * (sub ? 0.4 : 0.52); const font = s => `700 ${s}px "Space Grotesk", "Arial Black", sans-serif`; g.font = font(fs);
   while (g.measureText(text).width > c.width * 0.9) { fs *= 0.92; g.font = font(fs); }
   g.fillText(text, c.width / 2, c.height * (sub ? 0.38 : 0.47));
   if (sub) { g.fillStyle = '#ffffff'; g.font = `600 ${c.height * 0.16}px Barlow, Arial, sans-serif`; g.fillText(sub, c.width / 2, c.height * 0.72); }

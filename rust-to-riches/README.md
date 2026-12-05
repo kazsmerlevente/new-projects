@@ -1,4 +1,6 @@
-# Rust to Riches
+# Second Gear
+
+Korábbi munkacím: Rust to Riches. A mappa neve (`rust-to-riches`) a telepítés miatt maradt.
 
 Autókereskedő-szimulátor böngészőben: valós budapesti 2D térkép, a helyszínek 3D-ben. Fejlesztő: **Trendon Gaming**.
 

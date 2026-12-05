@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 72 72" role="img" aria-label="Second Gear">
+<rect width="72" height="72" rx="16" fill="#1B1B1F"/>
+<rect x="14" y="12" width="24" height="34" rx="10" fill="#EDEBE6"/>
+<circle cx="26" cy="24" r="3.5" fill="#1B1B1F"/>
+<path d="M24 46V62H29V58H27V54H29V46Z" fill="#A1A1AA"/>
+<g transform="rotate(16 48 34)"><path d="M36 26L42 20H62V46H42L36 40Z" fill="#FF7A1A"/>
+<path d="M48 29Q48 25 52 25Q56 25 56 29Q56 31.5 53.5 33.5L48 38H56.5" fill="none" stroke="#1B1B1F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

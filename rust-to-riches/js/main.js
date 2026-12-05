@@ -31,8 +31,6 @@ const DAYS = ['vasárnap', 'hétfő', 'kedd', 'szerda', 'csütörtök', 'péntek
 // ---------- Boot: studio ident, then title ----------
 {
   const ident = $('ident'), title = $('title');
-  const car = c => `<svg viewBox="0 0 170 60"><path d="M4 46 L12 26 L46 21 L66 6 L118 6 L142 24 L164 28 L168 46 Z" fill="${c}"/><path d="M70 10 L114 10 L132 23 L58 23 Z" fill="#080B20" opacity=".7"/><circle cx="40" cy="48" r="11" fill="#05070f"/><circle cx="134" cy="48" r="11" fill="#05070f"/><path d="M150 30 L164 31" stroke="#FFE9A3" stroke-width="3"/></svg>`;
-  document.querySelector('.cars').innerHTML = ['#2c3566', '#6b2c18', '#3a4a78', '#8a6a2a'].map(car).join('');
   let shown = false;
   const showTitle = () => { if (shown) return; shown = true; ident.classList.add('hide'); title.classList.remove('hide'); setTimeout(() => { ident.classList.add('gone'); $('newGame').focus({ preventScroll: true }); }, 800); };
   setTimeout(showTitle, 3600);
