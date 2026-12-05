@@ -871,19 +871,19 @@ function drawAtlas(S, car, size, rnd) {
   // rust (car.rust, 0–100): small spots only where cars really rust — along the wheel-arch lips, on the sills under the
   // doors, at the bottom of the door seams and at the lower corners of the bumpers; more and slightly larger as it spreads
   const rustLvl = car.faults.some(f => f.id === 'rozsda' && f.fixed && !f.cut) ? 3 : car.rust ?? (allRust ? 35 : 0);
-  const nRust = Math.round(rustLvl * 0.5), grow = 0.55 + rustLvl / 90;
+  const nRust = rustLvl >= 5 ? Math.round(4 + rustLvl * 0.55) : Math.round(rustLvl * 0.6), grow = 1.2 + rustLvl / 110; // even light rust shows a few spots, so it can be seen on a small screen
   const sillA = Math.min(S.xar, S.xaf) + R + 0.05, sillB = Math.max(S.xar, S.xaf) - R - 0.05;
   const seams = S.doors > 3 ? [S.xw0 - 0.02, S.xB, S.xar + R + 0.04] : [S.xw0 - 0.02, S.xB];
   const spot = (map, x, y, rx, ry, rot) => {
     const [cx, cy] = map(x, y);
     g.save(); g.translate(cx, cy); g.rotate(rot); g.scale(1, ry / rx);
-    const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx); gr.addColorStop(0, 'rgba(88,44,20,.9)'); gr.addColorStop(0.5, 'rgba(132,72,34,.62)'); gr.addColorStop(1, 'rgba(150,92,50,0)');
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, rx); gr.addColorStop(0, 'rgba(84,40,16,.95)'); gr.addColorStop(0.55, 'rgba(140,72,30,.72)'); gr.addColorStop(1, 'rgba(150,92,50,0)');
     g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rx, 0, 7); g.fill(); g.restore();
     for (let q = 0; q < 2; q++) { g.fillStyle = 'rgba(110,58,26,.55)'; g.beginPath(); g.arc(cx + (rnd() - 0.5) * rx * 2.4, cy + (rnd() - 0.5) * ry * 2.4, (0.5 + rnd() * 0.8) * sc, 0, 7); g.fill(); } // paint bubbling around it
     rg.fillStyle = RM(0.92, 0); rg.beginPath(); rg.ellipse(cx / 2, cy / 2, rx / 2 * 0.7, ry / 2 * 0.7, rot, 0, 7); rg.fill();
   };
   for (let i = 0; i < nRust; i++) {
-    const r0 = rnd(), rx = (3 + rnd() * 4.5) * sc * grow;
+    const r0 = rnd(), rx = (3.6 + rnd() * 5) * sc * grow;
     if (r0 < 0.42) { // the arch lip, mostly its lower front and rear ends
       const xa = rnd() < 0.5 ? S.xaf : S.xar, a = rnd() < 0.6 ? (rnd() < 0.5 ? 0.15 + rnd() * 0.5 : Math.PI - 0.15 - rnd() * 0.5) : 0.6 + rnd() * 1.9;
       spot(SX, xa + Math.cos(a) * (R + 0.025), S.r + Math.sin(a) * (R + 0.025), rx, rx * 0.45, -a + Math.PI / 2);
