@@ -116,7 +116,7 @@ const PLASTER = ['#e7d3a5', '#d9c6a8', '#c9b79a', '#e3d9c6', '#cdb08a', '#d8c9b6
 // Lit flats at night. Bucket i goes dark at WIN_OFF[i] (hours after 18:00: 4 = 22:00, 6.5 = 0:30); bucket 6 is a night
 // owl until 2:00, bucket 7 a dim night light all night. Buckets 0–2 are early risers: lit again from 5:30.
 const WIN_OFF = [4, 4.5, 5, 5.5, 6, 6.5, 8, 99];
-const WIN_SHARE = [0.18, 0.18, 0.17, 0.16, 0.14, 0.11, 0.025, 0.035];
+const WIN_SHARE = [0.16, 0.16, 0.15, 0.14, 0.12, 0.10, 0.025, 0.145];
 function winBucket(r) { for (let i = 0; i < WIN_SHARE.length; i++) { r -= WIN_SHARE[i]; if (r < 0) return i; } return 0; }
 function tenement(root, b, x0, z0, W, floors, rnd, nightWins) {
   const m = mats(), wall = m.stucco(PLASTER[Math.floor(rnd() * PLASTER.length)]);
