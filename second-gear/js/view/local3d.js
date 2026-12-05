@@ -562,8 +562,8 @@ export function buildScene(spec) {
     for (let px = -40; px < 40; px += 7) if (Math.abs(px - 4) > 8 && rnd() < 0.45) others.push([px, 0, lanes.far, rnd() < 0.5 ? 0 : Math.PI]);
     focus = { target: [2, 1.6, -0.5], dist: 17, theta: 0.5, phi: 1.12 }; bounds = 34;
   } else { // shop: the outside repair shop, or the player's own workshop
-    const own = spec.kind === 'workshop', bays = own ? spec.bays : 3, eq = (spec.equip || '').split(',');
-    const W = bays * 6, D = 12, H = 5.5, wall = m.stucco(own ? '#cfd3d6' : '#d9cdb8');
+    const own = spec.kind === 'workshop', bays = own ? spec.bays : spec.bays || 3, eq = (spec.equip || '').split(',');
+    const W = bays * 6, D = 12, H = 5.5, wall = m.stucco(own ? '#cfd3d6' : spec.wall || '#d9cdb8');
     b.plane(160, 160, m.asphalt2, 0, 0, 0);
     b.box(W, H, 0.3, wall, 0, 0, -D); b.box(0.3, H, D, wall, -W / 2, 0, -D / 2); b.box(0.3, H, D, wall, W / 2, 0, -D / 2);
     b.box(W + 0.6, 0.5, D + 0.6, m.tin, 0, H, -D / 2);
@@ -581,18 +581,20 @@ export function buildScene(spec) {
       const l = new THREE.PointLight('#eaf2ff', 0, 12, 1.4); l.position.set(dx, H - 1, -D / 2); root.add(l); lights.push({ l, max: 9, inside: true, always: true });
     });
     if (!own || lifts) { put(root, 'metal_tool_chest', 'metal_tool_chest_chest', -W / 2 + 0.7, 0.02, -D + 0.8, 0); put(root, 'hand_truck', 'hand_truck', W / 2 - 1, 0.02, -D + 1, 0.4); }
+    if (spec.tyres) for (let i = 0; i < 14; i++) put(root, 'old_tyre', 'old_tyre', -W / 2 + 1 + (i % 7) * 0.75, 0.02 + Math.floor(i / 7) * 0.22, -D + 0.6, i);
     if (!own || eq.includes('gumi')) { put(root, 'old_tyre', 'old_tyre', W / 2 - 0.8, 0.02, -2, 0); put(root, 'old_tyre', 'old_tyre', W / 2 - 0.8, 0.22, -2, 0.5); put(root, 'rusted_wheel_rim_01', 'rusted_wheel_rim_01', W / 2 - 1.6, 0.02, -1.6, 0); }
     if (own && eq.includes('fenyezo')) { // paint booth annex on the side
       const bx = W / 2 + 4.5; b.box(8, 4.2, 10, m.panel, bx, 0, -D / 2); b.box(8.3, 0.25, 10.3, m.tin, bx, 4.2, -D / 2);
       b.box(0.9, 1.4, 0.9, m.galv, bx, 4.45, -D / 2 - 2); b.cyl(0.25, 2.2, m.galv, bx + 2, 4.45, -D / 2 + 2);
       const sb = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.6), textSign('FÉNYEZŐ', '', 4.2, 0.6)); sb.position.set(bx, 3.3, -D / 2 + 5.17); root.add(sb);
     }
-    const name = own ? spec.company || 'Saját szerviz' : 'Kovács és Fia', sub = own ? 'Autójavító műhely · Szerviz' : 'Autójavító · Szerviz · Műszaki vizsga';
+    const name = own ? spec.company || 'Saját szerviz' : spec.sign || 'Kovács és Fia', sub = own ? 'Autójavító műhely · Szerviz' : spec.sub || 'Autójavító · Szerviz · Műszaki vizsga';
     const sg = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(9, W - 2), 1.2), textSign(name, sub, Math.min(9, W - 2), 1.2)); sg.position.set(0, 4.6, 0.17); root.add(sg);
     put(root, 'industrial_wall_lamp', 'industrial_wall_lamp', -W / 2 + 2, 4.3, 0.17, 0); put(root, 'industrial_wall_lamp', 'industrial_wall_lamp', W / 2 - 2, 4.3, 0.17, 0);
     chainFence(b, [[-W / 2 - 8, 2], [-W / 2 - 8, 22], [W / 2 + 10, 22], [W / 2 + 10, 2]]);
     const yard = []; for (let i = 0; i < Math.max(4, Math.ceil(W / 4.2)); i++) yard.push([-W / 2 + 2 + i * 4.2, 0.02, 9, -Math.PI / 2]);
     if (own) slots.push(...yard); else others.push(...yard.map(p => [p[0], 0, p[2], p[3] + (rnd() - 0.5) * 0.1]));
+    if (spec.wrecks) for (let i = 0; i < 8; i++) others.push([-W / 2 - 4 + (i % 4) * 4.4, 0, 14 + Math.floor(i / 4) * 5, -Math.PI / 2 + (rnd() - 0.5) * 0.6]);
     streetLamp(root, -W / 2 - 3, 6, 0, lights);
     put(root, 'tree_small_02', null, W / 2 + 4, 0, 16, 1, 1.4);
     focus = { target: [own && eq.includes('fenyezo') ? 3 : 0, 1.6, -2], dist: 14 + W * 0.75, theta: 0.3, phi: 1.12, thetaNarrow: 0.5 }; bounds = 30 + W; maxDist = 30 + W * 1.5;

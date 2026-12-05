@@ -1,6 +1,7 @@
 // Game state, time and every player action. No DOM in here.
 import { MODEL, MAKES, FIRST_NAMES, LAST_NAMES, FAULT, COMPONENTS, DIY } from '../data/catalog.js';
 import { makeRng, pick, wpick, generateCar, value, overall, sellerClaim, addFault, newId, setNextId, getNextId, carName, hiddenFaults, faultName, modelOf, drivable, damageKind, baseValue } from './cars.js';
+import { VENUES, TIERS, TYPES, SMALL_NO, SMALL_NO_COMP, isOpen, nextOpen, addOpenHours, hoursText } from '../data/venues.js';
 import { DISTRICTS, DISTRICT, spotIn, route, tripMinutes, tripCost, MODES, streetAt, places, spotInTown, roadNameAt, modeName } from './world.js';
 
 export const SAVE_KEY = 'sg-save';
@@ -69,7 +70,8 @@ for (const d of Object.values(PROPERTIES)) {
   d.locShort = d.town ? d.town : `${d.d} ker.`;
   d.gov = d.county ? `${d.county} Vármegyei Kormányhivatal` : 'Budapest Főváros Kormányhivatala';
 }
-export const SHOP = { name: 'Kovács és Fia Autójavító', d: 'XIV.', x: 37.4, z: -14.0, street: 'Szugló utca' };
+export const SHOP = VENUES.kovacs; // the default repair shop, for old saves
+export { VENUES, TIERS, TYPES, isOpen, nextOpen, hoursText };
 
 export const DIFFICULTIES = {
   hard: { name: 'Nehéz', money: 2000, home: 'lakas-viii', props: ['lakas-viii'],
@@ -172,7 +174,7 @@ function dropRemovedModels(s) {
 
 // Saves from before the real map: move every position onto real Budapest.
 function migrateGeo() {
-  const posOf = d => d.kind === 'prop' ? PROPERTIES[d.id] : d.kind === 'shop' ? SHOP : d.kind === 'listing' && listing(d.id) ? listing(d.id) : PROPERTIES[S.props[0].id];
+  const posOf = d => d.kind === 'prop' ? PROPERTIES[d.id] : d.kind === 'venue' ? VENUES[d.id] : d.kind === 'shop' ? SHOP : d.kind === 'listing' && listing(d.id) ? listing(d.id) : PROPERTIES[S.props[0].id];
   for (const l of S.listings) { if (l.town) continue; const sp = spotIn(DISTRICT[l.district] || DISTRICTS[4], rnd); l.x = sp.x; l.z = sp.z; l.street = streetAt(sp.x, sp.z); }
   const t = S.player.task;
   if (t && t.type === 'trip') { const p = posOf(t.dest); t.pts = [{ x: p.x, z: p.z }, { x: p.x, z: p.z }]; S.player.at = { kind: 'travel', x: p.x, z: p.z }; }
@@ -201,12 +203,14 @@ export function playerPos() {
   const a = S.player.at;
   if (a.kind === 'prop') return PROPERTIES[a.id];
   if (a.kind === 'listing') { const l = listing(a.id); return l ? { x: l.x, z: l.z } : { x: a.x, z: a.z }; }
+  if (a.kind === 'venue') return VENUES[a.id];
   if (a.kind === 'shop') return SHOP;
   return { x: a.x, z: a.z };
 }
 export function placeName(at) {
   if (at.kind === 'prop') return `${PROPERTIES[at.id].name}, ${PROPERTIES[at.id].town || PROPERTIES[at.id].d + ' kerület'}`;
   if (at.kind === 'listing') { const l = listing(at.id); return l ? `${l.seller.name}, ${l.street ? l.street + ', ' : ''}${l.town || l.district + ' kerület'}` : 'Eladó címe'; }
+  if (at.kind === 'venue') { const v = VENUES[at.id]; return `${v.name}, ${v.street}, ${v.locShort}`; }
   return 'Úton';
 }
 // Is the personal car where the player is?
@@ -334,16 +338,31 @@ export function goToProp(id, mode, driveCarId) {
   log(`Elindultál ide: ${p.name} (${p.locShort}). Kb. ${m} perc.`);
   return { ok: true };
 }
+export function goToVenue(id, mode) {
+  if (busy()) return { err: 'Most nem indulhatsz el.' };
+  const v = VENUES[id]; if (!v) return { err: 'Nincs ilyen hely.' };
+  const { opts } = travelOptions(v); if (!opts[mode]) return { err: 'Ez a közlekedési mód most nem elérhető.' };
+  const m = startTrip(v, mode, { kind: 'venue', id });
+  log(`Elindultál ide: ${v.name} (${v.locShort}). Kb. ${m} perc.${isOpen(v, S.t + m * MIN) ? '' : ' Figyelem: mire odaérsz, zárva lesz.'}`);
+  return { ok: true };
+}
+export const atVenue = type => { const a = S.player.at; return a.kind === 'venue' && !busy() && (!type || VENUES[a.id].type === type) ? VENUES[a.id] : null; };
 function playerPosRaw() { const p = playerPos(); return { x: p.x, z: p.z }; }
 
 function arrive(task) {
   const dest = task.dest;
   const drv = task.drivingId && car(task.drivingId);
+  const carried = task.carried && car(task.carried); // on a trailer or tow truck
+  if (carried && dest.kind === 'prop') carried.place = { kind: 'prop', id: dest.id };
   if (dest.kind === 'prop') {
     S.player.at = { kind: 'prop', id: dest.id };
     if (drv) drv.place = { kind: 'prop', id: dest.id };
     log(`Megérkeztél: ${PROPERTIES[dest.id].name}.`);
     if (drv && !drv.personal && hiddenFaults(drv).length && rnd() < 0.3) revealRandom(drv, 'Útközben');
+  } else if (dest.kind === 'venue') {
+    const v = VENUES[dest.id];
+    S.player.at = { kind: 'venue', id: dest.id };
+    log(isOpen(v, S.t) ? `Megérkeztél: ${v.name}.` : `Megérkeztél: ${v.name}, de most zárva van. Nyitvatartás: ${hoursText(v)}.`, isOpen(v, S.t) ? 'info' : 'warn', { open: { venue: v.id } });
   } else if (dest.kind === 'listing') {
     const l = listing(dest.id);
     const last = task.pts[task.pts.length - 1];
@@ -405,7 +424,13 @@ export function haggle(id, amount) {
 export function buyOptions(id) {
   const l = listing(id);
   const props = S.props.map(p => { const r = route(l, PROPERTIES[p.id]); return { id: p.id, name: PROPERTIES[p.id].name, free: freeSlots(p.id), km: r.km, tow: towCost(r.km) }; });
-  return { props, canDrive: !carHere() && drivable(l.car, true), broken: !drivable(l.car, true) };
+  return { props, canDrive: !carHere() && drivable(l.car, true), broken: !drivable(l.car, true), own: ownTransport() };
+}
+// Own transport for a bought car: a tow truck (if the player did not come by their own car) or a trailer behind it.
+export function ownTransport() {
+  if (carHere() && hasVehicle('utanfuto')) return { type: 'utanfuto', name: 'Utánfutóval, a saját autóddal húzva', slow: 1.2, perKm: 0.28 };
+  if (!carHere() && hasVehicle('mento')) return { type: 'mento', name: 'Saját autómentővel', slow: 1.15, perKm: 0.35 };
+  return null;
 }
 export const towCost = km => Math.round(55 + km * 2.4);
 
@@ -416,6 +441,7 @@ export function buy(id, price, how, destPropId) {
   if (price < l.ask && !l.agreed && !(l.counter && price >= l.counter)) return { err: 'Előbb egyezz meg az árban.' };
   if (S.money < price) return { err: 'Nincs elég pénzed.' };
   if (freeSlots(destPropId) <= 0) return { err: 'Nincs szabad hely ott, ahová vinnéd.' };
+  if (how === 'own' && !ownTransport()) return { err: 'Nincs autómentőd vagy utánfutód ehhez.' };
   if (how === 'drive' && carHere()) return { err: 'A saját autóddal jöttél: az új autót trélerrel kell elvinni.' };
   if (how === 'drive' && !drivable(l.car, true)) return { err: 'Ez az autó nem menetképes, csak trélerrel vihető el.' };
   const c = l.car;
@@ -425,7 +451,18 @@ export function buy(id, price, how, destPropId) {
   S.cars.push(c);
   S.stats.bought++;
   log(`Megvetted: ${carName(c)} (${c.year}) ${eur(price)} összegért.`, 'good');
-  if (how === 'tow') {
+  if (how === 'own') {
+    const o = ownTransport(); if (!o) return { err: 'Nincs autómentőd vagy utánfutód ehhez.' };
+    const r = route(l, PROPERTIES[destPropId]), min = Math.round(tripMinutes(r.km, 'car') * o.slow), cost = Math.round(r.km * o.perKm);
+    if (cost) pay(cost, `Üzemanyag (${o.name.toLowerCase()}, ${r.km.toFixed(1)} km)`);
+    const pc = carHere() ? personalCar() : null;
+    if (pc) { pc.place = { kind: 'player' }; pc.km += Math.round(r.km); }
+    c.place = { kind: 'player' };
+    S.player.task = { type: 'trip', mode: 'car', pts: r.pts, start: S.t, end: S.t + min * MIN, dest: { kind: 'prop', id: destPropId }, drivingId: pc ? pc.id : null, carried: c.id, bridge: r.bridge };
+    S.player.at = { kind: 'travel', x: l.x, z: l.z };
+    log(`${o.name} viszed: ${carName(c)}. Kb. ${min} perc.`);
+    emit('trip');
+  } else if (how === 'tow') {
     const r = route(l, PROPERTIES[destPropId]);
     const cost = towCost(r.km);
     pay(cost, `Trélerszállítás: ${carName(c)}`); c.spent = (c.spent || 0) + cost;
@@ -475,63 +512,103 @@ function canWorkOn(c) {
   return null;
 }
 
-// The outside shop is booked up: the first free date is usually three days out, in busy weeks a whole week.
+// Outside repair shops and tyre shops. Each has opening hours, a price level, a waiting list, and the small ones
+// do not take on everything and sometimes botch a job.
 export const SHOP_PICKUP = 40;
-export function shopDate() {
-  const d = new Date(S.t); d.setDate(d.getDate() + (S.shopWait || 3)); d.setHours(8, 0, 0, 0);
-  if (d.getDay() === 0) d.setDate(d.getDate() + 1);
-  return d.getTime();
+export const shopTier = v => v.type === 'gumis' ? { name: 'Gumiszerviz', price: 0.8, speed: 0.6, botch: 0.02 } : TIERS[v.tier];
+const isTyreJob = (c, it) => it.type === 'comp' ? it.comp === 'gumi' : FAULT[c.faults[it.idx].id].comp === 'gumi';
+// null if this shop does the job, otherwise why not
+export function shopRefuses(v, c, it) {
+  if (v.type === 'gumis') return isTyreJob(c, it) ? null : 'csak gumis munkát vállal';
+  if (v.type !== 'szerviz') return 'nem szerviz';
+  if (v.tier === 'kis') {
+    if (it.type === 'fault' && SMALL_NO.includes(c.faults[it.idx].id)) return 'ezt nem vállalja';
+    if (it.type === 'comp' && SMALL_NO_COMP.includes(it.comp)) return 'ezt nem vállalja';
+  }
+  return null;
 }
-function shopWork(c, items) {
+const kmBetween = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) * 0.13;
+// Collecting and returning the car: free-ish in town, more from far away.
+export function pickupFee(v, c) {
+  const from = c.place.kind === 'prop' ? PROPERTIES[c.place.id] : v, km = kmBetween(from, v);
+  return Math.round(((v.type === 'gumis' ? 25 : SHOP_PICKUP) + Math.max(0, km - 15) * 1.6) / 5) * 5;
+}
+export function shopDate(v = SHOP) {
+  const tr = shopTier(v);
+  if (v.type === 'gumis') return nextOpen(v, Math.max(S.t + 2 * HOUR, (S.vwait && S.vwait[v.id]) ? S.t + DAY : 0));
+  const days = (S.vwait && S.vwait[v.id]) || tr.wait;
+  const d = new Date(S.t); d.setDate(d.getDate() + days); d.setHours(0, 0, 0, 0);
+  return nextOpen(v, d.getTime());
+}
+function shopWork(c, items, v = SHOP) {
+  const tr = shopTier(v);
   let cost = 0, hours = 0; const work = [];
   for (const it of items) {
     if (it.type === 'fault') { const f = c.faults[it.idx]; if (!f || f.fixed) continue; const q = repairQuote(c, it.idx); cost += q.cost; hours += q.hours; work.push(it); }
     else { const q = refurbQuote(c, it.comp); if (q) { cost += q.cost; hours += q.hours; work.push({ ...it, target: q.target }); } }
   }
-  return { cost, hours, work };
+  return { cost: Math.round(cost * tr.price / 10) * 10, hours: Math.max(1, Math.round(hours * tr.speed)), work };
+}
+export function shopQuote(c, items, venueId) {
+  const v = VENUES[venueId] || SHOP, no = items.map(it => shopRefuses(v, c, it)).filter(Boolean);
+  const { cost, hours } = shopWork(c, items, v);
+  return { v, cost, hours, pickup: pickupFee(v, c), at: shopDate(v), refused: items.filter(it => shopRefuses(v, c, it)), no };
 }
 // items: [{type:'fault', idx}|{type:'comp', comp}]. Books the first free date; the shop collects the car then and
 // is paid when it collects it.
-export function sendToShop(carId, items) {
+export function sendToShop(carId, items, venueId = 'kovacs') {
   const c = car(carId); const why = canWorkOn(c); if (why) return { err: why };
+  const v = VENUES[venueId]; if (!v) return { err: 'Nincs ilyen szerviz.' };
   if (c.booking) return { err: `Erre az autóra már van szervizidőpontod: ${fmtDate(c.booking.at)}.` };
   if (!items.length) return { err: 'Válassz legalább egy munkát.' };
-  const { cost, work } = shopWork(c, items), at = shopDate();
-  c.booking = { at, items: work.map(w => (w.type === 'fault' ? { type: 'fault', idx: w.idx } : { type: 'comp', comp: w.comp })) };
-  log(`Szervizidőpont: ${fmtDate(at)}, ${carName(c)}. Akkor jönnek érte; a javítás (kb. ${eur(cost + SHOP_PICKUP)} szállítással) akkor fizetendő.`);
+  const bad = items.filter(it => shopRefuses(v, c, it));
+  if (bad.length) return { err: `${v.name}: ${bad.length} kiválasztott munkát nem vállal (${shopRefuses(v, c, bad[0])}). Válassz másik szervizt, vagy vedd ki ezeket.` };
+  const { cost, work } = shopWork(c, items, v), at = shopDate(v), fee = pickupFee(v, c);
+  c.booking = { at, venue: v.id, items: work.map(w => (w.type === 'fault' ? { type: 'fault', idx: w.idx } : { type: 'comp', comp: w.comp })) };
+  log(`Szervizidőpont: ${v.name}, ${fmtDate(at)}, ${carName(c)}. Akkor jönnek érte; a javítás (kb. ${eur(cost + fee)} szállítással) akkor fizetendő.`);
   emit('cars');
   return { ok: true, at };
 }
 export function cancelBooking(carId) { const c = car(carId); if (c && c.booking) { c.booking = null; log(`Lemondtad a szervizidőpontot: ${carName(c)}.`); emit('cars'); } return { ok: true }; }
 function startShop(c) {
-  const b = c.booking;
+  const b = c.booking, v = VENUES[b.venue] || SHOP;
   if (c.place.kind === 'transit') return; // they wait until it arrives
   c.booking = null;
   const drop = why => log(`Elmaradt a szervizidőpont (${carName(c)}): ${why}`, 'warn', { open: { car: c.id } });
   if (c.place.kind !== 'prop') return drop('az autó nem volt a helyén.');
   if (saleOf(c.id)) return drop('az autó meg van hirdetve.');
-  const { cost, hours, work } = shopWork(c, b.items);
+  const { cost, hours, work } = shopWork(c, b.items, v), fee = pickupFee(v, c);
   if (!work.length) return drop('már nincs rajta elvégezni való munka.');
-  if (S.money < cost + SHOP_PICKUP) return drop(`nem volt elég pénzed (${eur(cost + SHOP_PICKUP)} kellett volna).`);
-  pay(cost + SHOP_PICKUP, `Szerviz: ${carName(c)} (${work.length} tétel, szállítással)`); c.spent = (c.spent || 0) + cost + SHOP_PICKUP;
-  const until = addWorkHours(S.t + HOUR, hours);
-  c.place = { kind: 'shop', until, back: c.place.id, work };
+  if (S.money < cost + fee) return drop(`nem volt elég pénzed (${eur(cost + fee)} kellett volna).`);
+  pay(cost + fee, `${v.name}: ${carName(c)} (${work.length} tétel, szállítással)`); c.spent = (c.spent || 0) + cost + fee;
+  const tr = shopTier(v);
+  for (const w of work) w.botch = rnd() < tr.botch;
+  const until = addOpenHours(v, S.t + HOUR, hours);
+  c.place = { kind: 'shop', until, back: c.place.id, work, venue: v.id };
   if (c.id === S.player.carId) log('Figyelem: a saját autód szervizben van, addig tömegközlekedéssel jársz.', 'warn');
-  log(`Elvitték szervizbe: ${carName(c)}. Elkészül: ${fmtDate(until)}.`, 'info', { open: { car: c.id } });
+  log(`Elvitték ide: ${v.name}, ${carName(c)}. Elkészül: ${fmtDate(until)}.`, 'info', { open: { car: c.id } });
   emit('cars');
 }
 
 function finishShop(c) {
-  const w = c.place.work, back = c.place.back;
+  const w = c.place.work, back = c.place.back, v = VENUES[c.place.venue] || SHOP, bad = [];
   for (const it of w) {
-    if (it.type === 'fault') { const f = c.faults[it.idx]; if (f && !f.fixed) { f.fixed = true; f.known = true; c.comps[FAULT[f.id].comp] = Math.min(100, c.comps[FAULT[f.id].comp] + FAULT[f.id].hit); if (FAULT[f.id].odo) { /* nothing to fix, it is history */ } c.history.push({ t: S.t, text: `Javítva: ${faultName(f)}` }); } }
-    else { c.comps[it.comp] = Math.max(c.comps[it.comp], it.target); c.history.push({ t: S.t, text: `Felújítva: ${COMPONENTS[it.comp].name}` }); }
+    if (it.type === 'fault') {
+      const f = c.faults[it.idx]; if (!f || f.fixed) continue;
+      if (it.botch) { f.known = true; bad.push(faultName(f)); continue; }
+      f.fixed = true; f.known = true; c.comps[FAULT[f.id].comp] = Math.min(100, c.comps[FAULT[f.id].comp] + FAULT[f.id].hit); c.history.push({ t: S.t, text: `Javítva: ${faultName(f)}` });
+    } else {
+      const target = it.botch ? it.target - 12 : it.target;
+      c.comps[it.comp] = Math.max(c.comps[it.comp], target); c.history.push({ t: S.t, text: `Felújítva: ${COMPONENTS[it.comp].name}` });
+      if (it.botch) bad.push(`${COMPONENTS[it.comp].name} felújítása (gyengébb lett a vártnál)`);
+    }
   }
   // Mechanics sometimes find more while the car is on the lift.
   const hid = hiddenFaults(c);
-  if (hid.length && rnd() < 0.7) { const f = pick(rnd, hid); f.known = true; log(`A szerelő talált egy újabb hibát a(z) ${carName(c)} autón: ${faultName(f)} (kb. ${eur(f.cost)}).`, 'warn', { open: { car: c.id } }); }
+  if (v.type === 'szerviz' && hid.length && rnd() < (v.tier === 'nagy' ? 0.85 : v.tier === 'kis' ? 0.5 : 0.7)) { const f = pick(rnd, hid); f.known = true; log(`A szerelő (${v.name}) talált egy újabb hibát a(z) ${carName(c)} autón: ${faultName(f)} (kb. ${eur(f.cost)}).`, 'warn', { open: { car: c.id } }); }
   c.place = { kind: 'prop', id: back };
-  log(`Elkészült és visszaszállították: ${carName(c)}.`, 'good', { open: { car: c.id } });
+  if (bad.length) log(`Visszahozták, de nem lett rendesen megcsinálva (${v.name}): ${bad.join(', ')}. ${carName(c)}`, 'bad', { open: { car: c.id } });
+  else log(`Elkészült és visszaszállították: ${carName(c)} (${v.name}).`, 'good', { open: { car: c.id } });
 }
 
 export function detail(carId) {
@@ -571,9 +648,99 @@ export const NO_STREET = 'Az utcán nem szerelhetsz. Ehhez garázs, telephely va
 export function diyQuote(c, idx) {
   const f = c.faults[idx], d = f && !f.fixed && f.known && DIY[f.id]; if (!d) return null;
   const [h, need] = d, lvl = diyLevel();
-  const parts = Math.max(0, Math.round((f.cost * 0.5 - (f.diyCredit || 0)) / 10) * 10);
-  const botch = lvl < need ? null : BOTCH[need] * BOTCH_SKILL[Math.min(3, lvl - need)];
-  return { parts, hours: workHours(h, c.place.id), need, locked: lvl < need, botch, place: c.place.kind === 'prop' && canDiyAt(c.place.id) };
+  const parts = partsPrice(c, idx);
+  const used = f.parts && f.parts.src === 'bontott';
+  const botch = lvl < need ? null : Math.min(0.6, BOTCH[need] * BOTCH_SKILL[Math.min(3, lvl - need)] + (used ? 0.05 : 0));
+  return { parts, have: partsReady(f), coming: f.parts && !partsReady(f) ? f.parts.at : 0, used, hours: workHours(h, c.place.id), need, locked: lvl < need, botch, place: c.place.kind === 'prop' && canDiyAt(c.place.id) };
+}
+
+// ---------- Parts for the player's own work ----------
+// New parts from a parts store (in person, or delivered for a fee), used ones from a scrapyard (cheaper, a little riskier).
+// Big parts can only be carried home in a van.
+export const USED_PARTS = 0.55;
+export const partsReady = f => !!(f && f.parts && (!f.parts.at || f.parts.at <= S.t));
+export const bulky = f => f.cost >= 700 || (['motor', 'valto', 'karossz'].includes(FAULT[f.id].comp) && f.cost >= 400);
+export function partsPrice(c, idx, v) {
+  const f = c.faults[idx], k = v ? (v.type === 'bonto' ? USED_PARTS : v.price || 1) : 1;
+  return Math.max(0, Math.round((f.cost * 0.5 * k - (f.diyCredit || 0)) / 10) * 10);
+}
+// Known faults on the player's cars the player could fix, with no parts yet.
+export function partsNeeded() {
+  const out = [];
+  for (const c of S.cars) c.faults.forEach((f, i) => { if (f.known && !f.fixed && DIY[f.id] && !f.parts) out.push({ c, i, f }); });
+  return out;
+}
+const deliverAt = v => { const d = new Date(S.t); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return addOpenHours(v, nextOpen(v, d.getTime()), 2); };
+export const deliverFee = (v, c) => Math.round(((v.deliver || 15) + (c.place.kind === 'prop' ? Math.max(0, kmBetween(v, PROPERTIES[c.place.id]) - 20) * 0.6 : 0)) / 5) * 5;
+// The nearest parts store that delivers to where the car is.
+export function nearestStore(c) {
+  const at = c.place.kind === 'prop' ? PROPERTIES[c.place.id] : playerPos();
+  return Object.values(VENUES).filter(v => v.type === 'alkatresz').sort((a, b) => kmBetween(a, at) - kmBetween(b, at))[0];
+}
+export function orderParts(carId, idx, storeId) {
+  const c = car(carId), f = c && c.faults[idx]; if (!f || f.fixed || !DIY[f.id]) return { err: 'Ehhez nincs mit rendelni.' };
+  if (f.parts) return { err: 'Az alkatrész már megvan vagy úton van.' };
+  const v = VENUES[storeId] || nearestStore(c), price = partsPrice(c, idx, v), fee = deliverFee(v, c);
+  if (S.money < price + fee) return { err: `Nincs elég pénzed (${eur(price + fee)}).` };
+  pay(price + fee, `Alkatrész-rendelés (${v.name}): ${carName(c)}, ${FAULT[f.id].name.toLowerCase()}`); c.spent = (c.spent || 0) + price + fee;
+  f.parts = { src: 'új', paid: price, at: deliverAt(v) }; f.diyCredit = 0;
+  log(`Megrendelted az alkatrészt (${v.name}). Kiszállítás: ${fmtDate(f.parts.at)}, oda, ahol az autó áll.`);
+  emit('cars'); return { ok: true };
+}
+export function buyPartsHere(carId, idx) {
+  const v = atVenue(); if (!v || (v.type !== 'alkatresz' && v.type !== 'bonto')) return { err: 'Alkatrészt boltban vagy bontóban vehetsz.' };
+  if (!isOpen(v, S.t)) return { err: `Zárva van. Nyitvatartás: ${hoursText(v)}.` };
+  const c = car(carId), f = c && c.faults[idx]; if (!f || f.fixed || !DIY[f.id]) return { err: 'Ehhez nincs mit venni.' };
+  if (f.parts) return { err: 'Ez már megvan.' };
+  if (v.type === 'bonto' && ['elektr'].includes(FAULT[f.id].comp)) return { err: 'Ilyet a bontóban nem találnak.' };
+  if (bulky(f) && !hasVehicle('furgon')) return { err: 'Ez nagy, nehéz alkatrész: csak furgonnal viheted el. Bérelj egyet, vagy kérj házhoz szállítást.' };
+  const price = partsPrice(c, idx, v);
+  if (S.money < price) return { err: `Nincs elég pénzed (${eur(price)}).` };
+  pay(price, `${v.type === 'bonto' ? 'Bontott alkatrész' : 'Alkatrész'} (${v.name}): ${carName(c)}, ${FAULT[f.id].name.toLowerCase()}`); c.spent = (c.spent || 0) + price;
+  f.parts = { src: v.type === 'bonto' ? 'bontott' : 'új', paid: price }; f.diyCredit = 0;
+  log(`Megvetted: ${FAULT[f.id].name.toLowerCase()} alkatrészei (${carName(c)}), ${eur(price)}.`, 'good');
+  emit('cars'); return { ok: true };
+}
+
+// ---------- Commercial vehicles: bought or rented ----------
+export const FLEET = {
+  furgon:   { name: 'Furgon (kisteherautó)', buy: 9500, rent: 45, monthly: 70, note: 'Nagy alkatrészeket (motor, váltó, karosszériaelemek) magad hozhatsz el a boltból vagy a bontóból.' },
+  mento:    { name: 'Autómentő (platós)', buy: 32000, rent: 130, monthly: 220, note: 'Megvett autót magad szállíthatsz el akkor is, ha nem menetképes: csak üzemanyag kell. Akkor használható, ha nem a saját autóddal mentél.' },
+  utanfuto: { name: 'Autószállító utánfutó', buy: 2900, rent: 35, monthly: 20, note: 'A saját autóddal húzva elhozhatsz egy megvett autót (nem menetképeset is), ha a saját autóddal mentél.' },
+};
+export const hasVehicle = type => (S.fleet || []).some(f => f.type === type && (f.own === 'saját' || f.until > S.t));
+export function fleetPrice(v, type, what) { const F = FLEET[type]; return what === 'buy' ? Math.round(F.buy * (v.id === 'haszon-x' ? 0.95 : 1) / 50) * 50 : Math.round(F.rent * (v.id === 'haszon-xx' ? 0.9 : 1)); }
+export function rentVehicle(type, days) {
+  const v = atVenue('haszon'); if (!v) return { err: 'Ehhez a haszonjármű-telepen kell lenned.' };
+  if (!isOpen(v, S.t)) return { err: `Zárva van. Nyitvatartás: ${hoursText(v)}.` };
+  if (!FLEET[type] || !(days > 0)) return { err: 'Válassz járművet és időtartamot.' };
+  S.fleet ||= [];
+  const cur = S.fleet.find(f => f.type === type);
+  if (cur && cur.own === 'saját') return { err: 'Ilyen járműved már van.' };
+  const cost = fleetPrice(v, type, 'rent') * days;
+  if (S.money < cost) return { err: `Nincs elég pénzed (${eur(cost)}).` };
+  pay(cost, `Bérlés (${v.name}): ${FLEET[type].name}, ${days} nap`);
+  if (cur && cur.until > S.t) cur.until += days * DAY; else { S.fleet = S.fleet.filter(f => f !== cur); S.fleet.push({ type, own: 'bérelt', until: S.t + days * DAY }); }
+  log(`Kibérelted: ${FLEET[type].name}, ${fmtDate(S.fleet.find(f => f.type === type).until)}-ig.`, 'good');
+  emit('props'); return { ok: true };
+}
+export function buyVehicle(type) {
+  const v = atVenue('haszon'); if (!v) return { err: 'Ehhez a haszonjármű-telepen kell lenned.' };
+  if (!isOpen(v, S.t)) return { err: `Zárva van. Nyitvatartás: ${hoursText(v)}.` };
+  S.fleet ||= [];
+  if (S.fleet.some(f => f.type === type && f.own === 'saját')) return { err: 'Ilyen járműved már van.' };
+  const cost = fleetPrice(v, type, 'buy'); if (S.money < cost) return { err: `Nincs elég pénzed (${eur(cost)}).` };
+  pay(cost, `Vásárlás (${v.name}): ${FLEET[type].name}`);
+  S.fleet = S.fleet.filter(f => f.type !== type); S.fleet.push({ type, own: 'saját', since: S.t, paid: cost });
+  log(`Megvetted: ${FLEET[type].name}. Havi fenntartás (biztosítás, adó, szerviz): ${eur(FLEET[type].monthly)}.`, 'good');
+  emit('props'); return { ok: true };
+}
+export function sellVehicle(type) {
+  const v = atVenue('haszon'); if (!v) return { err: 'Eladni a haszonjármű-telepen tudod.' };
+  const f = (S.fleet || []).find(x => x.type === type && x.own === 'saját'); if (!f) return { err: 'Ilyen saját járműved nincs.' };
+  const back = Math.round(f.paid * Math.max(0.4, 0.75 - (S.t - f.since) / (365 * DAY) * 0.12) / 50) * 50;
+  earn(back, `Eladva (${v.name}): ${FLEET[type].name}`); S.fleet = S.fleet.filter(x => x !== f);
+  log(`Eladtad: ${FLEET[type].name}, ${eur(back)}.`); emit('props'); return { ok: true, back };
 }
 function startOwnWork(c) {
   const why = canWorkOn(c); if (why) return why;
@@ -586,13 +753,12 @@ export function diyRepair(carId, idx) {
   const c = car(carId), why = startOwnWork(c); if (why) return { err: why };
   const q = diyQuote(c, idx); if (!q) return { err: 'Ezt a munkát nem tudod magad elvégezni.' };
   if (q.locked) return { err: `Ehhez még kevés a tapasztalatod: ${DIY_LEVELS[q.need].name.toLowerCase()} szint kell.` };
-  if (S.money < q.parts) return { err: `Nincs elég pénzed az alkatrészekre (${eur(q.parts)}).` };
-  const f = c.faults[idx], F = FAULT[f.id];
-  if (q.parts) { pay(q.parts, `Alkatrészek: ${carName(c)} (${F.name.toLowerCase()})`); c.spent = (c.spent || 0) + q.parts; }
-  f.diyCredit = 0;
+  const f = c.faults[idx];
+  if (!q.have) return { err: q.coming ? `Az alkatrész még úton van: ${fmtDate(q.coming)}.` : 'Előbb szerezd be az alkatrészt: rendeld meg házhoz, vagy vedd meg egy alkatrészboltban vagy bontóban.' };
+  const paid = f.parts.paid || 0; f.parts = null;
   // the outcome is decided now but the player learns it when the work is done
-  S.player.task = { type: 'diy', end: S.t + q.hours * HOUR, label: `Szerelés: ${carName(c)}`, carId, idx, hours: q.hours, parts: q.parts, need: q.need, ok: rnd() >= q.botch };
-  log(`Nekiálltál: ${faultName(f)} (${q.hours} óra${q.parts ? `, alkatrész ${eur(q.parts)}` : ''}).`);
+  S.player.task = { type: 'diy', end: S.t + q.hours * HOUR, label: `Szerelés: ${carName(c)}`, carId, idx, hours: q.hours, need: q.need, ok: rnd() >= q.botch, parts: paid };
+  log(`Nekiálltál: ${faultName(f)} (${q.hours} óra).`);
   emit('cars');
   return { ok: true };
 }
@@ -631,10 +797,18 @@ export const dismantleHours = c => workHours(10 + 3 * MAKES[modelOf(c).make].cls
 export const PART_SALE_DAYS = 12; // on average, one part's ad finds a buyer in this many days
 
 // A scrapyard buys it whole, wherever it stands, and tows it away.
-export function sellToYard(carId) {
+export const YARDS = () => Object.values(VENUES).filter(v => v.type === 'bonto');
+// What a scrapyard pays: its share of the parts' value plus the scrap, less towing from far away.
+export function yardOffer(c, v) {
+  const from = c.place.kind === 'prop' ? PROPERTIES[c.place.id] : v, tow = Math.round(Math.max(0, kmBetween(from, v) - 25) * 1.8 / 10) * 10;
+  return Math.max(0, Math.round((partsOf(c).reduce((s, p) => s + p.value, 0) * v.pay + scrapValue(c)) / 10) * 10 - tow);
+}
+export const bestYard = c => YARDS().map(v => ({ v, price: yardOffer(c, v) })).sort((a, b) => b.price - a.price)[0];
+export function sellToYard(carId, yardId) {
   const c = car(carId); if (!c || c.place.kind !== 'prop') return { err: 'Az autónak az egyik helyeden kell állnia.' };
   if (c.id === S.player.carId) return { err: 'Ezzel az autóval jársz. Előbb válassz másikat.' };
-  sellCar(c, yardPrice(c), 'Eladva bontónak');
+  const v = VENUES[yardId] || bestYard(c).v;
+  sellCar(c, yardOffer(c, v), `Eladva bontónak (${v.name})`);
   return { ok: true };
 }
 // The player takes it apart; the parts go on sale one by one, the shell to the scrap merchant.
@@ -667,7 +841,8 @@ function sellParts() {
 }
 export function sellPartsToYard() {
   const ps = S.parts || []; if (!ps.length) return { err: 'Nincs eladó alkatrészed.' };
-  const v = Math.round(ps.reduce((s, p) => s + p.value, 0) * 0.5 / 10) * 10;
+  const best = Math.max(...YARDS().map(y => y.pay));
+  const v = Math.round(ps.reduce((s, p) => s + p.value, 0) * best / 10) * 10;
   earn(v, `Megmaradt alkatrészek bontónak (${ps.length} tétel)`); S.stats.profit += v; S.parts = [];
   log(`A megmaradt alkatrészeket elvitte a bontó: ${eur(v)}.`);
   return { ok: true };
@@ -845,8 +1020,13 @@ function daily() {
     if (rnd() < 0.15) c.comps.gumi = Math.max(5, c.comps.gumi - 1);
   }
   sellParts();
-  // how booked up the outside shop is
-  S.shopWait = rnd() < 0.2 ? 7 : 3;
+  for (const f of [...(S.fleet || [])]) if (f.own === 'bérelt' && f.until <= S.t) { S.fleet = S.fleet.filter(x => x !== f); log(`Lejárt a bérlés, visszavitték: ${FLEET[f.type].name}.`); }
+  // how booked up each outside shop is today
+  S.vwait = {};
+  for (const v of Object.values(VENUES)) {
+    if (v.type === 'szerviz') { const tr = TIERS[v.tier]; if (rnd() < tr.busy[0]) S.vwait[v.id] = tr.busy[1]; }
+    else if (v.type === 'gumis' && rnd() < 0.3) S.vwait[v.id] = 1;
+  }
   hooks.daily.forEach(f => f());
   save();
 }
@@ -857,6 +1037,7 @@ function monthly() {
   for (const p of S.props) { const d = PROPERTIES[p.id]; if (p.own === 'bérelt' && d.rent) charge(d.rent, `Bérleti díj: ${d.name}`); }
   charge(LIVING_COST, 'Megélhetési költségek');
   charge(S.cars.length * CAR_FEE, `Biztosítás és adó (${S.cars.length} autó)`);
+  for (const f of S.fleet || []) if (f.own === 'saját') charge(FLEET[f.type].monthly, `Fenntartás (biztosítás, adó, szerviz): ${FLEET[f.type].name}`);
   hooks.monthly.forEach(f => f(charge));
   const total = lines.reduce((a, l) => a + l.amount, 0);
   log(`Havi költségek levonva: ${eur(total)}.`, 'warn');

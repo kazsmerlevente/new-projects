@@ -1,3 +1,4 @@
+import { VENUES, TYPES } from '../data/venues.js';
 // Top-down 2D map of Hungary, with Budapest in full detail, drawn from OpenStreetMap data (© OpenStreetMap contributors, ODbL).
 // Static layers are rendered into cached tiles; markers, routes and labels are drawn on top every frame.
 // World coordinates here are metres (game units × 100): x east, z south.
@@ -302,6 +303,9 @@ function glyph(g, type, x, y, s) { // simple white symbols
   else if (type === 'lot') { g.fillRect(-9, -7, 18, 15); g.fillStyle = 'rgba(0,0,0,.35)'; for (let i = 0; i < 3; i++) g.fillRect(-7 + i * 6, -5, 1.2, 11); }
   else if (type === 'wrench') { g.rotate(-0.7); g.fillRect(-1.8, -3, 3.6, 12); g.beginPath(); g.arc(0, -5, 5, 0, 7); g.fill(); g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(-1.5, -10, 3, 5); }
   else if (type === 'truck') { g.fillRect(-9, -3, 12, 7); g.fillRect(3, -1, 6, 5); g.fillStyle = '#222'; g.beginPath(); g.arc(-5, 5, 2, 0, 7); g.arc(5, 5, 2, 0, 7); g.fill(); }
+  else if (type === 'tyre') { g.lineWidth = 3.2; g.beginPath(); g.arc(0, 0, 6.5, 0, 7); g.stroke(); g.beginPath(); g.arc(0, 0, 2, 0, 7); g.fill(); }
+  else if (type === 'parts') { g.beginPath(); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, r = i % 2 ? 6 : 8.5; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.arc(0, 0, 2.6, 0, 7); g.fill(); }
+  else if (type === 'scrap') { g.beginPath(); g.moveTo(-9, 6); g.lineTo(-6, -2); g.lineTo(-1, 0); g.lineTo(2, -6); g.lineTo(9, -3); g.lineTo(8, 6); g.closePath(); g.fill(); }
   else if (type === 'person') { g.beginPath(); g.arc(0, -4, 3.2, 0, 7); g.fill(); g.beginPath(); g.arc(0, 6, 6, Math.PI, 0); g.fill(); }
   g.restore();
 }
@@ -467,7 +471,12 @@ function markers(g, now) {
     if (!owned && !offer && selected !== 'props' && selected !== id) continue;
     put(d.x, d.z, 'sq', owned ? '#d39b2a' : offer ? '#FF7A1A' : '#4d64a0', d.kind === 'utca' ? 'home' : d.kind === 'garázs' ? 'garage' : 'lot', selected === id ? 38 : 30, { prop: id }, offer ? `${d.name}: ${m.mode === 'eladó' ? 'eladó' : m.mode === 'kiadó' ? 'kiadó' : 'kiadó/eladó'}` : d.name, owned ? '#7a4f05' : offer ? '#a34a06' : '#2e3f6e');
   }
-  put(SHOP.x, SHOP.z, 'sq', '#b4472a', 'wrench', 28, null, SHOP.name, '#7b2b16');
+  // usable places: zoomed in, or when the places list or one of them is open
+  for (const v of Object.values(VENUES)) {
+    const sel = selected === v.id;
+    if (!sel && selected !== 'places' && mp > 9) continue;
+    const T = TYPES[v.type]; put(v.x, v.z, 'circle', T.col, T.glyph, sel ? 34 : 24, { venue: v.id }, sel || mp < 4 ? v.name : null, '#333');
+  }
   for (const c of S.cars) if (c.place.kind === 'transit') {
     const pl = c.place, to = PROPERTIES[pl.to], from = pl.from || to, key = c.id + '|' + from.x + '|' + from.z;
     if (!routeCache.has(key)) routeCache.set(key, route(from, to).pts);
