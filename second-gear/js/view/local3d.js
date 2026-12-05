@@ -29,6 +29,8 @@ function mats() {
     galv: new THREE.MeshStandardMaterial({ color: '#b9bec4', roughness: 0.5, metalness: 0.85 }),
     glass: new THREE.MeshPhysicalMaterial({ color: '#1b2229', roughness: 0.04, metalness: 0.2, clearcoat: 1, envMapIntensity: 1.4 }),
     glassLit: new THREE.MeshStandardMaterial({ color: '#2a2418', emissive: '#ffcf8a', emissiveIntensity: 0, roughness: 0.15 }),
+    // flats lit in the evening go dark one by one (see WIN_OFF); the last one is a dim warm night light that stays on
+    glassLitB: [0, 1, 2, 3, 4, 5, 6, 7].map(i => new THREE.MeshStandardMaterial({ color: '#2a2418', emissive: i === 7 ? '#ff9c52' : '#ffcf8a', emissiveIntensity: 0, roughness: 0.15 })),
     shopGlass: new THREE.MeshPhysicalMaterial({ color: '#1d242c', roughness: 0.03, metalness: 0.2, clearcoat: 1, envMapIntensity: 1.6 }),
     door: new THREE.MeshStandardMaterial({ color: '#4a2f1e', roughness: 0.55 }),
     dark: new THREE.MeshStandardMaterial({ color: '#0d0e10', roughness: 0.9 }),
@@ -111,6 +113,11 @@ function plate(text, w = 0.5, h = 0.11) { // street name plate / house number st
 // ---------- building blocks ----------
 const PLASTER = ['#e7d3a5', '#d9c6a8', '#c9b79a', '#e3d9c6', '#cdb08a', '#d8c9b6', '#bfae96', '#e2c9a0', '#c7c2b6'];
 // An old Budapest apartment block (bérház). Facade faces +z at z = z0, from x0 to x0 + W.
+// Lit flats at night. Bucket i goes dark at WIN_OFF[i] (hours after 18:00: 4 = 22:00, 6.5 = 0:30); bucket 6 is a night
+// owl until 2:00, bucket 7 a dim night light all night. Buckets 0–2 are early risers: lit again from 5:30.
+const WIN_OFF = [4, 4.5, 5, 5.5, 6, 6.5, 8, 99];
+const WIN_SHARE = [0.18, 0.18, 0.17, 0.16, 0.14, 0.11, 0.025, 0.035];
+function winBucket(r) { for (let i = 0; i < WIN_SHARE.length; i++) { r -= WIN_SHARE[i]; if (r < 0) return i; } return 0; }
 function tenement(root, b, x0, z0, W, floors, rnd, nightWins) {
   const m = mats(), wall = m.stucco(PLASTER[Math.floor(rnd() * PLASTER.length)]);
   const h0 = 4.4, hf = 3.6, H = h0 + floors * hf, D = 14, fr = rnd() < 0.5 ? m.frame : m.frameWood;
@@ -147,7 +154,7 @@ function tenement(root, b, x0, z0, W, floors, rnd, nightWins) {
     for (let k = 0; k <= bays; k++) { const xl = k === 0 ? x0 : x0 + (k - 0.5) * bw + ww / 2, xr = k === bays ? x0 + W : x0 + (k + 0.5) * bw - ww / 2; if (xr > xl) b.box(xr - xl, wh, 0.3, wall, (xl + xr) / 2, y0 + sill, z0 - 0.15); }
     for (let k = 0; k < bays; k++) {
       const x = x0 + (k + 0.5) * bw, lit = rnd() < 0.35;
-      b.box(ww, wh, 0.04, lit ? m.glassLit : m.glass, x, y0 + sill, z0 - 0.26);
+      b.box(ww, wh, 0.04, lit ? m.glassLitB[winBucket(rnd())] : m.glass, x, y0 + sill, z0 - 0.26);
       if (lit) nightWins.count++;
       // frame: outer, mullion, transom
       b.box(ww, 0.07, 0.08, fr, x, y0 + sill, z0 - 0.22); b.box(ww, 0.07, 0.08, fr, x, top - 0.07, z0 - 0.22);
@@ -664,7 +671,14 @@ export function disposeScene(sc) {
 export function lightScene(sc, h, t) {
   const night = h < 6.5 || h > 19.5 ? 1 : h < 8 ? (8 - h) / 1.5 : h > 18 ? (h - 18) / 1.5 : 0;
   for (const L of sc.lights) { L.l.intensity = L.max * (L.always ? 0.4 + night * 0.6 : L.inside ? 0.25 + night * 0.75 : night); if (L.glow) L.glow.opacity = night * 0.9; }
-  const m = mats(); m.glassLit.emissiveIntensity = night * 1.6; m.bulb.emissiveIntensity = night * 3;
+  const m = mats(); m.glassLit.emissiveIntensity = night * 1.6;
+  const after6 = (h - 18 + 24) % 24; // hours since 18:00
+  m.glassLitB.forEach((g, i) => {
+    const on = after6 < WIN_OFF[i] || (i <= 2 && h >= 5.5 && h < 12);
+    // a light goes out over a few minutes of game time, not all at once
+    const fade = Math.max(0, Math.min(1, (WIN_OFF[i] - after6) * 4));
+    g.emissiveIntensity = i === 7 ? night * 0.38 : night * 1.6 * (on ? (after6 < WIN_OFF[i] ? fade : 1) : 0);
+  }); m.bulb.emissiveIntensity = night * 3;
   sc.root.traverse(o => { if (o.userData.flag !== undefined) o.rotation.y = Math.sin(t / 500 + o.userData.flag) * 0.25; });
   return night;
 }
