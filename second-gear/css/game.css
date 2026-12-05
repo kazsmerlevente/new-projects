@@ -92,6 +92,7 @@ input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-o
 .status{position:absolute;top:66px;left:14px;z-index:4;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:calc(100% - 430px)}
 .chip{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:14px;backdrop-filter:blur(6px)}
 .chip b{color:var(--gold);font-weight:600}
+.grip{display:none}
 .panel{position:absolute;top:58px;right:0;bottom:0;width:410px;display:flex;flex-direction:column;background:#0F0F11ee;border-left:1px solid var(--line);z-index:4;backdrop-filter:blur(8px)}
 .tabs{display:flex;border-bottom:1px solid var(--line);overflow-x:auto;flex:none}
 .tabs button{flex:1 0 auto;background:none;border:0;border-bottom:2px solid transparent;padding:12px 6px;min-height:46px;font-weight:600;color:var(--mut);font-size:13px;letter-spacing:-.01em}
@@ -164,13 +165,14 @@ input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-o
   .hud{gap:8px;padding:8px 10px}.hud .co span{display:none}.hud .co b{font-size:16px}
   .clock b{font-size:18px}.money{font-size:20px}
   .speed button{min-width:38px;min-height:34px}
-  .panel{top:auto;left:0;width:auto;height:min(52vh,440px);border-left:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0}
-  .panel.min{height:48px}
-  .status{top:auto;bottom:calc(min(52vh,440px) + 10px);left:10px;max-width:calc(100% - 20px)}
-  .panel.min~.status{bottom:58px}
+  .panel{top:auto;left:0;width:auto;height:var(--ph,min(46vh,400px));border-left:0;border-top:1px solid var(--line);border-radius:16px 16px 0 0}
+  .panel{transition:height .2s ease}.panel.drag{transition:none}
+  .grip{display:flex;justify-content:center;align-items:center;height:22px;min-height:22px;width:100%;background:none;border:0;padding:0;cursor:grab;touch-action:none;flex:none}
+  .grip i{display:block;width:44px;height:5px;border-radius:3px;background:#ffffff40}
+  .grip:active i,.grip:focus-visible i{background:var(--gold)}
+  .status{top:auto;bottom:calc(var(--ph,min(46vh,400px)) + 10px);left:10px;max-width:calc(100% - 20px)}
   .toasts{left:10px;right:10px;width:auto;top:96px;bottom:auto}
-  .mapbtns{right:10px;bottom:calc(min(52vh,440px) + 56px)}
-  .panel.min~.mapbtns{bottom:104px}
+  .mapbtns{right:10px;bottom:calc(var(--ph,min(46vh,400px)) + 56px)}
   .mapbtns #whereBtn{display:none}
   .item.ph{grid-template-columns:72px minmax(0,1fr) auto}.item.ph .thumb{width:72px;height:46px}
   .diff{grid-template-columns:minmax(0,1fr)}.dcard{min-height:0}

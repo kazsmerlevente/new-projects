@@ -177,7 +177,30 @@ function fillPhotos() {
   for (const im of document.querySelectorAll('img[data-pk]:not([src])')) { const car = photoCars.get(im.dataset.pk); const url = car && C.photo(car); if (url) im.src = url; }
 }
 
-function open(view, tab) { ui.view = view; if (tab) ui.tab = tab; ui.dirty = true; $('panel').classList.remove('min'); renderPanel(true); }
+// Phone layout: the panel is a bottom sheet. Drag its grip to any height, tap it to fold it down to the tabs or open it again.
+const PH_MIN = 72, phMax = () => innerHeight - 150, phDef = () => Math.min(innerHeight * 0.46, 400);
+let phLast = null;
+function setPH(px, keep = true) {
+  px = Math.round(Math.max(PH_MIN, Math.min(phMax(), px)));
+  document.documentElement.style.setProperty('--ph', px + 'px');
+  const min = px <= PH_MIN + 6; $('panel').classList.toggle('min', min);
+  if (!min) phLast = px;
+  if (keep) try { localStorage.setItem('sg-ph', px); } catch (e) { /* storage may be unavailable */ }
+}
+const panelH = () => $('panel').getBoundingClientRect().height;
+function togglePanel() { setPH(panelH() <= PH_MIN + 6 ? (phLast || phDef()) : PH_MIN); }
+function unminPanel() { if (innerWidth <= 820 && panelH() <= PH_MIN + 6) setPH(phLast || phDef()); }
+(() => {
+  const g = $('grip'); let y0 = null, h0 = 0, moved = false;
+  g.addEventListener('pointerdown', e => { y0 = e.clientY; h0 = panelH(); moved = false; g.setPointerCapture(e.pointerId); $('panel').classList.add('drag'); });
+  g.addEventListener('pointermove', e => { if (y0 == null) return; const d = y0 - e.clientY; if (Math.abs(d) > 6) moved = true; if (moved) setPH(h0 + d, false); });
+  const end = () => { if (y0 == null) return; y0 = null; $('panel').classList.remove('drag'); if (moved) setPH(panelH()); else togglePanel(); };
+  g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+  g.addEventListener('keydown', e => { if (e.key === 'ArrowUp') setPH(panelH() + 60); if (e.key === 'ArrowDown') setPH(panelH() - 60); });
+  try { const v = +localStorage.getItem('sg-ph'); if (v) setPH(v, false); } catch (e) { /* storage may be unavailable */ }
+  addEventListener('resize', () => { const h = panelH(); if (innerWidth <= 820 && h > 0) setPH(h, false); });
+})();
+function open(view, tab) { ui.view = view; if (tab) ui.tab = tab; ui.dirty = true; unminPanel(); renderPanel(true); }
 
 // ---------- HUD ----------
 function renderSpeed() {
@@ -230,7 +253,7 @@ $('menuBtn').addEventListener('click', () => {
 });
 
 // ---------- Panel ----------
-$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (ui.tab === b.dataset.t && !ui.view && innerWidth <= 820) { $('panel').classList.toggle('min'); return; } $('panel').classList.remove('min'); ui.tab = b.dataset.t; ui.view = null; ui.dirty = true; renderPanel(true); });
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (ui.tab === b.dataset.t && !ui.view && innerWidth <= 820) { togglePanel(); return; } unminPanel(); ui.tab = b.dataset.t; ui.view = null; ui.dirty = true; renderPanel(true); });
 
 function renderTabs() {
   const S = G.S;
