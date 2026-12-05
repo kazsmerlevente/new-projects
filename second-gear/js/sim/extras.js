@@ -89,6 +89,8 @@ function startSvc(c) {
 G.shopDone.mot = c => {
   const v = VENUES[c.place.venue];
   c.place = { kind: 'prop', id: c.place.back };
+  // the station checks the identity numbers (eredetiségvizsgálat): a stolen car is reported to the police on the spot
+  if (c.stolen) { G.confiscate(c, `A vizsgaállomáson (${v.name}) kiderült, hogy az autót lopták: az alvázszám körözött járműé.`); return; }
   // the inspectors look underneath: what would fail the car comes out
   for (const f of c.faults) if (!f.fixed && !f.known && MOT_FAIL.includes(f.id) && R() < 0.85) f.known = true;
   const fails = motFaults(c).map(faultName);

@@ -238,14 +238,49 @@ const DAMAGE_AD = {
   'motorhibás': () => 'Motorhibás, nem indul. Motorcserével újra jó autó lehet.',
   'váltóhibás': () => 'Váltóhibás, nem kapcsol rendesen, így nem vezethető.',
 };
+// ---------- Sellers' reputation ----------
+// Dealers are a fixed set of businesses with a rating built on many reviews: the better rated ones are more honest,
+// disclose more of a car's faults, and ask more for the same car. Some private sellers have sold cars before and have
+// a few reviews too.
+const DEALER_FORM = ['Autó Kft.', 'Autóház', 'Autócentrum Kft.', 'Használtautó Kft.', 'és Társa Autókereskedés', 'Autókereskedés Bt.'];
+export function dealers() {
+  if (!S.dealers) {
+    S.dealers = [];
+    const used = new Set();
+    while (S.dealers.length < 36) {
+      const name = `${pick(rnd, LAST_NAMES)} ${pick(rnd, DEALER_FORM)}`; if (used.has(name)) continue; used.add(name);
+      const honesty = Math.min(1, Math.max(0.15, 0.2 + rnd() * 0.85));
+      S.dealers.push({ id: 'd' + S.dealers.length, name, honesty, rating: Math.round(Math.min(5, Math.max(1, 1.6 + honesty * 3.4 + (rnd() - 0.5) * 0.6)) * 10) / 10, reviews: 8 + Math.floor(rnd() * rnd() * 400) });
+    }
+  }
+  return S.dealers;
+}
+export const dealerOf = l => l.seller.dealerId && dealers().find(d => d.id === l.seller.dealerId);
+// Stars as text: '★ 4,3 (27 értékelés)'
+export const ratingText = s => s.reviews ? `★ ${s.rating.toFixed(1).replace('.', ',')} (${s.reviews} értékelés)` : 'még nincs értékelése';
+// Stolen cars: rare, and almost only older or damaged cars from private sellers who are not what they seem.
+export const STOLEN_BASE = 0.004;
+
 function spawnListing(initial = false) {
   const y = nowYear();
   // about one ad in six is a damaged car: crashed (some of them write-offs), a blown engine or a broken gearbox
   const dr = rnd(), damage = dr < 0.075 ? 'crash' : dr < 0.105 ? 'total' : dr < 0.135 ? 'motorhiba' : dr < 0.155 ? 'valtohiba' : null;
   const c = generateCar(rnd, y, { damage });
   hooks.carMade.forEach(f => f(c));
-  const honesty = Math.min(1, Math.max(0, rnd() * 0.9 + (rnd() < 0.3 ? 0.3 : 0)));
   const dealer = rnd() < (damage ? 0.08 : 0.22);
+  const dl = dealer ? pick(rnd, dealers()) : null;
+  let honesty = dl ? dl.honesty : Math.min(1, Math.max(0, rnd() * 0.9 + (rnd() < 0.3 ? 0.3 : 0)));
+  // a well-rated dealer tells the buyer about more of the faults up front
+  if (dl && dl.rating >= 3.5) for (const f of c.faults) if (!f.known && !f.fixed && rnd() < (dl.rating - 3.5) * 0.5) f.known = true;
+  // a private seller who has sold cars before has a few reviews
+  const pRated = !dealer && rnd() < 0.35;
+  let stolen = false;
+  if (!dealer) {
+    const age = y - c.year, p = STOLEN_BASE * (age >= 12 ? 2.5 : 0.6) * (damage ? 2.5 : 1) * (honesty < 0.35 ? 2 : 0.5);
+    if (rnd() < p) { stolen = true; c.stolen = true; honesty = Math.min(honesty, 0.3); }
+  }
+  const pRev = pRated && !(stolen && rnd() < 0.85) ? 1 + Math.floor(rnd() * 7) : 0;
+  const pRating = pRev ? Math.round(Math.min(5, Math.max(1, 1.8 + honesty * 3 + (rnd() - 0.5) * 1.2)) * 10) / 10 : 0;
   const claim = sellerClaim(c, dealer ? Math.min(honesty, 0.6) : honesty, rnd);
   const dk = damageKind(c);
   if (dk) claim.text = `${DAMAGE_AD[dk](c)} ${claim.text}`;
@@ -254,7 +289,9 @@ function spawnListing(initial = false) {
   for (const k in shown.comps) shown.comps[k] = Math.max(shown.comps[k], Math.min(98, shown.comps[k] + (claim.claimed - overall(c.comps))));
   shown.faults = shown.faults.filter(f => f.known);
   const urgent = rnd() < 0.1;
-  let ask = value(shown, y) * (dk ? 0.88 + rnd() * 0.2 : dealer ? 1.08 + rnd() * 0.12 : 0.93 + rnd() * 0.2) * (urgent ? 0.8 : 1); // a damaged car must be priced to go
+  // dealers price by their reputation: a top-rated one asks clearly more than a poorly rated one for the same car
+  const repF = dl ? 1 + (dl.rating - 2.5) * 0.06 + rnd() * 0.08 : 0.93 + rnd() * 0.2 + (pRating >= 4.5 ? 0.03 : 0);
+  let ask = value(shown, y) * (dk ? (0.88 + rnd() * 0.2) * (dl ? 1 + (dl.rating - 3) * 0.04 : 1) : repF) * (urgent ? 0.8 : 1) * (stolen ? 0.9 : 1); // a damaged car must be priced to go
   ask = Math.max(dk ? 250 : 400, Math.round(ask / 50) * 50);
   const truth = value(c, y, { includeHidden: true });
   let floor = Math.max(Math.round(ask * (urgent ? 0.82 : 0.86 + rnd() * 0.1) / 10) * 10, Math.round(Math.min(ask, truth * 0.8) / 10) * 10);
@@ -270,7 +307,7 @@ function spawnListing(initial = false) {
   const posted = initial ? S.t - Math.floor(rnd() * 5) * DAY : S.t;
   const l = {
     id: newId('l'), car: c, ask, floor, urgent, posted, expires: posted + (3 + Math.floor(rnd() * 12)) * DAY,
-    seller: { name: dealer ? `${pick(rnd, LAST_NAMES)} Autó Kft.` : `${pick(rnd, LAST_NAMES)} ${pick(rnd, FIRST_NAMES)}`, dealer, honesty },
+    seller: dl ? { name: dl.name, dealer, honesty, dealerId: dl.id } : { name: `${pick(rnd, LAST_NAMES)} ${pick(rnd, FIRST_NAMES)}`, dealer, honesty, rating: pRating, reviews: pRev },
     claim, district: d ? d.n : '', town: town ? town.name : null, townPop: town ? town.pop : 0, x: spot.x, z: spot.z, street: town ? roadNameAt(spot.x, spot.z) : streetAt(spot.x, spot.z), visited: false, looked: false, inspected: false, tries: 0, agreed: null, reservedUntil: 0,
   };
   S.listings.push(l);
@@ -958,6 +995,18 @@ export function sellCar(c, price, how) {
   if (S.player.carId === c.id) S.player.carId = null;
   log(`${how}: ${carName(c)}, ${eur(price)}.`, 'good');
   emit('cars');
+}
+
+// A car the police take away (it was stolen): the money spent on it is lost.
+export function confiscate(c, why) {
+  const lost = (c.paid || 0) + (c.spent || 0);
+  S.stats.profit -= lost;
+  S.sales = S.sales.filter(s => s.carId !== c.id);
+  S.cars = S.cars.filter(x => x.id !== c.id);
+  if (S.player.carId === c.id) S.player.carId = null;
+  log(`${why} A rendőrség lefoglalta: ${carName(c)} (${c.year}). Az eljárást ők folytatják, neked nincs vele több dolgod, de az autóra költött ${eur(lost)} elveszett.`, 'bad');
+  emit('cars');
+  return lost;
 }
 
 // ---------- Moving cars between the player's places ----------

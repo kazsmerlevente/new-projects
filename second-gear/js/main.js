@@ -278,7 +278,7 @@ const motText = c => { const st = X.motState(c), d = X.dayText(c.mot); return st
 // ---- Market search: detailed filters (each with from / to limits) and sorting either way ----
 function refilter() { const b = $('pbody'), st = b.scrollTop; renderPanel(true); b.scrollTop = st; } // keeps the scroll position while filtering
 function newFilter() {
-  return { q: '', make: '', model: '', body: [], fuel: [], gear: [], seg: [], seller: '', dmg: '', urgent: false, unseen: false,
+  return { q: '', make: '', model: '', body: [], fuel: [], gear: [], seg: [], seller: '', rMin: '', dmg: '', urgent: false, unseen: false,
     yMin: '', yMax: '', pMin: '', pMax: '', kmMin: '', kmMax: '', cMin: '', cMax: '', dMax: '', age: '', sort: 'posted', dir: 'desc', open: false };
 }
 const COND_STEPS = [['rossz', 0], ['gyenge', 40], ['átlagos', 55], ['jó', 70], ['kiváló', 85]]; // seller-stated condition, lower limits
@@ -287,6 +287,9 @@ const BODIES = [['hatch', 'ferdehátú'], ['sedan', 'szedán'], ['wagon', 'kombi
 const SORTS = [['posted', 'Feladás ideje', 'desc'], ['ask', 'Ár', 'asc'], ['year', 'Évjárat', 'desc'], ['km', 'Kilométer', 'asc'], ['cond', 'Állapot (hirdetés szerint)', 'desc'], ['dist', 'Távolság', 'asc'], ['name', 'Név (ABC)', 'asc'], ['value', 'Ár a piaci értékhez képest', 'asc']];
 const SEGS = [['small', 'kisautó', /kisautó|kis SUV|roadster/], ['compact', 'kompakt', /kompakt/], ['mid', 'közép / felső / nagy', /közép|felső|nagy/], ['lux', 'luxus', /luxus/], ['prem', 'prémium', /prémium/], ['sport', 'sportos', /sport|roadster/], ['hyb', 'hibrid', null, c => /hibrid/.test(c.fuel)]]; // the catalog's many segments in a few groups
 const num = v => (v === '' || v == null ? null : +v);
+// The seller's rating, from the dealer's record or the private seller's few reviews.
+const sellerRep = l => G.dealerOf(l) || l.seller;
+const sellerStars = l => { const r = sellerRep(l); return r.reviews ? `<span class="tag ${r.rating >= 4 ? 'g' : r.rating < 3 ? 'w' : ''}">★ ${r.rating.toFixed(1).replace('.', ',')}</span>` : ''; };
 function marketRows() {
   const S = G.S, f = ui.f, p = G.playerPos(), now = S.t;
   const distKm = l => Math.hypot(l.x - p.x, l.z - p.z) / 10; // map units are 100 m
@@ -302,6 +305,7 @@ function marketRows() {
     if (f.seg.length && !SEGS.some(([k, , re, fn]) => f.seg.includes(k) && (fn ? fn(c) : re.test(m.seg)))) return false;
     if (f.seller === 'dealer' && !l.seller.dealer) return false;
     if (f.seller === 'private' && l.seller.dealer) return false;
+    if (f.rMin && !((sellerRep(l).reviews || 0) && sellerRep(l).rating >= +f.rMin)) return false;
     if (f.dmg) { const dk = damageKind(c); if (f.dmg === 'ep' ? dk : f.dmg === 'any' ? !dk : f.dmg === 'mech' ? !/hibás/.test(dk || '') : dk !== f.dmg) return false; }
     if (f.urgent && !l.urgent) return false;
     if (f.unseen && l.visited) return false;
@@ -345,7 +349,8 @@ function viewMarket() {
     <div class="rng one"><span>Távolság</span><input type="number" data-f="dMax" value="${esc(f.dMax)}" placeholder="max" step="5" min="0" inputmode="numeric" aria-label="Legnagyobb távolság"><em>km-en belül (légvonalban)</em></div>
     <div class="two"><label>Feladva<select data-f="age">${opt([[1, 'az elmúlt 1 napban'], [3, 'az elmúlt 3 napban'], [7, 'az elmúlt héten']], f.age, 'bármikor')}</select></label>
     <label>Eladó<select data-f="seller">${opt([['private', 'magánszemély'], ['dealer', 'kereskedő']], f.seller, 'bárki')}</select></label></div>
-    <div class="two"><label>Sérülés, nagy hiba<select data-f="dmg">${opt([['ep', 'csak ép, működő autók'], ['any', 'csak sérült vagy hibás'], ['sérült', 'törött (nem totálkáros)'], ['totálkáros', 'totálkáros'], ['mech', 'motor- vagy váltóhibás']], f.dmg, 'mindegy')}</select></label></div>
+    <div class="two"><label>Sérülés, nagy hiba<select data-f="dmg">${opt([['ep', 'csak ép, működő autók'], ['any', 'csak sérült vagy hibás'], ['sérült', 'törött (nem totálkáros)'], ['totálkáros', 'totálkáros'], ['mech', 'motor- vagy váltóhibás']], f.dmg, 'mindegy')}</select></label>
+    <label>Eladó értékelése<select data-f="rMin">${opt([['3', 'legalább 3 csillag'], ['4', 'legalább 4 csillag'], ['4.5', 'legalább 4,5 csillag']], f.rMin, 'mindegy')}</select></label></div>
     <div class="row"><label class="ck"><input type="checkbox" data-f="urgent" ${f.urgent ? 'checked' : ''}> Csak sürgős</label><label class="ck"><input type="checkbox" data-f="unseen" ${f.unseen ? 'checked' : ''}> Amit még nem néztem meg</label></div>
     <p class="hint">Az állapot az eladó szerinti állapot. A valóságot csak a helyszínen, átnézéssel vagy szervizes átvizsgálással tudod meg.</p>
   </div>`;
@@ -355,7 +360,7 @@ function viewMarket() {
   <button class="btn sm" data-fdir title="Sorrend megfordítása">${f.dir === 'asc' ? '▲ Növekvő' : '▼ Csökkenő'}</button></div>
   <div class="advbar"><button class="btn sm ${f.open ? 'main' : ''}" data-fadv aria-expanded="${f.open}">Részletes keresés${n ? ` (${n})` : ''} ${f.open ? '▴' : '▾'}</button>${n ? '<button class="btn sm" data-fclear>Szűrők törlése</button>' : ''}<span class="muted">${ls.length} találat</span></div>
   ${f.open ? adv : ''}
-  <div class="list">${ls.map(l => `<button class="item ph" data-open-listing="${l.id}">${pimg(l.car)}<span class="t">${esc(carName(l.car))}</span><span class="p">${eur(l.ask)}</span><span class="s">${dmgTag(l.car)}${l.urgent ? '<span class="tag u">Sürgős</span>' : ''}${l.seller.dealer ? '<span class="tag d">Kereskedő</span>' : ''}${l.visited ? '<span class="tag g">Megnézted</span>' : ''}${l.car.year} · ${km(l.car.km)} · ${l.car.fuel} · ${l.car.gearbox} · ${esc(G.whereOf(l))} (${Math.round(distKm(l))} km) · hirdetés szerint ${l.claim.label}</span></button>`).join('') || '<p class="muted">Nincs a szűrésnek megfelelő hirdetés.</p>'}</div>`;
+  <div class="list">${ls.map(l => `<button class="item ph" data-open-listing="${l.id}">${pimg(l.car)}<span class="t">${esc(carName(l.car))}</span><span class="p">${eur(l.ask)}</span><span class="s">${dmgTag(l.car)}${l.urgent ? '<span class="tag u">Sürgős</span>' : ''}${l.seller.dealer ? '<span class="tag d">Kereskedő</span>' : ''}${sellerStars(l)}${l.visited ? '<span class="tag g">Megnézted</span>' : ''}${l.car.year} · ${km(l.car.km)} · ${l.car.fuel} · ${l.car.gearbox} · ${esc(G.whereOf(l))} (${Math.round(distKm(l))} km) · hirdetés szerint ${l.claim.label}</span></button>`).join('') || '<p class="muted">Nincs a szűrésnek megfelelő hirdetés.</p>'}</div>`;
 }
 
 function travelBox(dest, kind, id) {
@@ -366,6 +371,12 @@ function travelBox(dest, kind, id) {
   return `<div class="box"><b>Odamegyek</b>${rows}${!opts.car && G.personalCar() && G.personalCar().place.kind === 'prop' ? '<span class="hint">Az autód máshol áll, ezért most csak tömegközlekedéssel vagy taxival mehetsz.</span>' : ''}</div>`;
 }
 
+function repBox(l) {
+  const r = sellerRep(l), d = G.dealerOf(l);
+  const txt = d ? (d.rating >= 4.3 ? 'Jó hírű kereskedés: a vevők szerint korrekt, a hibákat általában elmondja, de az árai magasabbak.' : d.rating >= 3.3 ? 'Átlagos megítélésű kereskedés.' : 'Rossz hírű kereskedés: olcsóbb, de a vevők gyakran panaszkodnak eltitkolt hibákra.')
+    : r.reviews ? `Eladott már autót: ${r.reviews} vevő értékelte.` : 'Magánszemély, még nem adott el autót, nincs értékelése. Ez nem jelent bajt, de nincs, ami alapján megbízz benne.';
+  return `<div class="box"><b>Eladó: ${esc(G.ratingText(r))}</b><span class="hint">${txt}</span></div>`;
+}
 function viewListing(id) {
   const S = G.S, l = G.listing(id);
   if (!l) return `<button class="back" data-back>‹ Vissza a piacra</button><p class="muted">Ez a hirdetés már nem elérhető: valaki más megvette, vagy lejárt.</p>`;
@@ -386,9 +397,10 @@ function viewListing(id) {
   ${pimg(c, 'photo')}
   <h2>${esc(carName(c))}</h2>
   <div class="price">${eur(l.ask)}</div>
-  <p class="muted">${dmgTag(c)}${l.urgent ? '<span class="tag u">Sürgős</span>' : ''}${esc(l.seller.name)}${l.seller.dealer ? ' (kereskedő)' : ' (magánszemély)'} · ${esc(G.whereOf(l))} · lejár: ${fmtDate(l.expires)}</p>
+  <p class="muted">${dmgTag(c)}${l.urgent ? '<span class="tag u">Sürgős</span>' : ''}${esc(l.seller.name)}${l.seller.dealer ? ' (kereskedő)' : ' (magánszemély)'} · ${esc(G.ratingText(sellerRep(l)))} · ${esc(G.whereOf(l))} · lejár: ${fmtDate(l.expires)}</p>
   ${specs(c)}
   ${dmgBox(c)}
+  ${repBox(l)}
   <div class="quote">„${esc(l.claim.text)}”<br><small>A hirdetés szerint az állapota: ${l.claim.label}.</small></div>
   <h3>Állapot</h3>${bars(v.comps)}
   ${cnt ? `<p class="hint">${l.visited ? 'A motort és a váltót csak átvizsgálással lehet megítélni.' : 'Az állapotot csak a helyszínen ítélheted meg.'}</p>` : ''}
