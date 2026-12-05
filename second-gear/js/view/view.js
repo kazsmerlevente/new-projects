@@ -85,26 +85,20 @@ export function setLocal(spec, key) {
   if (!keepCam) aimLocal();
   return true;
 }
-// The car being looked at: an orange pin floating above it (seen through walls and other cars) and a ring on the ground.
+// The car being looked at: a pulsing orange ring on the ground around it.
 let HL = null;
-const hlMat = () => new THREE.MeshBasicMaterial({ color: '#FF7A1A', depthTest: false, transparent: true });
 export function highlight(pick) {
   const obj = pick && L.sc ? L.sc.picks.find(o => { const q = o.userData.pick || {}; return (pick.listing && q.listing === pick.listing) || (pick.car && q.car === pick.car); }) : null;
   if (HL && HL.obj === obj) return !!obj;
   if (HL) { L.scene.remove(HL.grp); HL.grp.traverse(o => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } }); HL = null; }
   if (!obj) return false;
   const box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
-  const grp = new THREE.Group(), pin = new THREE.Group();
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 14), hlMat()); head.position.y = 0.95;
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.95, 20), hlMat()); tip.rotation.x = Math.PI; tip.position.y = 0.48;
-  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), new THREE.MeshBasicMaterial({ color: '#ffffff', depthTest: false, transparent: true })); dot.position.set(0, 0.95, 0);
-  for (const m of [tip, head, dot]) { m.renderOrder = 999 + (m === dot); pin.add(m); }
-  const r = Math.max(sz.x, sz.z) / 2 + 0.45;
-  const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.16, r, 48), new THREE.MeshBasicMaterial({ color: '#FF7A1A', transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }));
-  ring.rotation.x = -Math.PI / 2; ring.position.set(c.x, box.min.y + 0.04, c.z); ring.renderOrder = 5;
-  pin.position.set(c.x, box.max.y + 0.5, c.z);
-  grp.add(pin, ring); L.scene.add(grp);
-  HL = { obj, grp, pin, ring, c, y0: box.max.y + 0.5, size: Math.max(sz.x, sz.z) };
+  const grp = new THREE.Group();
+  // an ellipse hugging the car's footprint, so it marks this one car even in a tight row
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.84, 1, 64), new THREE.MeshBasicMaterial({ color: '#FF7A1A', transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.scale.set(sz.x / 2 + 0.55, sz.z / 2 + 0.55, 1); ring.position.set(c.x, box.min.y + 0.05, c.z); ring.renderOrder = 5;
+  grp.add(ring); L.scene.add(grp);
+  HL = { obj, grp, ring, c, size: Math.max(sz.x, sz.z) };
   return true;
 }
 // Bring the camera to the car being looked at.
@@ -196,7 +190,7 @@ export function frame(S, playerAt) {
   L.sun.position.set(t0.x + sd.x * 80, sd.y * 80, t0.z + sd.z * 80); L.sun.target.position.set(t0.x, 0, t0.z);
   renderer.toneMappingExposure = 1.0 + night * 0.25;
   if (L.tw) stepTween(Math.min(1, (now - L.tw.s) / L.tw.d));
-  if (HL) { HL.pin.position.y = HL.y0 + 0.25 + Math.sin(now / 320) * 0.22; HL.pin.rotation.y = now / 900; HL.ring.material.opacity = 0.45 + 0.35 * Math.sin(now / 260); }
+  if (HL) { HL.ring.material.opacity = 0.75 + 0.25 * Math.sin(now / 260); }
   L.controls.update(); clampTarget();
   renderer.render(L.scene, L.camera);
 }

@@ -141,7 +141,9 @@ export function newGame(diffKey, company) {
     c.place = { kind: 'prop', id: d.home }; c.paid = Math.round(value(c, y) * 0.85); c.boughtAt = S.t;
     S.cars.push(c);
   }
-  for (let i = 0; i < 42; i++) spawnListing(true);
+  // the market opens with well over a hundred cars: every dealer's yard holds a handful, plus private sellers
+  for (const dl of dealers()) { const n = 2 + Math.floor(rnd() * 5); for (let i = 0; i < n; i++) spawnListing(true, dl); }
+  for (let i = 0; i < 60; i++) spawnListing(true, 'private');
   hooks.load.forEach(f => f(S));
   hooks.newGame.forEach(f => f(S));
   log(`Új vállalkozás indult: ${S.company.replace(/\.$/, "")}. Kezdőtőke: ${eur(d.money)}.`, 'good');
@@ -213,6 +215,7 @@ export function playerPos() {
 }
 export function placeName(at) {
   if (at.kind === 'prop') return `${PROPERTIES[at.id].name}, ${PROPERTIES[at.id].town || PROPERTIES[at.id].d + ' kerület'}`;
+  if (at.kind === 'listing' && at.dealer) { const dl = dealerById(at.dealer); return `${dl.name}, ${dl.street ? dl.street + ', ' : ''}${dl.town || dl.district + ' kerület'}`; }
   if (at.kind === 'listing') { const l = listing(at.id); return l ? `${l.seller.name}, ${l.street ? l.street + ', ' : ''}${l.town || l.district + ' kerület'}` : 'Eladó címe'; }
   if (at.kind === 'venue') { const v = VENUES[at.id]; return `${v.name}, ${v.street}, ${v.locShort}`; }
   return 'Úton';
@@ -247,7 +250,7 @@ export function dealers() {
   if (!S.dealers) {
     S.dealers = [];
     const used = new Set();
-    while (S.dealers.length < 36) {
+    while (S.dealers.length < 22) {
       const name = `${pick(rnd, LAST_NAMES)} ${pick(rnd, DEALER_FORM)}`; if (used.has(name)) continue; used.add(name);
       const honesty = Math.min(1, Math.max(0.15, 0.2 + rnd() * 0.85));
       S.dealers.push({ id: 'd' + S.dealers.length, name, honesty, rating: Math.round(Math.min(5, Math.max(1, 1.6 + honesty * 3.4 + (rnd() - 0.5) * 0.6)) * 10) / 10, reviews: 8 + Math.floor(rnd() * rnd() * 400) });
@@ -256,19 +259,38 @@ export function dealers() {
   return S.dealers;
 }
 export const dealerOf = l => l.seller.dealerId && dealers().find(d => d.id === l.seller.dealerId);
+export const dealerById = id => dealers().find(d => d.id === id);
+// Every dealer has its own yard: all of its cars stand there, and the market shows all of them.
+export const DEALER_CAP = 12;
+function dealerSpot(dl) {
+  if (dl.x != null) return dl;
+  const towns = places();
+  if (towns.length && rnd() < 0.28) {
+    const town = wpick(rnd, towns, p => Math.pow(p.pop, 0.85) / Math.pow(1 + Math.hypot(p.x, p.z) / 600, 1.6)), sp = spotInTown(town, rnd);
+    Object.assign(dl, { town: town.name, townPop: town.pop, district: '', x: sp.x, z: sp.z, street: roadNameAt(sp.x, sp.z) });
+  } else { const d = wpick(rnd, DISTRICTS), sp = spotIn(d, rnd); Object.assign(dl, { town: null, townPop: 0, district: d.n, x: sp.x, z: sp.z, street: streetAt(sp.x, sp.z) }); }
+  return dl;
+}
+export const dealerStock = id => S.listings.filter(l => l.seller.dealerId === id);
+// Cars sold out of hand fast: priced under the market, or simply wanted by many.
+export const hotText = 'Kapós: sokan érdeklődnek iránta, gyorsan elkelhet.';
 // Stars as text: '★ 4,3 (27 értékelés)'
 export const ratingText = s => s.reviews ? `★ ${s.rating.toFixed(1).replace('.', ',')} (${s.reviews} értékelés)` : 'még nincs értékelése';
 // Stolen cars: rare, and almost only older or damaged cars from private sellers who are not what they seem.
 export const STOLEN_BASE = 0.004;
 
-function spawnListing(initial = false) {
+function spawnListing(initial = false, who = null) {
   const y = nowYear();
   // about one ad in six is a damaged car: crashed (some of them write-offs), a blown engine or a broken gearbox
   const dr = rnd(), damage = dr < 0.075 ? 'crash' : dr < 0.105 ? 'total' : dr < 0.135 ? 'motorhiba' : dr < 0.155 ? 'valtohiba' : null;
   const c = generateCar(rnd, y, { damage });
   hooks.carMade.forEach(f => f(c));
-  const dealer = rnd() < (damage ? 0.08 : 0.22);
-  const dl = dealer ? pick(rnd, dealers()) : null;
+  let dl = who && who !== 'private' ? dealerSpot(who) : null;
+  if (!who && rnd() < (damage ? 0.15 : 0.5)) {
+    const room = dealers().filter(d => dealerStock(d.id).length < DEALER_CAP);
+    if (room.length) dl = dealerSpot(pick(rnd, room));
+  }
+  const dealer = !!dl;
   let honesty = dl ? dl.honesty : Math.min(1, Math.max(0, rnd() * 0.9 + (rnd() < 0.3 ? 0.3 : 0)));
   // a well-rated dealer tells the buyer about more of the faults up front
   if (dl && dl.rating >= 3.5) for (const f of c.faults) if (!f.known && !f.fixed && rnd() < (dl.rating - 3.5) * 0.5) f.known = true;
@@ -298,17 +320,19 @@ function spawnListing(initial = false) {
   // About a quarter of the ads are from the rest of the country: bigger towns and nearer places more often.
   const towns = places();
   let d = null, town = null, spot;
-  if (towns.length && rnd() < COUNTRY_SHARE) {
+  if (dl) { spot = { x: dl.x, z: dl.z }; if (dl.town) town = { name: dl.town, pop: dl.townPop }; else d = DISTRICT[dl.district] || { n: dl.district }; }
+  else if (towns.length && rnd() < COUNTRY_SHARE) {
     town = wpick(rnd, towns, p => Math.pow(p.pop, 0.85) / Math.pow(1 + Math.hypot(p.x, p.z) / 600, 1.6));
     spot = spotInTown(town, rnd);
     ask = Math.max(400, Math.round(ask * (0.93 + rnd() * 0.04) / 50) * 50); // a little cheaper than in Budapest
   } else { d = wpick(rnd, DISTRICTS); spot = spotIn(d, rnd); }
   if (town) floor = Math.min(floor, Math.round(ask * 0.95 / 10) * 10);
-  const posted = initial ? S.t - Math.floor(rnd() * 5) * DAY : S.t;
+  const posted = initial ? S.t - Math.floor(rnd() * (dl ? 20 : 6)) * DAY : S.t;
+  const hot = !dk && (ask < value(shown, y) * 0.96 ? rnd() < 0.55 : rnd() < 0.07);
   const l = {
-    id: newId('l'), car: c, ask, floor, urgent, posted, expires: posted + (3 + Math.floor(rnd() * 12)) * DAY,
+    id: newId('l'), car: c, ask, floor, urgent, hot, posted, expires: posted + (dl ? 25 + Math.floor(rnd() * 50) : 4 + Math.floor(rnd() * 15)) * DAY,
     seller: dl ? { name: dl.name, dealer, honesty, dealerId: dl.id } : { name: `${pick(rnd, LAST_NAMES)} ${pick(rnd, FIRST_NAMES)}`, dealer, honesty, rating: pRating, reviews: pRev },
-    claim, district: d ? d.n : '', town: town ? town.name : null, townPop: town ? town.pop : 0, x: spot.x, z: spot.z, street: town ? roadNameAt(spot.x, spot.z) : streetAt(spot.x, spot.z), visited: false, looked: false, inspected: false, tries: 0, agreed: null, reservedUntil: 0,
+    claim, district: d ? d.n : '', town: town ? town.name : null, townPop: town ? town.pop : 0, x: spot.x, z: spot.z, street: dl ? dl.street : town ? roadNameAt(spot.x, spot.z) : streetAt(spot.x, spot.z), visited: false, looked: false, inspected: false, tries: 0, agreed: null, reservedUntil: 0,
   };
   S.listings.push(l);
   return l;
@@ -355,8 +379,8 @@ export function goToListing(id, mode) {
   const { opts } = travelOptions(l); if (!opts[mode]) return { err: 'Ez a közlekedési mód most nem elérhető.' };
   const arrive = S.t + opts[mode].min * MIN;
   if (!sellerOpen(arrive)) return { err: 'Az eladó 8:00 és 20:00 között fogad. Erre az időre nem érnél oda.' };
-  l.reservedUntil = arrive + 3 * HOUR;
-  const m = startTrip(l, mode, { kind: 'listing', id });
+  l.reservedUntil = Math.max(l.reservedUntil || 0, arrive + 3 * HOUR);
+  const m = startTrip(l, mode, { kind: 'listing', id, dealer: l.seller.dealerId || null });
   log(`Felhívtad ${l.seller.name} eladót, megbeszéltétek a megtekintést. Indulás: ${opts[mode].name.toLowerCase()}, kb. ${m >= 90 ? Math.floor(m / 60) + ' óra ' + (m % 60) + ' perc' : m + ' perc'}.`);
   return { ok: true };
 }
@@ -409,20 +433,26 @@ function arrive(task) {
   } else if (dest.kind === 'listing') {
     const l = listing(dest.id);
     const last = task.pts[task.pts.length - 1];
-    S.player.at = { kind: 'listing', id: l ? dest.id : null, x: last.x, z: last.z };
-    if (l) {
-      l.visited = true;
+    const dId = l ? l.seller.dealerId || null : dest.dealer || null;
+    S.player.at = { kind: 'listing', id: l ? dest.id : null, dealer: dId, x: last.x, z: last.z };
+    if (dId && !l) { log(`Megérkeztél: ${dealerById(dId).name}. Amit nézni jöttél, közben elkelt, de a többi autójukat megnézheted.`, 'warn'); }
+    for (const x of dId ? dealerStock(dId) : l ? [l] : []) {
+      x.visited = true;
       // Visible condition: faults that cannot hide show up on arrival.
-      l.car.faults.forEach(f => { if (!f.known && FAULT[f.id].hide < 0.15) f.known = true; });
-      log(`Megérkeztél ${l.seller.name} eladóhoz. Nézd meg az autót: ${carName(l.car)}.`, 'good', { open: { listing: l.id } });
-    } else log('Megérkeztél, de az autót közben eladták.', 'bad');
+      x.car.faults.forEach(f => { if (!f.known && FAULT[f.id].hide < 0.15) f.known = true; });
+    }
+    if (l) {
+      log(dId ? `Megérkeztél: ${l.seller.name}. Nézd meg az autót: ${carName(l.car)}. A kereskedés többi autóját is megnézheted, rájuk kattintva.` : `Megérkeztél ${l.seller.name} eladóhoz. Nézd meg az autót: ${carName(l.car)}.`, 'good', { open: { listing: l.id } });
+    } else if (!dId) log('Megérkeztél, de az autót közben eladták.', 'bad');
   }
   S.player.task = null;
   emit('arrive', dest);
 }
 
 // ---------- At the seller ----------
-const here = id => S.player.at.kind === 'listing' && S.player.at.id === id && !busy();
+// At the seller's: the car itself, or any car of the dealer whose yard the player is at.
+const here = id => { const a = S.player.at; if (a.kind !== 'listing' || busy()) return false; if (a.id === id) return true; const l = a.dealer && listing(id); return !!l && l.seller.dealerId === a.dealer; };
+export const atListing = here;
 
 export function lookAround(id) {
   const l = listing(id); if (!l || !here(id) || l.looked) return { err: 'Nem lehetséges.' };
@@ -448,6 +478,20 @@ export function inspect(id) {
   return { ok: true };
 }
 
+// A deposit (foglaló) holds a car for 3 days at the price it stands at now; it counts toward the price, and is lost if
+// the player does not buy the car in time. It can be sent from anywhere after a phone call.
+export const CAR_HOLD_DAYS = 3;
+export const carDeposit = l => Math.max(100, Math.round((l.agreed || l.ask) * 0.1 / 50) * 50);
+export const lockedPrice = l => l.agreed || (l.tries >= 3 && l.counter) || l.ask;
+export function depositListing(id) {
+  const l = listing(id); if (!l) return { err: 'Ez a hirdetés már nem elérhető.' };
+  if (l.dep) return { err: 'Ezt az autót már lefoglaltad.' };
+  const amt = carDeposit(l); if (S.money < amt) return { err: 'Nincs elég pénzed a foglalóra.' };
+  pay(amt, `Foglaló: ${carName(l.car)} (${l.seller.name})`);
+  l.agreed = lockedPrice(l); l.dep = amt; l.depUntil = S.t + CAR_HOLD_DAYS * DAY;
+  log(`Lefoglaltad: ${carName(l.car)}, ${eur(amt)} foglalóval, ${fmtDate(l.depUntil)}-ig. Az ár ${eur(l.agreed)}, a foglalót beszámítják.`, 'good', { open: { listing: id } });
+  emit('listing'); return { ok: true };
+}
 export function haggle(id, amount) {
   const l = listing(id); if (!l || !here(id)) return { err: 'Csak a helyszínen alkudhatsz.' };
   if (l.agreed) return { err: 'Már megegyeztetek.' };
@@ -483,13 +527,14 @@ export function buy(id, price, how, destPropId) {
   const l = listing(id); if (!l || !here(id)) return { err: 'Csak a helyszínen veheted meg.' };
   price = l.agreed || price || l.ask;
   if (price < l.ask && !l.agreed && !(l.counter && price >= l.counter)) return { err: 'Előbb egyezz meg az árban.' };
-  if (S.money < price) return { err: 'Nincs elég pénzed.' };
+  if (S.money < price - (l.dep || 0)) return { err: 'Nincs elég pénzed.' };
   if (freeSlots(destPropId) <= 0) return { err: 'Nincs szabad hely ott, ahová vinnéd.' };
   if (how === 'own' && !ownTransport()) return { err: 'Nincs autómentőd vagy utánfutód ehhez.' };
   if (how === 'drive' && carHere()) return { err: 'A saját autóddal jöttél: az új autót trélerrel kell elvinni.' };
   if (how === 'drive' && !drivable(l.car, true)) return { err: 'Ez az autó nem menetképes, csak trélerrel vihető el.' };
   const c = l.car;
-  pay(price, `Autóvásárlás: ${carName(c)} (${c.year})`);
+  if (S.money < price - (l.dep || 0)) return { err: 'Nincs elég pénzed.' };
+  pay(price - (l.dep || 0), `Autóvásárlás: ${carName(c)} (${c.year})${l.dep ? `, a ${eur(l.dep)} foglaló beszámítva` : ''}`);
   c.paid = price; c.boughtAt = S.t; c.history.push({ t: S.t, text: `Megvásárolva ${eur(price)} összegért` });
   S.listings = S.listings.filter(x => x.id !== id);
   S.cars.push(c);
@@ -1066,21 +1111,39 @@ export const forSale = id => { const d = PROPERTIES[id]; if (d.legacy || !d.buy)
 export const onMarket = id => !prop(id) && (forRent(id) || forSale(id));
 const newProp = (id, own, extra) => { const d = PROPERTIES[id]; return { id, own, since: S.t, office: d.office || 0, officeType: d.officeType || (d.office ? 'épület' : null), dealer: null, equip: {}, ...extra }; };
 const taken = id => { if (S.market) delete S.market[id]; };
+// Showrooms on the market go to the first serious party: the player holds one with a deposit (foglaló), then signs
+// within the deadline (the deposit counts toward the deal) or loses it.
+export const PROP_HOLD_DAYS = { buy: 30, rent: 14 };
+export const propDeposit = (id, how) => how === 'buy' ? Math.round(PROPERTIES[id].buy * 0.1 / 100) * 100 : PROPERTIES[id].rent;
+export const needsHold = id => !!PROPERTIES[id].market && !prop(id);
+export function reserveProp(id, how) {
+  const m = marketOf(id); if (!m || prop(id)) return { err: 'Ez most nincs a piacon.' };
+  if (m.res) return { err: 'Már lefoglaltad.' };
+  if (how === 'buy' ? !forSale(id) : !forRent(id)) return { err: how === 'buy' ? 'Ez nem eladó.' : 'Ez nem kiadó.' };
+  const amt = propDeposit(id, how); if (S.money < amt) return { err: `A foglaló ${eur(amt)}. Nincs rá elég pénzed.` };
+  pay(amt, `Foglaló (${how === 'buy' ? 'vétel' : 'bérlés'}): ${PROPERTIES[id].name}`);
+  m.res = { how, amt, until: S.t + PROP_HOLD_DAYS[how] * DAY };
+  log(`Lefoglaltad: ${PROPERTIES[id].name}, ${eur(amt)} foglalóval. ${fmtDate(m.res.until)}-ig kell aláírnod a ${how === 'buy' ? 'vételi' : 'bérleti'} szerződést, különben a foglaló elvész.`, 'good', { open: { prop: id } });
+  emit('props'); return { ok: true };
+}
+const heldCredit = (id, how) => { const m = marketOf(id); return m && m.res && m.res.how === how ? m.res.amt : 0; };
 export function rentProp(id) {
   if (prop(id)) return { err: 'Ez már a tiéd.' };
   if (!forRent(id)) return { err: 'Ez most nem kiadó.' };
-  const p = PROPERTIES[id], dep = p.rent * 2;
-  if (S.money < dep + p.rent) return { err: `Kaució és első havi díj: ${eur(dep + p.rent)}. Nincs rá elég pénzed.` };
-  pay(dep, `Kaució: ${p.name}`); pay(p.rent, `Első havi bérleti díj: ${p.name}`);
+  if (needsHold(id) && !heldCredit(id, 'rent')) return { err: 'Előbb foglalót kell tenned a bérlésre.' };
+  const p = PROPERTIES[id], dep = p.rent * 2, cr = heldCredit(id, 'rent');
+  if (S.money < dep + p.rent - cr) return { err: `Kaució és első havi díj: ${eur(dep + p.rent - cr)}. Nincs rá elég pénzed.` };
+  pay(dep - cr, `Kaució: ${p.name}${cr ? ` (a ${eur(cr)} foglaló beszámítva)` : ''}`); pay(p.rent, `Első havi bérleti díj: ${p.name}`);
   S.props.push(newProp(id, 'bérelt', { deposit: dep })); taken(id);
   log(`Kibérelted: ${p.name} (${p.locShort}).`, 'good');
   emit('props'); return { ok: true };
 }
 export function buyProp(id) {
   const p = PROPERTIES[id]; if (!forSale(id)) return { err: 'Ez most nem eladó.' };
-  const total = Math.round(p.buy * 1.04);
-  if (S.money < total) return { err: `A vételár illetékkel és ügyvédi díjjal ${eur(total)}. Nincs rá elég pénzed.` };
-  pay(total, `Ingatlanvásárlás: ${p.name} (illetékkel)`);
+  if (needsHold(id) && !heldCredit(id, 'buy')) return { err: 'Előbb foglalót kell tenned a vételre.' };
+  const cr = heldCredit(id, 'buy'), total = Math.round(p.buy * 1.04) - cr;
+  if (S.money < total) return { err: `A vételár illetékkel és ügyvédi díjjal${cr ? ', a foglalón felül' : ''} ${eur(total)}. Nincs rá elég pénzed.` };
+  pay(total, `Ingatlanvásárlás: ${p.name} (illetékkel${cr ? `, a ${eur(cr)} foglaló beszámítva` : ''})`);
   const ex = prop(id);
   if (ex) { if (ex.deposit) earn(ex.deposit, `Kaució visszajár: ${p.name}`); ex.own = 'saját'; ex.deposit = 0; }
   else S.props.push(newProp(id, 'saját'));
@@ -1111,12 +1174,15 @@ function revealRandom(c, where) {
 function hourly() {
   const h = hourOf(S.t);
   // New listings during the day.
-  if (h >= 7 && h <= 22 && rnd() < 0.75) spawnListing();
-  // Old listings disappear; someone else may buy a car.
+  if (h >= 7 && h <= 22) { if (rnd() < 0.92) spawnListing(); if (rnd() < 0.15) spawnListing(); }
+  // A deposit that ran out is lost; the car goes back on the market.
+  for (const l of S.listings) if (l.dep && l.depUntil <= S.t) { log(`Lejárt a foglalás, a ${eur(l.dep)} foglaló elveszett: ${carName(l.car)}.`, 'bad'); l.dep = 0; l.depUntil = 0; }
+  // Old listings disappear; someone else may buy a car. Dealers keep their cars longer; wanted cars go fast.
+  const at = S.player.at;
   S.listings = S.listings.filter(l => {
-    if (l.reservedUntil > S.t || (S.player.at.kind === 'listing' && S.player.at.id === l.id)) return true;
+    if (l.reservedUntil > S.t || l.depUntil > S.t || (at.kind === 'listing' && (at.id === l.id || (at.dealer && at.dealer === l.seller.dealerId)))) return true;
     if (l.expires < S.t) return false;
-    return rnd() > (l.urgent ? 0.012 : 0.004) * (l.ask < value(l.car, nowYear()) ? 2.5 : 1);
+    return rnd() > (l.urgent ? 0.012 : l.seller.dealerId ? 0.0028 : 0.004) * (l.ask < value(l.car, nowYear()) ? 2.5 : 1) * (l.hot ? 3 : 1);
   });
   makeOffers();
   hooks.hourly.forEach(f => f(h));

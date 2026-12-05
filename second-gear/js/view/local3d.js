@@ -511,7 +511,7 @@ export function buildScene(spec) {
     focus = { target: [x0 + W * 0.15, 2.4, z0 + 3], dist: big ? 50 : 40, theta: 0.42, phi: 1.12 }; bounds = (xR - xL) / 2 + 30; maxDist = big ? 110 : 80;
   } else if ((spec.kind === 'seller' && spec.dealerName)) {
     // a used-car dealer: showroom, a lot full of cars for sale, the listed car in front. showroom: the player's own.
-    const mine = spec.kind === 'showroom', put2 = mine ? slots : others;
+    const mine = spec.kind === 'showroom', stockSl = [], put2 = mine ? slots : spec.stock ? stockSl : others;
     if (mine) slots.push([-2, 0.02, 3.2, -0.35]);
     b.plane(160, 160, m.grass, 0, -0.01, 0);
     street(8, 22, -60, 60);
@@ -539,7 +539,7 @@ export function buildScene(spec) {
     for (const [px, pz] of [[-lotW / 2 + 0.5, 7], [lotW / 2 - 0.5, 7]]) { b.cyl(0.09, 7, m.galv, px, 0, pz, 10); put(root, 'security_light', 'security_light', px, 6.85, pz, Math.PI, 1.4); const l = new THREE.PointLight('#f4f2ea', 0, 30, 1.4); l.position.set(px * 0.9, 6.4, pz - 1); root.add(l); lights.push({ l, max: 40 }); }
     for (let i = 0; i < 6; i++) put(root, 'tree_small_02', null, -26 - (i % 2) * 3, 0, -14 + i * 4.5, rnd() * 6, 1.3 + rnd() * 0.4);
     streetLamp(root, 0, 8.4, 0, lights); streetLamp(root, -24, 8.4, 0, lights);
-    if (!mine) slots.push([-2, 0.02, 3.2, -0.35]);
+    if (!mine) slots.push([-2, 0.02, 3.2, -0.35], ...stockSl);
     for (let px = -50; px < 50; px += 7) if (rnd() < 0.4) others.push([px, 0, 17.5, rnd() < 0.5 ? 0 : Math.PI]);
     focus = { target: [-1, 1.6, 0], dist: 21, theta: 0.35, phi: 1.15 }; bounds = 40;
   } else if (spec.kind === 'seller') {
@@ -602,7 +602,15 @@ export function buildScene(spec) {
   b.build(root);
 
   // cars: ours (clickable) on their slots, strangers' parked around
-  const own = spec.kind === 'seller' ? [spec.car || null] : spec.cars || [];
+  if (spec.stock) { // a dealer's yard: every car of its stock stands here and opens its ad; empty places get strangers' cars
+    spec.stock.forEach((x, i) => {
+      const s = slots[i]; if (!s) return;
+      const car = buildCar(x.car, { nowYear }); car.position.set(s[0], s[1], s[2]); car.rotation.y = s[3];
+      car.userData.pick = { listing: x.id }; root.add(car); picks.push(car);
+    });
+    for (const s of slots.slice(spec.stock.length + 1)) if (rnd() < 0.5) others.push(s);
+  }
+  const own = spec.stock ? [] : spec.kind === 'seller' ? [spec.car || null] : spec.cars || [];
   own.forEach((c, i) => {
     const s = slots[i]; if (!s || !c) return;
     const car = buildCar(c, { nowYear }); car.position.set(s[0], s[1], s[2]); car.rotation.y = s[3];

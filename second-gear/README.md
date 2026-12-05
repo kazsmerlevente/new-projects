@@ -137,3 +137,10 @@ Országos adatok újragenerálása: `python3 tools/map/build_country.py hungary.
 - Vezérlőgombok mindkét nézetben: nagyítás, kicsinyítés, mozgatás, hol vagyok / alapnézet, 3D-ben forgatás. Billentyűk: + −, nyilak/WASD, Q/E, H.
 - 3D-ben a panel félrehúzódik (telefonon a fülsorig, asztalin jobbra, a ‹ füllel visszahozható); fülre vagy elemre kattintva visszajön. A 3D kamera nem távolodhat el a helyszíntől.
 - A megtekintett autó (a panelen nyitott hirdetés vagy autó, illetve az eladó autója, akinél vagy): 3D-ben narancs jelölő lebeg fölötte, és gyűrű van körülötte. A „⌖ Megtekintett autó” gomb (F) odaviszi a kamerát, a térképen pedig a jelöléséhez ugrik. A térképen a megtekintett hely jelölése mindig felül van, lüktető kerettel, és a saját jelölésed félrehúzódik mellőle. A jelzősáv üres része már nem takarja el a térképet a kattintás elől.
+
+### Piac, kereskedések, foglaló (v1.1)
+- A 3D-ben csak egy narancs ellipszis jelöli a megtekintett hirdetett autót (saját autót nem jelöl). A 3D-ben bármelyik hirdetett vagy saját autóra kattintva megnyílik az adatlapja.
+- 22 kereskedés, mindegyik saját, fix címmel; egy kereskedésnél legfeljebb 12 autó áll. A piacon mind külön hirdetés, ugyanarra a címre. A telepen minden autójuk ott áll a 3D-ben, kattintásra megnyílik, körbenézhető, átvizsgálható, alkudható és megvehető.
+- A piac kb. 150 autóval indul. Napi ~17 új hirdetés jön, a régiek lejárnak vagy elkelnek, így tartósan 130–150 autó van fent. A kereskedők autói tovább maradnak. A „Kapós” autók (főleg a piaci ár alattiak) háromszor gyorsabban kelnek el.
+- Foglaló autóra: az ár 10%-a (legalább 100 €), 3 napra. Telefonon, látatlanban is lehet. Rögzíti az árat, és beszámítják; ha nem veszed meg, elvész.
+- Szalonok: hogy meddig maradnak a piacon, nem kiszámítható. Mindegyik saját napi elkelési esélyt kap: 1/150-től 1/2,5-ig, logaritmikusan egyenletes eloszlásban. Bérelni vagy venni csak foglaló után lehet (bérlésnél 1 havi díj, vételnél 10%). Ezután 14, illetve 30 nap van a szerződés aláírására; a foglalót beszámítják, különben elvész.

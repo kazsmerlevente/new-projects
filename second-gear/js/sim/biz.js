@@ -119,13 +119,22 @@ function announce(id) {
   mail(n.from, `${MARKET_MODE[m.mode][0].toUpperCase() + MARKET_MODE[m.mode].slice(1)} lett egy ${big ? 'nagy ' : ''}autószalon: ${d.town || d.street}`, [n.hi,
     `${S().staff[0] ? 'Hallottam, hogy a' : 'Új hirdetés: a'} ${d.occupant} kiköltözik a szalonjából (${d.street}, ${d.locShort}), az épület ${MARKET_MODE[m.mode]}.`,
     `${d.note} Az autóknak ${d.slots} hely van a telephelyen.`, `Feltételek: ${deal}.`,
-    `${fmtDate(m.until)} körül biztosan elviszi valaki más. Most megjelent a térképen, és az Ingatlanok között is megtalálod.`, n.bye], { kind: 'good' });
+    `Nem tudni, meddig marad szabad: van, amit hónapokig hirdetnek, és van, amit pár napon belül elvisz valaki. Ha komolyan érdekel, foglalóval biztosíthatod magadnak. Most megjelent a térképen, és az Ingatlanok között is megtalálod.`, n.bye], { kind: 'good' });
 }
 export function marketTick() {
   const s = S(); s.market ||= {};
-  for (const id of Object.keys(s.market)) if (s.market[id].until <= s.t) {
-    delete s.market[id];
-    if (!G.prop(id)) G.log(`Az autószalont (${PROPERTIES[id].street}, ${PROPERTIES[id].locShort}) más vitte el.`);
+  for (const id of Object.keys(s.market)) {
+    const m = s.market[id]; if (G.prop(id)) { delete s.market[id]; continue; }
+    if (!m.rate) { m.rate = marketRate(); m.until = s.t + 20 * 365 * DAY; } // saves from before
+    if (m.res) { // held by the player's deposit: nobody else can take it until the deadline
+      if (m.res.until > s.t) continue;
+      G.log(`Lejárt a foglalás, nem írtad alá a szerződést: ${PROPERTIES[id].name}. A ${eur(m.res.amt)} foglaló elveszett.`, 'bad');
+      delete m.res;
+    }
+    if (R() < m.rate) {
+      delete s.market[id];
+      G.log(`Az autószalont (${PROPERTIES[id].street}, ${PROPERTIES[id].locShort}) más vitte el.`);
+    }
   }
   if (!s.marketNext) s.marketNext = s.t + (20 + Math.floor(R() * 40)) * DAY;
   if (s.t < s.marketNext) return;
@@ -134,10 +143,12 @@ export function marketTick() {
   if (!free.length || Object.keys(s.market).length >= 3) return;
   return offer(pick(R, free));
 }
-// On offer for about 30 days (20–40), then someone else takes it.
+// How long one stays on the market is not knowable: each offer gets its own daily chance of being taken, from about one in
+// 150 (it may sit there for half a year) to one in 2.5 (gone in a few days); a typical one goes in two or three weeks.
+const marketRate = () => Math.exp(Math.log(1 / 150) + R() * (Math.log(1 / 2.5) - Math.log(1 / 150)));
 function offer(id) {
   const s = S();
-  s.market[id] = { mode: pick(R, ['kiadó', 'kiadó', 'eladó', 'mindkettő', 'mindkettő']), since: s.t, until: s.t + (20 + Math.floor(R() * 21)) * DAY };
+  s.market[id] = { mode: pick(R, ['kiadó', 'kiadó', 'eladó', 'mindkettő', 'mindkettő']), since: s.t, until: s.t + 20 * 365 * DAY, rate: marketRate() };
   announce(id);
   return id;
 }
