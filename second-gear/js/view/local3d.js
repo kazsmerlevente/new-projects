@@ -226,8 +226,9 @@ function tallLamp(root, x, z, dir, lights) {
   g.add(mast, foot, arm, head, lens); root.add(g);
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
   halo.scale.set(3.4, 3.4, 1); halo.position.set(x, H - 0.1, z + dir * (A + 0.2)); root.add(halo);
-  const l = new THREE.SpotLight('#ffe6c2', 0, 48, 1.3, 0.55, 1.15); l.position.set(x, H - 0.05, z + dir * (A + 0.2)); l.target.position.set(x, 0, z + dir * 6); root.add(l, l.target);
-  lights.push({ l, max: 155, glow: halo.material });
+  // a cone of about 100 degrees: a lit band on the road and the pavement under each mast, with dimmer stretches between them
+  const l = new THREE.SpotLight('#ffdcae', 0, 34, 0.9, 0.3, 1.5); l.position.set(x, H - 0.05, z + dir * (A + 0.2)); l.target.position.set(x, 0, z + dir * 4.5); root.add(l, l.target);
+  lights.push({ l, max: 115, glow: halo.material });
 }
 function chainFence(b, pts, h = 2) {
   const m = mats();
